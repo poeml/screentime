@@ -371,10 +371,15 @@ class ParentChosenLengthTest(unittest.TestCase):
     def tearDown(self):
         self.store.close()
 
+    def set_policy(self, minutes):
+        self.store.set_policy(f"policy-{minutes}", "ada", minutes * 60)
+
     def beat(self, op, minutes=None, session="s1"):
-        if minutes is None:
-            return self.keeper.keep_alive(op, "ada", "laptop", session)
-        return self.keeper.keep_alive(op, "ada", "laptop", session, minutes=minutes)
+        # No length reaches the client call: the policy is the parent's, and
+        # the client only ever asks for time (ADR 0005).
+        if minutes is not None:
+            self.set_policy(minutes)
+        return self.keeper.keep_alive(op, "ada", "laptop", session)
 
     def test_a_twenty_minute_grant_is_twenty_minutes(self):
         result = self.beat("op-1", minutes=20)
@@ -406,13 +411,22 @@ class ParentChosenLengthTest(unittest.TestCase):
         self.assertEqual(self.beat("op-1", minutes=5).reserved_seconds, 300)
 
     def test_a_length_below_five_minutes_is_refused(self):
+        self.store.set_policy("policy-4", "ada", 4 * 60)
         with self.assertRaises(ValueError):
-            self.beat("op-1", minutes=4)
+            self.beat("op-1")
 
     def test_a_length_that_is_not_a_whole_block_is_refused(self):
         for minutes in (7, 22, 61):
+            self.store.set_policy(f"policy-{minutes}", "ada", minutes * 60)
             with self.assertRaises(ValueError):
-                self.beat(f"op-{minutes}", minutes=minutes)
+                self.beat(f"op-{minutes}")
+
+    def test_the_policy_is_not_something_the_client_can_name(self):
+        import inspect
+
+        signature = inspect.signature(LeaseKeeper.keep_alive)
+        self.assertNotIn("minutes", signature.parameters)
+        self.assertNotIn("seconds", signature.parameters)
 
     def test_a_default_that_is_not_a_whole_block_is_refused(self):
         with self.assertRaises(ValueError):
@@ -425,6 +439,32 @@ class ParentChosenLengthTest(unittest.TestCase):
         # The block the parent asked for is recorded, so the client knows this
         # was a short tail and not a five-minute policy.
         self.assertEqual(self.store.lease(result.lease_id).chunk_seconds, 120 * 60)
+
+    def test_a_policy_change_does_not_shorten_a_running_lease(self):
+        first = self.beat("op-1", minutes=120)
+        self.set_policy(5)
+        self.clock.advance(60)
+        again = self.beat("op-2")
+        self.assertEqual(again.action, "continued")
+        self.assertEqual(self.store.lease(first.lease_id).chunk_seconds, 120 * 60)
+
+    def test_without_a_policy_the_default_applies(self):
+        result = self.beat("op-1")
+        self.assertEqual(result.reserved_seconds, self.keeper.ttl)
+        self.assertEqual(result.reserved_seconds, 15 * 60)
+
+    def test_the_policy_is_per_child(self):
+        self.store.add_child("c2", "marie", "Marie")
+        self.store.authorise("a2", "laptop", "marie")
+        self.store.credit("cr2", "marie", 4 * 3600, "start", "2026-12-07T08:00:00Z")
+        self.store.set_policy("p-ada", "ada", 10 * 60)
+        self.store.set_policy("p-marie", "marie", 60 * 60)
+        self.assertEqual(
+            self.keeper.keep_alive("op-1", "ada", "laptop", "s1").reserved_seconds, 600
+        )
+        self.assertEqual(
+            self.keeper.keep_alive("op-2", "marie", "laptop", "s2").reserved_seconds, 3600
+        )
 
     def test_the_tail_of_a_budget_shorter_than_the_block_is_still_given(self):
         self.store.credit("drain", "ada", -(4 * 3600 - 200), "spent", "2026-12-07T08:00:00Z")

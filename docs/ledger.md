@@ -137,9 +137,11 @@ a second one offline. Online revocation stays immediate, which is why the two
 mechanisms can coexist: the network is not required to *enforce*, only to
 *authorise*.
 
-**The block length is the parent's (ADR 0004).** A grant is a whole number of
-five-minute blocks, carried on the lease itself; renewal continues at the
-length the lease was granted with. The default is 15 minutes, and it is a
+**The block length is the parent's (ADR 0004, ADR 0005).** A grant is a whole
+number of five-minute blocks, carried on the lease itself; renewal continues
+at the length the lease was granted with. The length is not a heartbeat
+argument: the client asks for time, and the server reads the parent's policy
+for that child (schema 3, `policy.chunk_seconds`, default 15 minutes). The default is 15 minutes, and it is a
 default and not a ceiling: a parent who grants two hours for a train ride is
 granting two hours the child really has, offline included.
 

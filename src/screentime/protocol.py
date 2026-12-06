@@ -157,15 +157,15 @@ class LeaseKeeper:
         child_id: str,
         device_id: str,
         session: str | None = None,
-        minutes: int | None = None,
     ) -> KeepAlive:
         """Grant, extend or refuse, for one heartbeat from one session.
 
-        ``minutes`` is the block length the parent granted, in multiples of
-        five.  ``None`` means the configured default.  It applies to the
-        granting call; a renewal continues at the length of the lease it
-        extends, so a two-hour journey keeps renewing two hours and a
-        five-minute block does not silently become fifteen.
+        The client asks for time and names no length.  How much arrives in one
+        block is the parent's policy, read from the store (ADR 0005); a child's
+        machine that could ask for two hours would be setting its own budget.
+        A renewal continues at the length of the lease it extends, so a
+        two-hour journey keeps renewing two hours and a five-minute block does
+        not silently become fifteen.
 
         ``operation_id`` identifies the *request*, not the lease: it is the
         client's retry token for the granting half.  Renewals build their own
@@ -182,7 +182,7 @@ class LeaseKeeper:
                 device_id,
                 session,
                 now,
-                self._length(minutes),
+                self._length_for(child_id),
             )
 
         remaining = lease.deadline_boottime - now
@@ -242,15 +242,13 @@ class LeaseKeeper:
             remaining_seconds=float(chunk),
         )
 
-    def _length(self, minutes: int | None) -> int:
-        """A grant length in seconds, checked against the five-minute block."""
-        if minutes is None:
-            return self.ttl
-        length = minutes * 60
+    def _length_for(self, child_id: str) -> int:
+        """The parent's grant length for this child, checked against the block."""
+        length = self.store.policy(child_id, self.ttl)
         if length < GRANULARITY_SECONDS or length % GRANULARITY_SECONDS:
             raise ValueError(
                 f"a grant must be a whole number of {GRANULARITY_SECONDS // 60}-"
-                f"minute blocks, not {minutes} minutes"
+                f"minute blocks, but the policy for {child_id} says {length}s"
             )
         return length
 

@@ -38,7 +38,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 # Lease states.  A lease is ``open`` while its seconds are reserved, and
 # ``settled`` once the consumed amount has been booked.  There is no
@@ -110,6 +110,18 @@ MIGRATIONS: list[str] = [
     -- Renewal continues with the same length, so a two-hour journey keeps
     -- renewing two hours and not whatever a global default happens to be.
     ALTER TABLE leases ADD COLUMN chunk_seconds INTEGER NOT NULL DEFAULT 900;
+    """,
+    # 3
+    """
+    -- How long one grant is, per child.  ADR 0005: the client never names a
+    -- length; it asks for time and the parent's policy answers how much of it
+    -- arrives in one block.  Kept here rather than in a config file because it
+    -- is per child, and because a value a child's machine could edit would not
+    -- be a policy.
+    CREATE TABLE policy (
+        child_id       TEXT PRIMARY KEY REFERENCES children ON DELETE CASCADE,
+        chunk_seconds  INTEGER NOT NULL CHECK (chunk_seconds > 0)
+    );
     """,
 ]
 
@@ -371,6 +383,39 @@ class Store:
         ).fetchone()
         reserved = int(row[0])
         return Balance(child_id=child_id, credited=credited, reserved=reserved)
+
+    # -- policy ------------------------------------------------------------
+
+    def set_policy(self, operation_id: str, child_id: str, chunk_seconds: int) -> dict[str, Any]:
+        """Set the length of one grant for one child (ADR 0005).
+
+        This is the parents' number.  It is deliberately not reachable from a
+        heartbeat: a child's client asks for time, never for a length.
+        """
+        if not isinstance(chunk_seconds, int) or isinstance(chunk_seconds, bool):
+            raise StoreError("chunk_seconds must be an integer")
+        if chunk_seconds <= 0:
+            raise StoreError("chunk_seconds must be positive")
+
+        def body() -> dict[str, Any]:
+            self._require_child(child_id)
+            self._conn.execute(
+                "INSERT INTO policy (child_id, chunk_seconds) VALUES (?, ?) "
+                "ON CONFLICT (child_id) DO UPDATE SET chunk_seconds = excluded.chunk_seconds",
+                (child_id, chunk_seconds),
+            )
+            return {"child_id": child_id, "chunk_seconds": chunk_seconds}
+
+        return self._mutate(
+            operation_id, {"child": child_id, "chunk_seconds": chunk_seconds}, body
+        )
+
+    def policy(self, child_id: str, default: int) -> int:
+        """The grant length for this child, or ``default`` if none was set."""
+        row = self._conn.execute(
+            "SELECT chunk_seconds FROM policy WHERE child_id = ?", (child_id,)
+        ).fetchone()
+        return int(row["chunk_seconds"]) if row is not None else default
 
     # -- leases ------------------------------------------------------------
 
