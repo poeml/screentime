@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "screentime"
-version = "0.1.2"
+version = "0.1.3"
 description = "Device-spanning screen time credits for Debian/GNOME (feasibility prototype)"
 readme = "README.md"
 requires-python = ">=3.11"

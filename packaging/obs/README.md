@@ -39,7 +39,7 @@ checksums.
 osc checkout home:poeml && cd home:poeml/screentime
 /path/to/screentime/packaging/obs/make-dsc.py --out .
 osc add *.dsc *.tar.gz *.tar.xz
-osc commit -m "screentime 0.1.2"
+osc commit -m "screentime 0.1.3"
 ```
 
 The project already carries `Debian_13` (x86_64, aarch64), `Debian_12` and
