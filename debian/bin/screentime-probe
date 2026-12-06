@@ -1,0 +1,14 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Console entry point.
+
+Written out by hand rather than generated: pybuild's PEP 517 plugin installs
+the wheel but not the entry-point scripts its metadata declares, so the
+console script would otherwise be missing from the package.
+"""
+import sys
+
+from screentime.probe import main
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,56 +1,69 @@
 # Building on the openSUSE Build Service
 
-The project lives in OBS so that a test package is one `zypper`/`apt` command
-away on the test machine. Home project: `home:poeml`.
+The project is published from OBS as `home:poeml/screentime`, so a test
+install on the test machine is one `apt` command away.
 
-## Why the sources are extracted, not tarballed
+## Why a generated `.dsc`
 
-The `debian/` directory is part of this repository. OBS's Debian builder
-either wants a ready-made `*.dsc` or a source tree with `debian/` in it. The
-`_service` file therefore uses `obs_scm` with `extract`, which unpacks the
-repository into the package directory instead of producing an orig tarball.
-The result is that `debian/` is never duplicated and never drifts.
+OBS's Debian builder takes a source package: a `*.dsc` plus the files it
+references, unpacked with `dpkg-source`. It uses the dsc's `Build-Depends` to
+populate the build environment, and `dpkg-checkbuilddeps` then compares that
+list against `debian/control`. Two lists that disagree produce a build failure
+that looks unrelated to its cause — the first attempt here aborted with
+"unmet build dependencies: python3-all" for exactly that reason.
 
-`mode="disabled"` means the service does not run on upload: the checkout is
-fetched manually (see below). Enable it (`mode="server"`) once the repository
-is public and the `revision` is a tag, so that OBS pulls updates by itself.
-
-## First upload
+`make-dsc.py` therefore generates the source package *from* `debian/control`
+and `debian/changelog`: version, maintainer, homepage, build dependencies and
+package list are all read out of the repository. There is nothing to keep in
+sync by hand, and the script needs no `dpkg-dev` — only `python3`.
 
 ```bash
-osc checkout home:poeml
-cd home:poeml
-osc mkpac screentime
-cd screentime
-cp /path/to/screentime/packaging/obs/_service .
-osc add _service
-osc service manualrun          # fetch sources into the working copy
-osc addremove
-osc commit -m "Initial package: screentime-probe 0.1.0"
+packaging/obs/make-dsc.py --out build/obs
 ```
 
-Enable the Debian 13 repository for the project (or build directly against
-`Debian:13`) in the OBS web UI, then:
+Three files land in `build/obs/`:
 
+| File | Content |
+| --- | --- |
+| `screentime_<upstream>.orig.tar.gz` | the repository, without `.git/` and `debian/` |
+| `screentime_<version>.debian.tar.xz` | `debian/`, prefix stripped |
+| `screentime_<version>.dsc` | the manifest, unsigned |
+
+The tarballs are byte-reproducible: file order is sorted, owners are root and
+mtimes are fixed, so a rebuild of unchanged sources produces identical
+checksums.
+
+## Upload
+
+```bash
+osc checkout home:poeml && cd home:poeml/screentime
+/path/to/screentime/packaging/obs/make-dsc.py --out .
+osc add *.dsc *.tar.gz *.tar.xz
+osc commit -m "screentime 0.1.0"
 ```
+
+The project already carries `Debian_13` (x86_64, aarch64), `Debian_12` and
+`Debian_Unstable` repositories.
+
+```bash
 osc results home:poeml screentime
+osc remotebuildlog home:poeml screentime Debian_13 x86_64
 ```
 
-## The package
+## Installing the result
 
-`screentime-probe` is architecture `all` and installs no service. It is safe
-to install on a running system and leaves nothing behind after removal, which
-is what the stage 0.1 measurements need.
-
-## Once a release tag exists
-
-Change `_service` to follow tags and point `revision` at the tag:
-
-```xml
-<param name="revision">v0.1.0</param>
-<param name="versionformat">@PARENT_TAG@~git@TAG_OFFSET@</param>
-<param name="versionrewrite-pattern">v(.*)</param>
-<param name="extract">screentime-@VERSION@</param>
+```bash
+echo 'deb http://download.opensuse.org/repositories/home:/poeml/Debian_13/ /' \
+  | sudo tee /etc/apt/sources.list.d/home:poeml.list
+curl -fsSL https://download.opensuse.org/repositories/home:poeml/Debian_13/Release.key \
+  | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/home_poeml.gpg > /dev/null
+sudo apt update && sudo apt install screentime-probe
 ```
 
-and raise `debian/changelog` to the released version in the same commit.
+## What is not built here
+
+The client, the server and the PAM module do not exist yet. When the PAM
+module arrives, this project will need a second package built per
+architecture, and the dsc will have to list more than one binary stanza —
+`make-dsc.py` already derives `Binary:` and `Package-List:` from all stanzas
+in `debian/control`, so only `debian/control` has to change.

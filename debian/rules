@@ -1,5 +1,26 @@
 #!/usr/bin/make -f
-export PYBUILD_NAME = screentime
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The package is pure Python and needs no compilation, so the files are
+# installed directly out of src/ instead of going through pybuild.
+#
+# pybuild was tried first and rejected: dh_auto_install passes
+# --destdir=debian/<binary-package> because the Debian package name
+# (screentime-probe) differs from the Python distribution name
+# (screentime), and pybuild's PEP 517 plugin then installs the wheel but not
+# the entry point script declared in pyproject.toml. Working around that meant
+# overriding the destination and installing the script by hand anyway, which
+# is what happens below -- without the extra moving parts.
 
 %:
-	dh $@ --with python3 --buildsystem=pybuild
+	dh $@ --with python3
+
+override_dh_auto_build:
+	@true
+
+override_dh_auto_install:
+	install -d debian/screentime-probe/usr/lib/python3/dist-packages/screentime
+	install -m 644 src/screentime/*.py \
+		debian/screentime-probe/usr/lib/python3/dist-packages/screentime/
+	install -D -m 755 debian/bin/screentime-probe \
+		debian/screentime-probe/usr/bin/screentime-probe

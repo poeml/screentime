@@ -73,20 +73,14 @@ Tests run without any dependency: `python3 -m unittest discover -s tests`.
 
 ## Building for the test machine (OBS)
 
-`packaging/obs/` holds the `_service` file that lets the openSUSE Build
-Service build this repository as-is: it extracts the source tree, so the
-`debian/` directory is never copied and never drifts. See
-`packaging/obs/README.md` for the first upload and for switching the service
-to tag-following mode after a release.
+The package is published from the openSUSE Build Service as
+`home:poeml/screentime`, which is the shortest path to a test install:
 
-## Licence
+```bash
+sudo apt install screentime-probe   # with the home:poeml repository added
+```
 
-GNU General Public License, version 3 or later (GPL-3.0-or-later). See
-[LICENSE](LICENSE). Every source file carries a `SPDX-License-Identifier`
-line, so tooling and future contributions stay unambiguous.
-
-The GPL is a deliberate choice for a program of this kind: this software sits
-between a child and their machine, and it is meant to be auditable by the
-people it constrains. Anyone who runs it should be able to read, change and
-rebuild it — including the parent who administers the machine and the child
-who grows up into one.
+`packaging/obs/make-dsc.py` generates the Debian source package that OBS
+builds, taking version, maintainer and build dependencies out of
+`debian/control` and `debian/changelog` so the two cannot drift apart. See
+`packaging/obs/README.md`.
