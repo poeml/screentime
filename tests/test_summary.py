@@ -19,13 +19,18 @@ summary = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(summary)
 
 
-def record(kind, mono=0.0, boot="boot-a", **extra):
+def record(kind, mono=0.0, boot="boot-a", rt=None, **extra):
     data = {
         "schema": 1,
         "kind": kind,
         "seq": 1,
         "ts": "2026-12-06T10:00:00.000000+00:00",
-        "clocks": {"realtime": 0.0, "monotonic": mono, "boottime": mono, "boot_id": boot},
+        "clocks": {
+            "realtime": mono if rt is None else rt,
+            "monotonic": mono,
+            "boottime": mono,
+            "boot_id": boot,
+        },
     }
     data.update(extra)
     return data
@@ -295,6 +300,52 @@ class Rendering(unittest.TestCase):
             )
             report = summary.summarise(summary.iter_records([path]))
             self.assertAlmostEqual(report["days"][0]["probe_hours"], 1.0, places=6)
+        finally:
+            files.cleanup()
+
+    def test_lock_first_seen_on_resume_has_unknown_start(self):
+        files = Files()
+        try:
+            path = files.write(
+                "probe-20261206.jsonl",
+                [
+                    record("snapshot", 0.0, sessions={"1": session(1)}),
+                    record("clock_gap", 3.0, suspend_seconds=600.0),
+                    record("snapshot", 6.0, reason="resume", sessions={"1": session(1, locked=True)}),
+                    record("snapshot", 19.0, sessions={"1": session(1)}),
+                ],
+            )
+            report = summary.summarise(summary.iter_records([path]))
+            self.assertEqual(report["lock_start_unknown"], 1)
+            self.assertEqual(report["lock_lengths"], [])
+        finally:
+            files.cleanup()
+
+    def test_probe_hours_include_suspended_time(self):
+        """MONOTONIC stops while suspended, so coverage cannot be read from it.
+
+        Wall clock keeps running through a suspend, and the suspend hours are
+        reported separately. Coverage is the span the probe was around for.
+        """
+        files = Files()
+        try:
+            path = files.write(
+                "probe-20261206.jsonl",
+                [
+                    record("start", 0.0),
+                    record(
+                        "clock_gap",
+                        3.0,
+                        rt=274.0,
+                        boottime_delta=274.0,
+                        monotonic_delta=3.0,
+                        suspend_seconds=271.0,
+                    ),
+                    record("stop", 8.0, rt=400.0, uptime=8.0),
+                ],
+            )
+            report = summary.summarise(summary.iter_records([path]))
+            self.assertAlmostEqual(report["days"][0]["probe_hours"], 400 / 3600, places=6)
         finally:
             files.cleanup()
 

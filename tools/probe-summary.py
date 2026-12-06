@@ -39,7 +39,7 @@ COMPARABLE_FIELDS = ("active", "state", "locked_hint")
 class Record:
     """One parsed line, with the file and line number it came from."""
 
-    __slots__ = ("kind", "day", "mono", "boot", "data", "where")
+    __slots__ = ("kind", "day", "mono", "boot", "rt", "data", "where")
 
     def __init__(self, data, where):
         self.data = data
@@ -48,6 +48,7 @@ class Record:
         clocks = data.get("clocks") or {}
         self.mono = clocks.get("monotonic")
         self.boot = clocks.get("boot_id")
+        self.rt = clocks.get("realtime")
         self.day = where.day
 
     def __repr__(self):  # pragma: no cover - debugging aid
@@ -145,6 +146,17 @@ def sessions_of(record):
     return sessions if isinstance(sessions, dict) else {}
 
 
+def locked_during_suspend(record):
+    """Whether a lock was first seen on the snapshot taken right after a resume.
+
+    The screen is locked on the way into suspend, so on resume ``locked_hint``
+    is already true. The moment it turned true is not in the log: the lock may
+    have been there for hours before the machine slept, or have been set by the
+    suspend itself. Such an episode has a known end and an unknown start.
+    """
+    return record.data.get("reason") == "resume"
+
+
 def lock_episodes(records):
     """Derive lock intervals from ``locked_hint`` transitions.
 
@@ -170,6 +182,7 @@ def lock_episodes(records):
                 "day": entry["day"],
                 "seconds": max(0.0, seconds),
                 "ended": how,
+                "start_known": entry.get("known", True),
             }
         )
 
@@ -203,6 +216,7 @@ def lock_episodes(records):
                         "boot": record.boot,
                         "day": record.day,
                         "session": session,
+                        "known": not locked_during_suspend(record),
                     }
                 continue
             previous["session"] = session
@@ -213,6 +227,7 @@ def lock_episodes(records):
                 previous["since"] = record.mono
                 previous["boot"] = record.boot
                 previous["day"] = record.day
+                previous["known"] = not locked_during_suspend(record)
             else:
                 same_boot = previous["boot"] == record.boot
                 if same_boot and previous["since"] is not None and record.mono is not None:
@@ -298,10 +313,9 @@ def summarise(records, lease_seconds=60.0):
         days_seen.add(day)
         bucket = per_day[day]
         bucket["records"] += 1
-        if record.mono is not None and record.boot is not None:
-            key = (record.boot, day)
-            first.setdefault(key, record.mono)
-            last[key] = record.mono
+        if record.rt is not None:
+            first.setdefault(day, record.rt)
+            last[day] = record.rt
         if record.kind == "snapshot":
             for sid, session in sessions_of(record).items():
                 bucket["sessions"].add((sid, session.get("user")))
@@ -313,8 +327,8 @@ def summarise(records, lease_seconds=60.0):
                 bucket["suspends"] += 1
                 bucket["suspend_seconds"] += gap
 
-    for (boot, day), start in first.items():
-        end = last.get((boot, day), start)
+    for day, start in first.items():
+        end = last.get(day, start)
         per_day[day]["probe_hours"] += max(0.0, end - start) / 3600.0
 
     for episode in episodes:
@@ -327,7 +341,9 @@ def summarise(records, lease_seconds=60.0):
         except (TypeError, ValueError):  # uncontemplated, but do not crash a report
             pass
 
-    lengths = [e["seconds"] for e in episodes if e["ended"] == "unlock"]
+    lengths = [
+        e["seconds"] for e in episodes if e["ended"] == "unlock" and e["start_known"]
+    ]
     days = []
     for day in sorted(per_day):
         bucket = per_day[day]
@@ -341,6 +357,7 @@ def summarise(records, lease_seconds=60.0):
     return {
         "days": days,
         "lock_lengths": lengths,
+        "lock_start_unknown": sum(1 for e in episodes if not e["start_known"]),
         "open_at_end": len(open_at_end),
         "unclear": unclear_cases(records, lease_seconds),
         "lease_seconds": lease_seconds,
@@ -415,6 +432,11 @@ def render(report, stream=sys.stdout):
         )
         short = sum(1 for value in lengths if value < 60)
         write(f"    {short} of {len(lengths)} shorter than 60 s\n")
+    if report["lock_start_unknown"]:
+        write(
+            f"    {report['lock_start_unknown']} lock(s) first seen on resume: "
+            "the screen was already locked after a suspend, so the start is unknown\n"
+        )
     if report["open_at_end"]:
         write(f"    {report['open_at_end']} lock(s) still open at the end of the data\n")
 
