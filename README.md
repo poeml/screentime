@@ -34,7 +34,7 @@ architecture is pointless. See `docs/testplan-0.1.md`.
 - `docs/probe-findings.md` — what three probe runs showed.
 - `docs/testplan-0.1.md` — the Gate 0.1 checklist to work through on a test VM.
 - `src/screentime/store.py` — the time account: ledger, leases, idempotency.
-- `docs/ledger.md` — how the account works and why.
+- `docs/ledger.md` — how the account works and why, including the lease handshake.
 - `docs/adr/` — decisions, with their reasons.
 
 ## The probe

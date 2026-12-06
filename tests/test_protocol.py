@@ -1,0 +1,290 @@
+# Copyright (C) 2026 Dr. Peter Pöml
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+"""Tests for the lease handshake (DESIGN §5), with simulated clocks.
+
+Every scenario here is one that a real machine produces eventually and a
+developer cannot reproduce on demand: a suspend, a crash, a server restart, a
+client that keeps talking after it was told to stop.
+"""
+
+import os
+import tempfile
+import unittest
+
+from screentime.protocol import LeaseKeeper, LeaseLapsed, TTL_SECONDS
+from screentime.store import NotAuthorised, Store
+
+
+class FakeClock:
+    """A clock that moves only when told to.
+
+    ``boot_time`` and ``monotonic_time`` are separate on purpose: suspending
+    advances the first and not the second, and confusing the two is the bug
+    this class exists to make visible.
+    """
+
+    def __init__(self, boot=1000.0, monotonic=None, wall="2026-12-06T20:00:00Z"):
+        self.boot_time = boot
+        self.monotonic_time = boot if monotonic is None else monotonic
+        self.wall = wall
+
+    def boottime(self):
+        return self.boot_time
+
+    def monotonic(self):
+        return self.monotonic_time
+
+    def realtime(self):
+        return self.wall
+
+    def advance(self, seconds):
+        """Time passes with the machine awake."""
+        self.boot_time += seconds
+        self.monotonic_time += seconds
+
+    def suspend(self, seconds):
+        """Time passes with the machine asleep: BOOTTIME moves, MONOTONIC stops."""
+        self.boot_time += seconds
+
+
+class KeeperTest(unittest.TestCase):
+    def setUp(self):
+        self.store = Store()
+        self.store.migrate()
+        self.store.add_child("op-child", "ada", "Ada")
+        self.store.add_device("op-device", "laptop", "Laptop")
+        self.store.authorise("op-auth", "laptop", "ada")
+        self.store.credit("op-credit", "ada", 300, "start", "2026-12-06T20:00:00Z")
+        self.clock = FakeClock()
+        self.keeper = LeaseKeeper(self.store, self.clock)
+
+    def tearDown(self):
+        self.store.close()
+
+    def beat(self, op="op-1", child="ada", device="laptop", session="s1"):
+        return self.keeper.keep_alive(op, child, device, session)
+
+    # -- granting ----------------------------------------------------------
+
+    def test_first_heartbeat_grants_a_lease_and_reserves_a_minute(self):
+        result = self.beat()
+        self.assertEqual(result.action, "granted")
+        self.assertEqual(result.reserved_seconds, TTL_SECONDS)
+        self.assertAlmostEqual(result.deadline_boottime, 1000.0 + TTL_SECONDS)
+        self.assertEqual(self.store.balance("ada").available, 300 - TTL_SECONDS)
+
+    def test_a_child_with_no_time_is_told_to_lock_and_nothing_is_reserved(self):
+        self.store.credit("op-drain", "ada", -300, "spent", "2026-12-06T20:00:00Z")
+        result = self.beat()
+        self.assertTrue(result.should_lock)
+        self.assertIsNone(result.lease_id)
+        self.assertEqual(self.store.open_leases("ada"), [])
+
+    def test_repeating_the_request_does_not_reserve_twice(self):
+        first = self.beat()
+        second = self.beat()
+        self.assertEqual(first.lease_id, second.lease_id)
+        self.assertEqual(self.store.balance("ada").reserved, TTL_SECONDS)
+
+    def test_a_blocked_child_is_refused(self):
+        self.store.set_blocked("op-block", "ada", True)
+        with self.assertRaises(NotAuthorised):
+            self.beat()
+
+    # -- renewing ----------------------------------------------------------
+
+    def test_nothing_happens_while_the_lease_has_time_left(self):
+        self.beat()
+        self.clock.advance(10)
+        result = self.beat("op-2")
+        self.assertEqual(result.action, "continued")
+        self.assertEqual(self.store.balance("ada").reserved, TTL_SECONDS)
+
+    def test_renewing_before_the_deadline_reserves_more_and_moves_it(self):
+        lease_id = self.beat().lease_id
+        self.clock.advance(45)  # less than a third left
+        result = self.beat("op-2")
+        self.assertEqual(result.action, "renewed")
+        self.assertEqual(result.reserved_seconds, 2 * TTL_SECONDS)
+        self.assertAlmostEqual(result.deadline_boottime, 1000.0 + 2 * TTL_SECONDS)
+        lease = self.store.lease(lease_id)
+        self.assertEqual(lease.reserved_seconds, 2 * TTL_SECONDS)
+
+    def test_the_reservation_always_covers_the_whole_window(self):
+        # This is the invariant that makes settlement simple: what is bound is
+        # what can be spent, for the entire life of the lease.
+        self.beat()
+        for i in range(2, 12):
+            self.clock.advance(20)
+            self.beat(f"op-{i}")
+        lease = self.store.lease(self.beat("op-9").lease_id)
+        window = lease.deadline_boottime - 1000.0
+        self.assertEqual(lease.reserved_seconds, window)
+
+    def test_a_repeated_renewal_cannot_reserve_twice(self):
+        self.beat()
+        self.clock.advance(45)
+        first = self.beat("op-2")
+        second = self.beat("op-2")  # same request, retried after a lost reply
+        self.assertEqual(first.reserved_seconds, second.reserved_seconds)
+        self.assertEqual(self.store.balance("ada").reserved, 2 * TTL_SECONDS)
+
+    def test_renewal_is_refused_without_funds_and_tells_the_client_to_lock(self):
+        self.store.credit("op-trim", "ada", -240, "trim", "2026-12-06T20:00:00Z")
+        self.beat()  # 60 reserved, 0 available
+        self.clock.advance(45)
+        result = self.beat("op-2")
+        self.assertTrue(result.should_lock)
+        self.assertEqual(self.store.balance("ada").reserved, TTL_SECONDS)
+        self.assertEqual(len(self.store.open_leases("ada")), 1)
+
+    # -- lapsing -----------------------------------------------------------
+
+    def test_a_late_heartbeat_reports_the_lapse_instead_of_reviving_it(self):
+        self.beat()
+        self.clock.advance(TTL_SECONDS + 5)
+        with self.assertRaises(LeaseLapsed):
+            self.beat("op-2")
+
+    def test_a_lapsed_lease_is_charged_in_full(self):
+        self.beat()
+        self.clock.suspend(3600)  # the machine slept; BOOTTIME noticed
+        settled = self.keeper.sweep()
+        self.assertEqual(len(settled), 1)
+        self.assertEqual(settled[0]["used_seconds"], TTL_SECONDS)
+        balance = self.store.balance("ada")
+        self.assertEqual(balance.credited, 300 - TTL_SECONDS)
+        self.assertEqual(balance.reserved, 0)
+
+    def test_a_monotonic_deadline_would_have_given_the_suspend_away_for_free(self):
+        # The counter-example, kept as a test because it is the reason the
+        # deadline uses BOOTTIME: after an hour asleep, MONOTONIC has moved 0s,
+        # so a lease timed on it would still have 59s left and the session
+        # would resume as if nothing had happened.
+        self.beat()
+        self.clock.suspend(3600)
+        self.assertEqual(self.clock.monotonic(), 1000.0)
+        self.assertGreater(self.clock.boottime(), 1000.0 + TTL_SECONDS)
+
+    # -- ending a session --------------------------------------------------
+
+    def test_a_clean_end_books_what_was_used_and_releases_the_rest(self):
+        lease_id = self.beat().lease_id
+        self.clock.advance(23)
+        self.keeper.report_used(lease_id, 23)
+        balance = self.store.balance("ada")
+        self.assertEqual(balance.credited, 300 - 23)
+        self.assertEqual(balance.reserved, 0)
+        self.assertEqual(self.store.lease(lease_id).state, "settled")
+
+    def test_a_client_cannot_report_more_than_it_reserved(self):
+        lease_id = self.beat().lease_id
+        result = self.keeper.report_used(lease_id, 100000)
+        self.assertEqual(result["used_seconds"], TTL_SECONDS)
+
+    def test_settling_twice_is_idempotent_but_a_different_figure_conflicts(self):
+        from screentime.store import LeaseConflict
+
+        lease_id = self.beat().lease_id
+        self.keeper.report_used(lease_id, 10)
+        self.keeper.report_used(lease_id, 10)  # retry of the same report
+        with self.assertRaises(LeaseConflict):
+            self.keeper.report_used(lease_id, 20)
+
+    def test_a_client_that_vanishes_is_charged_for_everything_it_held(self):
+        self.beat()
+        self.clock.advance(45)
+        self.beat("op-2")  # two minutes reserved
+        self.clock.suspend(600)
+        self.keeper.sweep()
+        self.assertEqual(self.store.balance("ada").credited, 300 - 2 * TTL_SECONDS)
+
+    # -- restarts ----------------------------------------------------------
+
+    def test_a_client_restart_cannot_spend_the_same_time_twice(self):
+        self.beat(session="s1")
+        # The client crashed and comes back at once, with a new session id.
+        result = self.beat("op-new", session="s2")
+        # It gets nothing: the old reservation is still open and still bound.
+        self.assertTrue(result.should_lock)
+        self.assertEqual(self.store.balance("ada").reserved, TTL_SECONDS)
+
+    def test_a_client_restart_after_the_old_lease_lapsed_gets_a_fresh_lease(self):
+        self.beat(session="s1")
+        self.clock.advance(TTL_SECONDS + 1)
+        self.keeper.sweep()
+        result = self.beat("op-new", session="s2")
+        self.assertEqual(result.action, "granted")
+
+    def test_a_server_restart_keeps_leases_that_still_have_time(self):
+        directory = tempfile.mkdtemp()
+        path = os.path.join(directory, "ledger.sqlite")
+        store = Store(path)
+        store.migrate()
+        store.add_child("op-child", "ada", "Ada")
+        store.add_device("op-device", "laptop", "Laptop")
+        store.authorise("op-auth", "laptop", "ada")
+        store.credit("op-credit", "ada", 300, "start", "2026-12-06T20:00:00Z")
+        clock = FakeClock()
+        keeper = LeaseKeeper(store, clock)
+        lease_id = keeper.keep_alive("op-1", "ada", "laptop", "s1").lease_id
+        store.close()
+
+        clock.advance(10)
+        store2 = Store(path)
+        keeper2 = LeaseKeeper(store2, clock)
+        self.assertEqual(keeper2.recover(), [])  # nothing lapsed
+        continued = keeper2.keep_alive("op-2", "ada", "laptop", "s1")
+        self.assertEqual(continued.lease_id, lease_id)
+        self.assertEqual(continued.action, "continued")
+        store2.close()
+
+    def test_a_server_restart_charges_lease_that_lapsed_while_it_was_down(self):
+        directory = tempfile.mkdtemp()
+        path = os.path.join(directory, "ledger.sqlite")
+        store = Store(path)
+        store.migrate()
+        store.add_child("op-child", "ada", "Ada")
+        store.add_device("op-device", "laptop", "Laptop")
+        store.authorise("op-auth", "laptop", "ada")
+        store.credit("op-credit", "ada", 300, "start", "2026-12-06T20:00:00Z")
+        clock = FakeClock()
+        LeaseKeeper(store, clock).keep_alive("op-1", "ada", "laptop", "s1")
+        store.close()
+
+        clock.suspend(120)
+        store2 = Store(path)
+        self.assertEqual(len(LeaseKeeper(store2, clock).recover()), 1)
+        self.assertEqual(store2.balance("ada").credited, 300 - TTL_SECONDS)
+        store2.close()
+
+    # -- revocation --------------------------------------------------------
+
+    def test_blocking_a_child_ends_its_session_at_once(self):
+        self.beat()
+        self.clock.advance(10)
+        self.store.set_blocked("op-block", "ada", True)
+        self.keeper.revoke("ada")
+        self.assertEqual(self.store.open_leases("ada"), [])
+        self.assertEqual(self.store.balance("ada").reserved, 0)
+        with self.assertRaises(NotAuthorised):
+            self.beat("op-2")
+
+    # -- sweeping ----------------------------------------------------------
+
+    def test_sweeping_twice_charges_once(self):
+        self.beat()
+        self.clock.suspend(120)
+        self.assertEqual(len(self.keeper.sweep()), 1)
+        self.assertEqual(self.keeper.sweep(), [])
+        self.assertEqual(self.store.balance("ada").credited, 300 - TTL_SECONDS)
+
+    def test_invariants_hold_after_every_scenario(self):
+        self.beat()
+        self.clock.advance(45)
+        self.beat("op-2")
+        self.clock.suspend(300)
+        self.keeper.sweep()
+        self.assertEqual(self.store.check_invariants(), [])

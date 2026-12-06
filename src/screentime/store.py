@@ -393,6 +393,20 @@ class Store:
                 raise NotAuthorised(f"{child_id} may not use {device_id}")
             if self._is_blocked(child_id):
                 raise NotAuthorised(f"{child_id} is blocked")
+            open_here = self._conn.execute(
+                "SELECT lease_id FROM leases WHERE child_id = ? AND device_id = ? "
+                "AND state = ?",
+                (child_id, device_id, LEASE_OPEN),
+            ).fetchone()
+            if open_here is not None:
+                # §5: one active binding per child.  A second lease on the same
+                # device would reserve the same seconds twice, and a client
+                # that crashed could simply ask for a fresh one and spend its
+                # old reservation as well.
+                raise LeaseConflict(
+                    f"{child_id} already holds lease {open_here['lease_id']} "
+                    f"on {device_id}"
+                )
             if self.balance(child_id).available < seconds:
                 raise InsufficientFunds(
                     f"{child_id} has {self.balance(child_id).available}s available, "
@@ -424,6 +438,51 @@ class Store:
                 "session": session,
                 "seconds": seconds,
             },
+            body,
+        )
+
+    def renew_lease(
+        self,
+        operation_id: str,
+        lease_id: str,
+        seconds: int,
+        deadline_boottime: float,
+    ) -> dict[str, Any]:
+        """Reserve ``seconds`` more for an open lease and move its deadline.
+
+        A renewal is a *reservation*, not just an extension of time: without
+        the extra reservation a client could consume twice the seconds it
+        holds.  The invariant that makes settlement simple is therefore
+        ``reserved_seconds`` covers the whole window ``[opened, deadline]``.
+        """
+        if not isinstance(seconds, int) or isinstance(seconds, bool) or seconds <= 0:
+            raise StoreError("a renewal must reserve a positive integer of seconds")
+
+        def body() -> dict[str, Any]:
+            lease = self._require_open_lease(lease_id)
+            if self._is_blocked(lease.child_id):
+                raise NotAuthorised(f"{lease.child_id} is blocked")
+            available = self.balance(lease.child_id).available
+            if available < seconds:
+                raise InsufficientFunds(
+                    f"{lease.child_id} has {available}s available, "
+                    f"{seconds}s needed to renew"
+                )
+            reserved = lease.reserved_seconds + seconds
+            self._conn.execute(
+                "UPDATE leases SET reserved_seconds = ?, deadline_boottime = ? "
+                "WHERE lease_id = ?",
+                (reserved, deadline_boottime, lease_id),
+            )
+            return {
+                "lease_id": lease_id,
+                "reserved_seconds": reserved,
+                "deadline_boottime": deadline_boottime,
+            }
+
+        return self._mutate(
+            operation_id,
+            {"renew": lease_id, "seconds": seconds, "deadline": deadline_boottime},
             body,
         )
 

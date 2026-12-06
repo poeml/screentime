@@ -95,6 +95,45 @@ lease means — charge it, revoke it, write it off — belongs to the caller, an
 that decision deserves to be visible in one place rather than implied by a
 background sweep.
 
+## The handshake (protocol.py)
+
+`LeaseKeeper` is the state machine above the store: grant, renew, lapse,
+settle, revoke. TTL is 60 seconds, as decided; it is a parameter, not a
+constant in the logic, so replacing the guess with a measurement is a
+one-line change once the probe has numbers.
+
+**Renewing reserves.** A renewal adds 60 seconds to `reserved_seconds` *and*
+moves the deadline by the same amount. Extending the deadline alone would let
+a client hold one minute and consume two, and "what is allowed" would depend
+on when you looked. The invariant is therefore: `reserved_seconds` equals the
+width of `[opened_at, deadline_boottime]`, which is checked by
+`test_the_reservation_always_covers_the_whole_window` and bounds settlement to
+something a client cannot inflate.
+
+**Deadlines use `CLOCK_BOOTTIME`.** `MONOTONIC` stops while the machine sleeps,
+so a laptop suspended for an hour would come back with its deadline untouched —
+an hour of screen time for free. `REALTIME` can be moved, by the user or by
+NTP. `test_a_monotonic_deadline_would_have_given_the_suspend_away_for_free`
+keeps the counter-example visible.
+
+**One live lease per device.** Enforced by the store, not by convention: a
+second open lease on the same device is a `LeaseConflict`. Without it, a client
+that crashed could simply ask for a fresh lease and spend its old reservation
+alongside the new one.
+
+**A restart costs what it owes.** A client that comes back immediately gets
+`lock`, not a new lease: its old reservation may well have been spent, and
+refunding it silently is the same as granting free time. It can resume once
+the old lease lapses and is swept.
+
+**A server restart is not a session end.** `recover()` settles only what is
+already past its deadline; leases still inside their window stay open and
+their clients keep renewing.
+
+**Revocation is immediate.** Blocking a child settles every open lease at
+once, charging in full. Refusing only new leases would leave up to a minute of
+running session after the button was pressed.
+
 ## What this does not do yet
 
 - No `commands` retention policy. Rows accumulate; a few hundred bytes per
@@ -103,6 +142,8 @@ background sweep.
 - No session binding enforcement. `session` is recorded, not checked; §5's
   "one active device binding per child" is a policy of the caller.
 - No `rule_version` behaviour. The column exists, nothing reads it.
+- No transport. `protocol.py` is a state machine with function calls; MQTT
+  (§5) is a later layer that must not change its semantics.
 - The module ships inside `screentime-probe` for now because the probe package
   is the only one that exists. It is inert there: nothing imports it except the
   tests. §9 splits the source into `screentime-common`, `-server` and

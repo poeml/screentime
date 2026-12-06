@@ -1,0 +1,327 @@
+"""``screentime.protocol`` – the lease handshake between client and server.
+
+DESIGN §5, the part that has to survive reality: a client that disappears, a
+server that restarts, a machine that suspends mid-session.  The bookkeeping
+underneath is in :mod:`screentime.store`; this module is the state machine on
+top of it and the only place that decides what a lease *means*.
+
+Time is injected.  Everything here takes a :class:`Clock`, so the same code
+runs against a real ``CLOCK_BOOTTIME`` and against a clock a test can move by
+an hour in one call.  §5 asks for exactly that, and it is the only way to test
+suspend without suspending anything.
+
+Three rules follow from §4 and §5 and are not negotiable here:
+
+*Renewing reserves.*  A renewal adds seconds to the lease's reservation, not
+just to its deadline.  Extending time alone would let a client consume twice
+what it holds, and the difference between "allowed" and "spent" would become
+a matter of when you looked.
+
+*Timeout is not a refund.*  A lease whose deadline passed without a renewal is
+charged in full.  Pulling the plug must never be cheaper than staying
+connected, otherwise the cheapest way to play is to disable the network.
+
+*Restarting costs what it owes.*  A client that crashes leaves its reservation
+bound until the deadline passes.  The new session cannot reserve that time
+again, because the old one may well have spent it.
+"""
+
+# Copyright (C) 2026 Dr. Peter Pöml
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This program is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free Software
+# Foundation, either version 3 of the License, or (at your option) any later
+# version.  See LICENSE for the full text.
+#
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+from .store import (
+    InsufficientFunds,
+    Lease,
+    LeaseConflict,
+    Store,
+    StoreError,
+)
+
+#: Lease length, in seconds.  §5 proposes 60 and notes that it is a guess; the
+#: probe runs on real machines to replace the guess with a measurement.  Until
+#: then it is one constant in one place, passed in rather than imported by the
+#: code below, so changing it changes behaviour and nothing else.
+TTL_SECONDS = 60
+
+#: Renew once less than this much of the lease is left.  A third of the lease
+#: leaves room for two failed attempts before the deadline: one lost packet
+#: must not end a session, and three in a row is not a lost packet.
+RENEW_FRACTION = 1.0 / 3.0
+
+
+class Clock(Protocol):
+    """The two readings a lease needs, and nothing else."""
+
+    def boottime(self) -> float:
+        """Seconds since boot, *including* time spent suspended.
+
+        This is the only correct clock for lease deadlines.  ``MONOTONIC``
+        stops while the machine sleeps, so a session suspended for an hour
+        would come back with its deadline untouched — an hour of screen time
+        for free.  ``REALTIME`` can be moved by the user, or by NTP, and a
+        deadline that moves backwards is a deadline that never arrives.
+        """
+
+    def realtime(self) -> str:
+        """The wall clock as an ISO 8601 string, for the ledger's ``recorded_at``."""
+
+
+class LeaseLapsed(StoreError):
+    """The lease's deadline passed before the client renewed it."""
+
+
+@dataclass(frozen=True)
+class KeepAlive:
+    """The answer to one heartbeat, and what the client should do with it."""
+
+    #: ``granted`` a new lease, ``renewed`` an existing one, ``continued``
+    #: nothing to do yet, or ``lock`` – funds are gone, end the session.
+    action: str
+    lease_id: str | None
+    reserved_seconds: int
+    deadline_boottime: float
+    remaining_seconds: float
+
+    @property
+    def should_lock(self) -> bool:
+        return self.action == "lock"
+
+
+class LeaseKeeper:
+    """The server half of §5: hand out leases, extend them, and close them.
+
+    One object serves many children; it keeps no per-child state of its own.
+    Everything that matters is in the database, so a restart of this process
+    (or of the whole machine) loses nothing but the in-memory convenience of
+    knowing which lease belongs to whom — and that is a query.
+    """
+
+    def __init__(
+        self,
+        store: Store,
+        clock: Clock,
+        ttl: int = TTL_SECONDS,
+        renew_fraction: float = RENEW_FRACTION,
+    ) -> None:
+        if ttl <= 0:
+            raise ValueError("ttl must be positive")
+        if not 0 < renew_fraction < 1:
+            raise ValueError("renew_fraction must be between 0 and 1")
+        self.store = store
+        self.clock = clock
+        self.ttl = ttl
+        self.renew_fraction = renew_fraction
+
+    # -- the heartbeat -----------------------------------------------------
+
+    def keep_alive(
+        self,
+        operation_id: str,
+        child_id: str,
+        device_id: str,
+        session: str | None = None,
+    ) -> KeepAlive:
+        """Grant, extend or refuse, for one heartbeat from one session.
+
+        ``operation_id`` identifies the *request*, not the lease: it is the
+        client's retry token for the granting half.  Renewals build their own
+        deterministic ids, so a heartbeat repeated after a lost reply cannot
+        reserve twice.
+        """
+        now = self.clock.boottime()
+        lease = self._open_lease(child_id, device_id, session)
+
+        if lease is None:
+            return self._grant(operation_id, child_id, device_id, session, now)
+
+        remaining = lease.deadline_boottime - now
+        if remaining <= 0:
+            raise LeaseLapsed(
+                f"lease {lease.lease_id} lapsed {-remaining:.0f}s ago; "
+                f"settle it and start a new session"
+            )
+        if remaining > self.ttl * self.renew_fraction:
+            return KeepAlive(
+                action="continued",
+                lease_id=lease.lease_id,
+                reserved_seconds=lease.reserved_seconds,
+                deadline_boottime=lease.deadline_boottime,
+                remaining_seconds=remaining,
+            )
+        return self._renew(lease, now)
+
+    def _grant(
+        self,
+        operation_id: str,
+        child_id: str,
+        device_id: str,
+        session: str | None,
+        now: float,
+    ) -> KeepAlive:
+        lease_id = self._free_lease_id(child_id, device_id)
+        try:
+            self.store.grant_lease(
+                operation_id=operation_id,
+                lease_id=lease_id,
+                child_id=child_id,
+                device_id=device_id,
+                session=session,
+                seconds=self.ttl,
+                deadline_boottime=now + self.ttl,
+                opened_at=self.clock.realtime(),
+            )
+        except (InsufficientFunds, LeaseConflict):
+            # Neither is an error.  No funds is the normal end of a day's
+            # budget; a conflict means another session of this child is still
+            # running, and a second live session is exactly one too many.  The
+            # client is told to lock, and nothing is reserved.
+            return KeepAlive("lock", None, 0, now, 0.0)
+        return KeepAlive(
+            action="granted",
+            lease_id=lease_id,
+            reserved_seconds=self.ttl,
+            deadline_boottime=now + self.ttl,
+            remaining_seconds=float(self.ttl),
+        )
+
+    def _free_lease_id(self, child_id: str, device_id: str) -> str:
+        """A readable, unique lease id: child@device/timestamp, and a counter if needed."""
+        base = f"{child_id}@{device_id}/{self.clock.realtime()}"
+        candidate, suffix = base, 2
+        while True:
+            row = self.store._conn.execute(  # noqa: SLF001 - same package, one fact
+                "SELECT 1 FROM leases WHERE lease_id = ?", (candidate,)
+            ).fetchone()
+            if row is None:
+                return candidate
+            candidate = f"{base}~{suffix}"
+            suffix += 1
+
+    def _renew(self, lease: Lease, now: float) -> KeepAlive:
+        deadline = lease.deadline_boottime + self.ttl
+        operation_id = f"{lease.lease_id}/renew/{deadline:.0f}"
+        try:
+            result = self.store.renew_lease(
+                operation_id=operation_id,
+                lease_id=lease.lease_id,
+                seconds=self.ttl,
+                deadline_boottime=deadline,
+            )
+        except InsufficientFunds:
+            return KeepAlive(
+                action="lock",
+                lease_id=lease.lease_id,
+                reserved_seconds=lease.reserved_seconds,
+                deadline_boottime=lease.deadline_boottime,
+                remaining_seconds=lease.deadline_boottime - now,
+            )
+        return KeepAlive(
+            action="renewed",
+            lease_id=lease.lease_id,
+            reserved_seconds=result["reserved_seconds"],
+            deadline_boottime=deadline,
+            remaining_seconds=deadline - now,
+        )
+
+    # -- ending a session --------------------------------------------------
+
+    def report_used(self, lease_id: str, used_seconds: int) -> dict[str, Any]:
+        """Close a session cleanly: book what was used, release the rest.
+
+        ``used_seconds`` is what the client says it consumed.  It is clamped to
+        the reservation by the store, so a client cannot talk itself into more
+        time than it holds.
+        """
+        used = max(0, int(used_seconds))
+        return self.store.settle_lease(
+            operation_id=f"{lease_id}/settle/{used}",
+            lease_id=lease_id,
+            used_seconds=used,
+            recorded_at=self.clock.realtime(),
+        )
+
+    def give_up(self, lease_id: str) -> dict[str, Any]:
+        """Close a lease whose consumption is unknown, charging all of it.
+
+        Used when a client vanished, when a lease lapsed, and when a session is
+        revoked.  §5: the conservative figure is the only one that cannot be
+        gamed by disconnecting.
+        """
+        return self.store.charge_unclear(
+            operation_id=f"{lease_id}/unclear",
+            lease_id=lease_id,
+            recorded_at=self.clock.realtime(),
+        )
+
+    def revoke(self, child_id: str, reason: str = "revoked") -> list[dict[str, Any]]:
+        """End every open session of a child and charge it in full.
+
+        A block that only refuses *new* leases would leave a child running
+        until its current lease expired — up to a minute of screen time after
+        the parent pressed the button, and a minute is long enough to notice.
+        """
+        results = []
+        for lease in self.store.open_leases(child_id):
+            results.append(self.give_up(lease.lease_id))
+        return results
+
+    # -- the sweeper -------------------------------------------------------
+
+    def sweep(self) -> list[dict[str, Any]]:
+        """Charge leases whose deadline passed without a renewal.
+
+        Called periodically, and once at startup.  Idempotent by construction:
+        a lease is settled exactly once, so a second sweep finds nothing.
+        """
+        results = []
+        for lease in self.store.expired(self.clock.boottime()):
+            results.append(self.give_up(lease.lease_id))
+        return results
+
+    def recover(self) -> list[dict[str, Any]]:
+        """What to do after this process starts: charge what lapsed, keep the rest.
+
+        A server restart is not a session end.  Leases still inside their
+        deadline stay open and the clients keep renewing them; only what is
+        already past its deadline is settled here.
+        """
+        return self.sweep()
+
+    # -- queries -----------------------------------------------------------
+
+    def session_state(self, child_id: str, device_id: str) -> dict[str, Any]:
+        """A snapshot for a client that wants to know where it stands."""
+        lease = self._open_lease(child_id, device_id, None)
+        now = self.clock.boottime()
+        balance = self.store.balance(child_id)
+        return {
+            "lease_id": lease.lease_id if lease else None,
+            "remaining_seconds": max(0.0, lease.deadline_boottime - now) if lease else 0.0,
+            "available_seconds": balance.available,
+        }
+
+    def _open_lease(
+        self, child_id: str, device_id: str, session: str | None
+    ) -> Lease | None:
+        for lease in self.store.open_leases(child_id):
+            if lease.device_id != device_id:
+                continue
+            # ``session`` is advisory: a client that reconnects with the same
+            # session id picks up its lease, and one that forgets it is not
+            # punished by being refused its own reservation.
+            if session is not None and lease.session not in (None, session):
+                continue
+            return lease
+        return None

@@ -184,13 +184,23 @@ class StoreTest(unittest.TestCase):
 
     def test_expired_reports_leases_past_their_deadline(self):
         self.credit(600)
+        self.store.add_device("op-device2", "desktop", "Desktop")
+        self.store.authorise("op-auth2", "desktop", "ada")
         self.grant(60, lease="early")
-        self.store.grant_lease("op-g2", "late", "ada", "laptop", "c2", 60, BOOT + 500, NOW)
+        self.store.grant_lease("op-g2", "late", "ada", "desktop", "c2", 60, BOOT + 500, NOW)
         self.assertEqual(self.store.expired(BOOT + 50), [])
         self.assertEqual([l.lease_id for l in self.store.expired(BOOT + 400)], ["early"])
         self.assertEqual(
             [l.lease_id for l in self.store.expired(BOOT + 900)], ["early", "late"]
         )
+
+    def test_a_second_open_lease_on_the_same_device_is_refused(self):
+        self.credit(600)
+        self.grant(60)
+        with self.assertRaises(LeaseConflict):
+            self.store.grant_lease("op-g2", "lease-2", "ada", "laptop", "c2", 60,
+                                   BOOT + 60, NOW)
+        self.assertEqual(self.store.balance("ada").reserved, 60)
 
     def test_expiry_does_not_settle_by_itself(self):
         self.credit(600)
@@ -297,8 +307,9 @@ class PersistenceTest(unittest.TestCase):
         with Store(self.path) as store:
             store.migrate()
             store.add_child("c", "ada", "Ada")
-            store.add_device("d", "laptop", "Laptop")
-            store.authorise("a", "laptop", "ada")
+            for n in range(4):
+                store.add_device(f"d{n}", f"device{n}", f"Device {n}")
+                store.authorise(f"a{n}", f"device{n}", "ada")
             store.credit("cr", "ada", 100, "initial", NOW)
 
         results: list[str] = []
@@ -309,8 +320,10 @@ class PersistenceTest(unittest.TestCase):
                 store.migrate()
                 barrier.wait()
                 try:
+                    # One device per writer, so the only thing standing between
+                    # them and an overdraft is the balance check itself.
                     store.grant_lease(
-                        f"op-{n}", f"lease-{n}", "ada", "laptop", "c1", 60, BOOT, NOW
+                        f"op-{n}", f"lease-{n}", "ada", f"device{n}", "c1", 60, BOOT, NOW
                     )
                     results.append(f"ok-{n}")
                 except InsufficientFunds:
