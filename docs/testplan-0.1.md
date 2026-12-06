@@ -121,6 +121,53 @@ If C4/C5 show that PAM cannot reliably refuse the unlock:
 - [ ] **G3** Write up the trade-off and decide: continue with PAM, ship the
       terminate fallback, or stop.
 
+## G2. The probe service
+
+Only needed once the probe is meant to run unattended. Skip if the probe is
+started by hand.
+
+- [ ] `systemctl status screentime-probe` shows `active (running)` after
+      `apt install screentime-probe`, without a `systemctl start`.
+- [ ] `systemctl is-enabled screentime-probe` says `enabled`.
+- [ ] A record appears in `/var/log/screentime-probe/probe-YYYYMMDD.jsonl`
+      within a few seconds, mode 0640, one JSON object per line.
+- [ ] `systemctl restart screentime-probe` loses no data: the file keeps
+      growing, there is no `stop` record without a following `start`.
+- [ ] Reboot the machine. The probe is running again afterwards without
+      anybody logging in, and the file from before the reboot is intact.
+- [ ] `systemctl stop screentime-probe`, then `apt install --reinstall
+      screentime-probe`. Whether the probe is running after that is a
+      deliberate choice of the packaging (dh_installsystemd starts it); note
+      what happened.
+- [ ] `journalctl -u screentime-probe` shows no permission errors. If
+      `loginctl` fails because of the hardening in the unit, the probe reports
+      it rather than exiting silently.
+
+## G3. The session filter against a real log file
+
+```bash
+python3 - <<'EOF'
+import json
+from screentime.logind import Session
+from screentime import session as s
+fields = set(Session.__dataclass_fields__)
+for line in open("/var/log/screentime-probe/probe-20261206.jsonl"):
+    r = json.loads(line)
+    if r["kind"] != "snapshot":
+        continue
+    snap = {x["id"]: Session(**{k: v for k, v in x.items() if k in fields})
+            for x in r["sessions"].values()}
+    print(r["ts"][11:19], s.users_in_use(snap) or "-")
+EOF
+```
+
+- [ ] While a child is logged in and unlocked, their uid appears.
+- [ ] While the screen is locked, no uid appears.
+- [ ] While nobody is logged in and the greeter is up, no uid appears.
+- [ ] While you are logged in over SSH from another machine, your uid does
+      **not** appear for the SSH session.
+- [ ] Log out and back in: the session ID changes, the uid stays the same.
+
 ## H. Measurements to bring back into the design
 
 - [ ] **H1** Typical interval between lock and unlock during a school day.
