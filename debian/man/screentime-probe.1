@@ -1,0 +1,64 @@
+.TH SCREENTIME-PROBE 1 "December 2026" "screentime 0.1.0" "User Commands"
+.SH NAME
+screentime-probe \- observe logind session state for the ScreenTime feasibility study
+.SH SYNOPSIS
+.B screentime-probe
+.RI [ options ]
+.SH DESCRIPTION
+.B screentime-probe
+samples the sessions known to logind and appends one JSON object per record to
+a daily JSON Lines file.  It records session identity, seat, type and class,
+and the
+.IR Active ,
+.I State ,
+.I IdleHint
+and
+.I LockedHint
+properties, together with the monotonic, boottime and realtime clocks and the
+kernel boot ID.
+.PP
+The probe only observes.  It installs no service, changes no PAM
+configuration, publishes nothing, and does not enforce anything.
+.PP
+Note that
+.I LockedHint
+is set by processes inside the session and therefore is evidence, not proof,
+that the screen is locked.
+.SH OPTIONS
+.TP
+.BI \-o ", \-\-output " directory
+Directory for
+.IR probe-YYYYMMDD.jsonl .
+Default:
+.IR /var/log/screentime-probe .
+.TP
+.BI \-i ", \-\-interval " seconds
+Sampling interval.  Default: 2.
+.TP
+.BI \-\-heartbeat " seconds"
+Interval between snapshots that are written even though nothing changed.
+Default: 300.
+.TP
+.B \-\-once
+Write one snapshot and exit.
+.TP
+.B \-\-stdout
+Write to standard output instead of a file.
+.TP
+.B \-\-all\-sessions
+Include non-graphical sessions (tty, ssh) in observations.
+.TP
+.BI \-\-keep\-days " days"
+Delete probe files older than this many days at startup.  Default: 30.
+.TP
+.B \-\-no\-prune
+Do not delete old probe files.
+.SH FILES
+.TP
+.I /var/log/screentime-probe/probe-YYYYMMDD.jsonl
+Probe records, one JSON object per line, mode 0640 owned by root.
+.SH SEE ALSO
+.BR loginctl (1),
+.BR org.freedesktop.login1 (5)
+.SH BUGS
+The probe is part of a feasibility study and is not ready for production use.

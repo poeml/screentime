@@ -1,0 +1,23 @@
+Source: screentime
+Section: admin
+Priority: optional
+Maintainer: Peter <whxigd@rool.cloud>
+Build-Depends: debhelper-compat (= 13), dh-python, python3-all, python3-setuptools
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/PLACEHOLDER/screentime
+
+Package: screentime-probe
+Architecture: all
+Depends: ${misc:Depends}, ${python3:Depends}, systemd
+Description: observe logind session state for the ScreenTime feasibility study
+ Part of the ScreenTime project, a device-spanning screen time credit system
+ for Debian and GNOME.
+ .
+ This package contains a read-only probe that records the state of logind
+ sessions (active, locked hint, idle hint, seat, type and class) together
+ with monotonic, boottime and realtime clocks as JSON Lines.
+ .
+ It installs no service, changes no PAM configuration, does not publish or
+ subscribe to MQTT and is not enforcement. It exists to gather the evidence
+ that the later privileged client and its PAM integration depend on.

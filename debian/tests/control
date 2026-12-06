@@ -1,0 +1,5 @@
+Tests: unittests
+Depends: @, python3
+Restrictions: allow-stderr
+
+Test-Command: cd $AUTOPKGTEST_TMP/source && PYTHONPATH=src python3 -m unittest discover -s tests -v
