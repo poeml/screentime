@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Device-spanning screen time credits for Debian/GNOME (feasibility prototype)"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = { text = "GPL-3.0-or-later" }
 authors = [{ name = "Peter", email = "whxigd@rool.cloud" }]
 classifiers = [
   "Environment :: No Input/Output (Daemon)",
@@ -16,6 +16,7 @@ classifiers = [
   "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3",
   "Topic :: System :: Systems Administration",
+  "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
 ]
 
 [project.scripts]

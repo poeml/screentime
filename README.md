@@ -73,5 +73,12 @@ Tests run without any dependency: `python3 -m unittest discover -s tests`.
 
 ## Licence
 
-Provisional: MIT. Maintainer, licence and OBS project path must be settled
-before anything is published.
+GNU General Public License, version 3 or later (GPL-3.0-or-later). See
+[LICENSE](LICENSE). Every source file carries a `SPDX-License-Identifier`
+line, so tooling and future contributions stay unambiguous.
+
+The GPL is a deliberate choice for a program of this kind: this software sits
+between a child and their machine, and it is meant to be auditable by the
+people it constrains. Anyone who runs it should be able to read, change and
+rebuild it — including the parent who administers the machine and the child
+who grows up into one.

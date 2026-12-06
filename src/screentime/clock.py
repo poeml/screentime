@@ -13,6 +13,16 @@ Every sample also carries the kernel boot ID, because monotonic and boottime
 values are only comparable within one boot.
 """
 
+# Copyright (C) 2026 Peter
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This program is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free Software
+# Foundation, either version 3 of the License, or (at your option) any later
+# version.  See LICENSE for the full text.
+#
+
 from __future__ import annotations
 
 import time
