@@ -34,6 +34,13 @@ override_dh_auto_install:
 
 # Directories the daemons expect are created by systemd-tmpfiles, so a stopped
 # and started daemon finds the permissions it wants.
+# The unit names do not match the package name, so debhelper has to be told
+# about them.  The client is enabled on install; the server is not, because
+# most machines that install this package are not the one keeping the account.
+override_dh_installsystemd:
+	dh_installsystemd --name=screentime-client
+	dh_installsystemd --name=screentime-server --no-enable --no-start
+
 override_dh_install:
 	dh_install
 	install -D -m 644 debian/screentime-probe.tmpfiles \

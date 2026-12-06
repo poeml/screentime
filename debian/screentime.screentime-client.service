@@ -2,6 +2,8 @@
 Description=ScreenTime client
 Documentation=man:screentime-client(1)
 After=network-online.target systemd-logind.service
+# Nothing to do, and nothing to crash-loop about, until it has been configured.
+ConditionPathExists=/etc/screentime/client.toml
 Wants=network-online.target
 
 [Service]

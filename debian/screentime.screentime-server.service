@@ -2,6 +2,9 @@
 Description=ScreenTime server
 Documentation=man:screentime-server(1)
 After=network-online.target
+# Only the machine that keeps the account runs this; the package is installed
+# on the children's machines too, where there is no server configuration.
+ConditionPathExists=/etc/screentime/server.toml
 Wants=network-online.target
 
 [Service]

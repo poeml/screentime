@@ -1,3 +1,23 @@
+screentime (0.2.0-3) unstable; urgency=medium
+
+  * Do not start the server unit on install: this package is installed on the
+    children's machines too, where starting a server on a port serves nothing.
+  * Both units now carry ConditionPathExists for their configuration file, so
+    an unconfigured machine stays quietly inactive instead of crash-looping
+    every 30 seconds.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Mon, 07 Dec 2026 01:02:00 +0100
+
+screentime (0.2.0-2) unstable; urgency=medium
+
+  * Ship the systemd units. 0.2.0 built without them: the unit files were
+    named after the command (screentime-client.service) while debhelper looks
+    for debian/<package>.<name>.service, so they were silently not installed.
+  * The client unit is enabled on install, the server unit is not: most
+    machines that install this package are not the one holding the account.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Mon, 07 Dec 2026 00:52:00 +0100
+
 screentime (0.2.0-1) unstable; urgency=medium
 
   * Split the package in two: `screentime` holds the module and the two
