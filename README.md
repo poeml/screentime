@@ -71,6 +71,14 @@ sudo apt install ../screentime-probe_0.1.0-1_all.deb
 
 Tests run without any dependency: `python3 -m unittest discover -s tests`.
 
+## Building for the test machine (OBS)
+
+`packaging/obs/` holds the `_service` file that lets the openSUSE Build
+Service build this repository as-is: it extracts the source tree, so the
+`debian/` directory is never copied and never drifts. See
+`packaging/obs/README.md` for the first upload and for switching the service
+to tag-following mode after a release.
+
 ## Licence
 
 GNU General Public License, version 3 or later (GPL-3.0-or-later). See

@@ -3,7 +3,7 @@ Upstream-Name: screentime
 Source: https://github.com/poeml/screentime
 
 Files: *
-Copyright: 2026 Dr. Peter Pöml
+Copyright: 2026 Dr. Peter Pöml <peter@poeml.de>
 License: GPL-3+
 
 License: GPL-3+

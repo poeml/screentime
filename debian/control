@@ -1,7 +1,7 @@
 Source: screentime
 Section: admin
 Priority: optional
-Maintainer: Dr. Peter Pöml <whxigd@rool.cloud>
+Maintainer: Dr. Peter Pöml <peter@poeml.de>
 Build-Depends: debhelper-compat (= 13), dh-python, python3-all, python3-setuptools
 Standards-Version: 4.7.0
 Rules-Requires-Root: no

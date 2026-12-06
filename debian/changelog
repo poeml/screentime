@@ -2,4 +2,4 @@ screentime (0.1.0-1) UNRELEASED; urgency=medium
 
   * Initial packaging: screentime-probe only. No service, no PAM changes.
 
- -- Peter <whxigd@rool.cloud>  Sun, 06 Dec 2026 17:00:00 +0100
+ -- Dr. Peter Pöml <peter@poeml.de>  Sun, 06 Dec 2026 16:40:00 +0100

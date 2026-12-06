@@ -9,7 +9,7 @@ description = "Device-spanning screen time credits for Debian/GNOME (feasibility
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "GPL-3.0-or-later" }
-authors = [{ name = "Dr. Peter Pöml", email = "whxigd@rool.cloud" }]
+authors = [{ name = "Dr. Peter Pöml", email = "peter@poeml.de" }]
 classifiers = [
   "Environment :: No Input/Output (Daemon)",
   "Intended Audience :: System Administrators",

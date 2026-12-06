@@ -1,0 +1,13 @@
+<services>
+  <service name="obs_scm" mode="disabled">
+    <param name="url">https://github.com/poeml/screentime.git</param>
+    <param name="scm">git</param>
+    <param name="revision">main</param>
+    <!-- No tags yet: start with a fixed version and switch to
+         @PARENT_TAG@~git@TAG_OFFSET@ once v0.1.0 is tagged. -->
+    <param name="version">0.1.0</param>
+    <param name="versionformat">@PARENT_TAG@</param>
+    <param name="extract">screentime-0.1.0</param>
+    <param name="filename">screentime</param>
+  </service>
+</services>
