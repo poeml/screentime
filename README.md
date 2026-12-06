@@ -71,6 +71,16 @@ sudo apt install ../screentime-probe_0.1.0-1_all.deb
 
 Tests run without any dependency: `python3 -m unittest discover -s tests`.
 
+## Reading the measurements
+
+`tools/probe-summary.py` turns probe output into the figures the design needs
+(H1 lock durations, H2 cycles per day, H3 suspends, H4 unclear consumption,
+H5 volume):
+
+```bash
+tools/probe-summary.py /var/log/screentime-probe/probe-*.jsonl
+```
+
 ## Building for the test machine (OBS)
 
 The package is published from the openSUSE Build Service as

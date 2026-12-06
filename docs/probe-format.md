@@ -124,3 +124,19 @@ jq -c 'select(.kind=="snapshot") | .sessions | to_entries[] | select(.value.acti
 # total suspend time observed
 jq -s 'map(select(.kind=="clock_gap") | .suspend_seconds) | add // 0' \
   /var/log/screentime-probe/probe-*.jsonl
+
+## Summarising a run
+
+`tools/probe-summary.py` reads these files and reports the measurements H1-H5
+from the test plan: lock durations, cycles per day, suspends, cases where
+consumption is unclear under an assumed lease length, and volume. It reads
+only and is not part of the installed package.
+
+```bash
+tools/probe-summary.py /var/log/screentime-probe/probe-*.jsonl
+tools/probe-summary.py --json --assume-lease 60 probe-20261206.jsonl | jq .days
+```
+
+Days in which the probe ran for less than 20 hours are listed at the end of
+the report. A gap in the data is not an absence of screen time, and the tool
+refuses to pretend otherwise.
