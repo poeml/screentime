@@ -28,7 +28,10 @@ architecture is pointless. See `docs/testplan-0.1.md`.
 
 - `DESIGN.md` — the technical specification (German, draft 0.1).
 - `src/screentime/` — `screentime-probe`, plus clock and logind helpers.
+- `src/screentime/session.py` — which sessions may be charged screen time.
 - `docs/probe-format.md` — the JSON Lines record schema.
+- `docs/service.md` — running the probe as a systemd service.
+- `docs/probe-findings.md` — what three probe runs showed.
 - `docs/testplan-0.1.md` — the Gate 0.1 checklist to work through on a test VM.
 - `docs/adr/` — decisions, with their reasons.
 
@@ -47,8 +50,16 @@ screentime-probe --once --stdout
 sudo screentime-probe --interval 2 --output /var/log/screentime-probe
 ```
 
-It installs no service, changes no PAM configuration, publishes nothing, and
-can be removed without residue. Records land in
+On a test machine, install the package and let the service do it:
+
+```bash
+sudo apt install screentime-probe
+systemctl status screentime-probe
+```
+
+It changes no PAM configuration, publishes nothing, and can be removed
+without residue (the measurements in `/var/log/screentime-probe` stay). See
+`docs/service.md` for rotation, retention and what the unit is allowed to do. Records land in
 `/var/log/screentime-probe/probe-YYYYMMDD.jsonl`, mode 0640, one JSON object
 per line.
 
@@ -66,7 +77,7 @@ The probe measures three things the design currently guesses at:
 ```bash
 sudo apt install devscripts debhelper dh-python python3-setuptools
 dpkg-buildpackage -us -uc -b
-sudo apt install ../screentime-probe_0.1.3-1_all.deb
+sudo apt install ../screentime-probe_0.1.4-1_all.deb
 ```
 
 Tests run without any dependency: `python3 -m unittest discover -s tests`.

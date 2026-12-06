@@ -1,0 +1,41 @@
+[Unit]
+Description=ScreenTime logind probe
+Documentation=man:screentime-probe(1)
+# logind must be there before there is anything to observe.
+After=systemd-logind.service
+Wants=systemd-logind.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/screentime-probe --interval 2 --output /var/log/screentime-probe
+# The probe only reads logind. It needs root to see all sessions, and needs
+# nothing else.
+User=root
+Group=root
+Restart=on-failure
+RestartSec=30
+# A restart is not a reason to lose the last records: the writer flushes and
+# fsyncs each line, so a stop loses at most the line being written.
+TimeoutStopSec=10
+# Keep the probe from being the reason a machine stays awake.
+Nice=10
+IOSchedulingClass=idle
+# Hardening: the probe reads logind through loginctl and writes only its own
+# log directory. Everything else is denied.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+ReadWritePaths=/var/log/screentime-probe
+
+[Install]
+WantedBy=multi-user.target

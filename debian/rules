@@ -24,3 +24,12 @@ override_dh_auto_install:
 		debian/screentime-probe/usr/lib/python3/dist-packages/screentime/
 	install -D -m 755 debian/bin/screentime-probe \
 		debian/screentime-probe/usr/bin/screentime-probe
+	install -D -m 644 debian/screentime-probe.service \
+		debian/screentime-probe/lib/systemd/system/screentime-probe.service
+
+# The log directory is created by systemd-tmpfiles, not by the service, so a
+# probe that is stopped and started again finds the permissions it expects.
+override_dh_install:
+	dh_install
+	install -D -m 644 debian/screentime-probe.tmpfiles \
+		debian/screentime-probe/usr/lib/tmpfiles.d/screentime-probe.conf
