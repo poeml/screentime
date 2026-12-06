@@ -1,0 +1,603 @@
+"""``screentime.store`` – the time account.
+
+DESIGN §4 and §5: screen time is an append-only ledger plus short-lived leases
+that reserve seconds before they are spent.  This module is the whole of that
+bookkeeping and nothing else.  It has no MQTT, no logind, no clock of its own:
+time and identity arrive as arguments, which is what makes it testable.
+
+Three rules shape everything here.
+
+*Seconds are integers.*  No float ever reaches the database.  A budget that
+drifts by rounding is a budget that gets argued about.
+
+*The balance is derived, never stored.*  ``available = sum(ledger) -
+sum(open reservations)``.  A stored balance would be a second source of truth
+for the same number, and the two would eventually disagree.
+
+*Every operation is idempotent.*  Each mutation carries a caller-chosen
+operation id.  Repeating it returns the first result instead of applying a
+second time, and reusing an id for different arguments is an error rather than
+a silent overwrite.  §5 requires this: retries over an unreliable link are
+normal, duplicate billing is not.
+"""
+
+# Copyright (C) 2026 Dr. Peter Pöml
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This program is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free Software
+# Foundation, either version 3 of the License, or (at your option) any later
+# version.  See LICENSE for the full text.
+#
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import dataclass
+from typing import Any, Callable, Iterable
+
+SCHEMA_VERSION = 1
+
+# Lease states.  A lease is ``open`` while its seconds are reserved, and
+# ``settled`` once the consumed amount has been booked.  There is no
+# intermediate state a crash could leave behind: either the settlement
+# transaction committed or it did not.
+LEASE_OPEN = "open"
+LEASE_SETTLED = "settled"
+
+MIGRATIONS: list[str] = [
+    # 1
+    """
+    CREATE TABLE children (
+        child_id      TEXT PRIMARY KEY,
+        display_name  TEXT NOT NULL,
+        blocked       INTEGER NOT NULL DEFAULT 0 CHECK (blocked IN (0, 1)),
+        rule_version  INTEGER NOT NULL DEFAULT 1
+    );
+
+    CREATE TABLE devices (
+        device_id     TEXT PRIMARY KEY,
+        display_name  TEXT NOT NULL
+    );
+
+    CREATE TABLE device_children (
+        device_id  TEXT NOT NULL REFERENCES devices ON DELETE CASCADE,
+        child_id   TEXT NOT NULL REFERENCES children ON DELETE CASCADE,
+        PRIMARY KEY (device_id, child_id)
+    );
+
+    CREATE TABLE ledger (
+        entry_id     TEXT PRIMARY KEY,
+        child_id     TEXT NOT NULL REFERENCES children,
+        seconds      INTEGER NOT NULL CHECK (seconds <> 0),
+        reason       TEXT NOT NULL,
+        recorded_at  TEXT NOT NULL,
+        lease_id     TEXT
+    );
+    CREATE INDEX ledger_by_child ON ledger (child_id);
+
+    -- The ledger is history.  Corrections are new rows, never edits.
+    CREATE TRIGGER ledger_no_update BEFORE UPDATE ON ledger
+    BEGIN SELECT RAISE(ABORT, 'ledger is append-only'); END;
+    CREATE TRIGGER ledger_no_delete BEFORE DELETE ON ledger
+    BEGIN SELECT RAISE(ABORT, 'ledger is append-only'); END;
+
+    CREATE TABLE leases (
+        lease_id          TEXT PRIMARY KEY,
+        child_id          TEXT NOT NULL REFERENCES children,
+        device_id         TEXT NOT NULL REFERENCES devices,
+        session           TEXT,
+        reserved_seconds  INTEGER NOT NULL CHECK (reserved_seconds > 0),
+        deadline_boottime REAL NOT NULL,
+        state             TEXT NOT NULL CHECK (state IN ('open', 'settled')),
+        opened_at         TEXT NOT NULL,
+        settled_seconds   INTEGER
+    );
+    CREATE INDEX leases_open ON leases (child_id, state);
+
+    CREATE TABLE commands (
+        operation_id  TEXT PRIMARY KEY,
+        fingerprint   TEXT NOT NULL,
+        result        TEXT NOT NULL
+    );
+    """,
+]
+
+
+class StoreError(Exception):
+    """Base class for everything this module refuses to do."""
+
+
+class NotFound(StoreError):
+    """An object the caller named does not exist."""
+
+
+class NotAuthorised(StoreError):
+    """This child may not use this device, or is blocked."""
+
+
+class InsufficientFunds(StoreError):
+    """Not enough available seconds for the requested reservation."""
+
+
+class LeaseConflict(StoreError):
+    """The lease is in a state that does not allow this operation."""
+
+
+class ReusedOperationId(StoreError):
+    """An operation id was reused with different arguments."""
+
+
+@dataclass(frozen=True)
+class Balance:
+    """What a child has, in seconds.
+
+    ``available`` is what may still be reserved; ``reserved`` is bound by open
+    leases and will either be spent or released when they settle.
+    """
+
+    child_id: str
+    credited: int
+    reserved: int
+
+    @property
+    def available(self) -> int:
+        return self.credited - self.reserved
+
+
+@dataclass(frozen=True)
+class Lease:
+    lease_id: str
+    child_id: str
+    device_id: str
+    session: str | None
+    reserved_seconds: int
+    deadline_boottime: float
+    state: str
+    opened_at: str
+    settled_seconds: int | None
+
+
+def _lease(row: sqlite3.Row) -> Lease:
+    return Lease(
+        lease_id=row["lease_id"],
+        child_id=row["child_id"],
+        device_id=row["device_id"],
+        session=row["session"],
+        reserved_seconds=row["reserved_seconds"],
+        deadline_boottime=row["deadline_boottime"],
+        state=row["state"],
+        opened_at=row["opened_at"],
+        settled_seconds=row["settled_seconds"],
+    )
+
+
+class Store:
+    """A connection to one ledger database.
+
+    Every public mutating method is one transaction and is safe to retry with
+    the same operation id.  Construct with a path, or with ``":memory:"``.
+    """
+
+    def __init__(self, path: str = ":memory:", busy_timeout: float = 10.0):
+        self.path = path
+        self._conn = sqlite3.connect(
+            path, isolation_level=None, timeout=busy_timeout, check_same_thread=False
+        )
+        self._conn.row_factory = sqlite3.Row
+        self._conn.execute("PRAGMA foreign_keys = ON")
+        self._conn.execute("PRAGMA journal_mode = WAL" if path != ":memory:" else "PRAGMA journal_mode = MEMORY")
+        self._conn.execute(f"PRAGMA busy_timeout = {int(busy_timeout * 1000)}")
+
+    # -- lifecycle ---------------------------------------------------------
+
+    def close(self) -> None:
+        self._conn.close()
+
+    def __enter__(self) -> "Store":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    @property
+    def schema_version(self) -> int:
+        return int(self._conn.execute("PRAGMA user_version").fetchone()[0])
+
+    def migrate(self) -> int:
+        """Bring the database up to ``SCHEMA_VERSION``; return the version."""
+        version = self.schema_version
+        while version < SCHEMA_VERSION:
+            self._begin()
+            try:
+                for statement in _statements(MIGRATIONS[version]):
+                    self._conn.execute(statement)
+                version += 1
+                self._conn.execute(f"PRAGMA user_version = {version}")
+                self._conn.execute("COMMIT")
+            except BaseException:
+                self._conn.execute("ROLLBACK")
+                raise
+        if version > SCHEMA_VERSION:
+            raise StoreError(
+                f"database is at schema {version}, this code only knows {SCHEMA_VERSION}"
+            )
+        return version
+
+    # -- transaction plumbing ---------------------------------------------
+
+    def _begin(self) -> None:
+        # IMMEDIATE takes the write lock at BEGIN, so two writers cannot both
+        # read a balance and then both reserve against it.
+        self._conn.execute("BEGIN IMMEDIATE")
+
+    def _mutate(
+        self,
+        operation_id: str,
+        arguments: dict[str, Any],
+        body: Callable[[], Any],
+    ) -> Any:
+        """Run ``body`` in one transaction, at most once per ``operation_id``."""
+        fingerprint = json.dumps(arguments, sort_keys=True, default=str)
+        self._begin()
+        try:
+            row = self._conn.execute(
+                "SELECT fingerprint, result FROM commands WHERE operation_id = ?",
+                (operation_id,),
+            ).fetchone()
+            if row is not None:
+                if row["fingerprint"] != fingerprint:
+                    raise ReusedOperationId(
+                        f"operation id {operation_id!r} was already used for "
+                        f"different arguments"
+                    )
+                self._conn.execute("ROLLBACK")
+                return json.loads(row["result"])
+
+            result = body()
+            self._conn.execute(
+                "INSERT INTO commands (operation_id, fingerprint, result) VALUES (?, ?, ?)",
+                (operation_id, fingerprint, json.dumps(result, default=str)),
+            )
+            self._conn.execute("COMMIT")
+            return result
+        except BaseException:
+            self._conn.execute("ROLLBACK")
+            raise
+
+    # -- inventory ---------------------------------------------------------
+
+    def add_child(
+        self, operation_id: str, child_id: str, display_name: str
+    ) -> dict[str, Any]:
+        def body() -> dict[str, Any]:
+            self._conn.execute(
+                "INSERT INTO children (child_id, display_name) VALUES (?, ?)",
+                (child_id, display_name),
+            )
+            return {"child_id": child_id}
+
+        return self._mutate(operation_id, {"child": child_id, "name": display_name}, body)
+
+    def add_device(
+        self, operation_id: str, device_id: str, display_name: str
+    ) -> dict[str, Any]:
+        def body() -> dict[str, Any]:
+            self._conn.execute(
+                "INSERT INTO devices (device_id, display_name) VALUES (?, ?)",
+                (device_id, display_name),
+            )
+            return {"device_id": device_id}
+
+        return self._mutate(operation_id, {"device": device_id, "name": display_name}, body)
+
+    def authorise(self, operation_id: str, device_id: str, child_id: str) -> dict[str, Any]:
+        """Allow a child to use a device.  §3: the server checks this pairing."""
+
+        def body() -> dict[str, Any]:
+            self._conn.execute(
+                "INSERT INTO device_children (device_id, child_id) VALUES (?, ?)",
+                (device_id, child_id),
+            )
+            return {"device_id": device_id, "child_id": child_id}
+
+        return self._mutate(operation_id, {"device": device_id, "child": child_id}, body)
+
+    def set_blocked(self, operation_id: str, child_id: str, blocked: bool) -> dict[str, Any]:
+        """Parental switch: refuse new leases immediately (§5)."""
+
+        def body() -> dict[str, Any]:
+            self._require_child(child_id)
+            self._conn.execute(
+                "UPDATE children SET blocked = ? WHERE child_id = ?",
+                (1 if blocked else 0, child_id),
+            )
+            return {"child_id": child_id, "blocked": blocked}
+
+        return self._mutate(operation_id, {"child": child_id, "blocked": blocked}, body)
+
+    # -- budget ------------------------------------------------------------
+
+    def credit(
+        self,
+        operation_id: str,
+        child_id: str,
+        seconds: int,
+        reason: str,
+        recorded_at: str,
+    ) -> dict[str, Any]:
+        """Add time.  ``seconds`` may be negative for a correction, not a debit.
+
+        Spending goes through leases, so a debit never looks like a credit.
+        """
+        if not isinstance(seconds, int) or isinstance(seconds, bool):
+            raise StoreError("seconds must be an integer")
+        if seconds == 0:
+            raise StoreError("a ledger entry of zero seconds is meaningless")
+
+        def body() -> dict[str, Any]:
+            self._require_child(child_id)
+            self._append_ledger(operation_id, child_id, seconds, reason, recorded_at, None)
+            return {"entry_id": operation_id, "child_id": child_id, "seconds": seconds}
+
+        return self._mutate(
+            operation_id,
+            {"child": child_id, "seconds": seconds, "reason": reason},
+            body,
+        )
+
+    def balance(self, child_id: str) -> Balance:
+        row = self._conn.execute(
+            "SELECT COALESCE(SUM(seconds), 0) FROM ledger WHERE child_id = ?",
+            (child_id,),
+        ).fetchone()
+        credited = int(row[0])
+        row = self._conn.execute(
+            "SELECT COALESCE(SUM(reserved_seconds), 0) FROM leases "
+            "WHERE child_id = ? AND state = ?",
+            (child_id, LEASE_OPEN),
+        ).fetchone()
+        reserved = int(row[0])
+        return Balance(child_id=child_id, credited=credited, reserved=reserved)
+
+    # -- leases ------------------------------------------------------------
+
+    def grant_lease(
+        self,
+        operation_id: str,
+        lease_id: str,
+        child_id: str,
+        device_id: str,
+        session: str | None,
+        seconds: int,
+        deadline_boottime: float,
+        opened_at: str,
+    ) -> dict[str, Any]:
+        """Reserve ``seconds`` for one session, or refuse.
+
+        Refusal is the point of the operation: the checks below are the ones a
+        child is not allowed to influence.
+        """
+        if not isinstance(seconds, int) or isinstance(seconds, bool) or seconds <= 0:
+            raise StoreError("a lease must reserve a positive integer of seconds")
+
+        def body() -> dict[str, Any]:
+            self._require_child(child_id)
+            row = self._conn.execute(
+                "SELECT 1 FROM device_children WHERE device_id = ? AND child_id = ?",
+                (device_id, child_id),
+            ).fetchone()
+            if row is None:
+                raise NotAuthorised(f"{child_id} may not use {device_id}")
+            if self._is_blocked(child_id):
+                raise NotAuthorised(f"{child_id} is blocked")
+            if self.balance(child_id).available < seconds:
+                raise InsufficientFunds(
+                    f"{child_id} has {self.balance(child_id).available}s available, "
+                    f"{seconds}s requested"
+                )
+            self._conn.execute(
+                "INSERT INTO leases (lease_id, child_id, device_id, session, "
+                "reserved_seconds, deadline_boottime, state, opened_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    lease_id,
+                    child_id,
+                    device_id,
+                    session,
+                    seconds,
+                    deadline_boottime,
+                    LEASE_OPEN,
+                    opened_at,
+                ),
+            )
+            return {"lease_id": lease_id, "reserved_seconds": seconds}
+
+        return self._mutate(
+            operation_id,
+            {
+                "lease": lease_id,
+                "child": child_id,
+                "device": device_id,
+                "session": session,
+                "seconds": seconds,
+            },
+            body,
+        )
+
+    def settle_lease(
+        self,
+        operation_id: str,
+        lease_id: str,
+        used_seconds: int,
+        recorded_at: str,
+    ) -> dict[str, Any]:
+        """Book what was actually used and release the rest.
+
+        ``used_seconds`` is clamped to ``[0, reserved]``: the client cannot be
+        trusted to report a number that makes the ledger grow, and a negative
+        report is nonsense.  Booked amount is always the smaller of the two.
+        """
+        if not isinstance(used_seconds, int) or isinstance(used_seconds, bool):
+            raise StoreError("used_seconds must be an integer")
+
+        def body() -> dict[str, Any]:
+            lease = self._require_open_lease(lease_id)
+            used = max(0, min(used_seconds, lease.reserved_seconds))
+            if used:
+                self._append_ledger(
+                    operation_id, lease.child_id, -used, f"lease {lease_id}",
+                    recorded_at, lease_id,
+                )
+            self._conn.execute(
+                "UPDATE leases SET state = ?, settled_seconds = ? WHERE lease_id = ?",
+                (LEASE_SETTLED, used, lease_id),
+            )
+            return {"lease_id": lease_id, "used_seconds": used}
+
+        return self._mutate(
+            operation_id, {"lease": lease_id, "used": used_seconds}, body
+        )
+
+    def charge_unclear(
+        self, operation_id: str, lease_id: str, recorded_at: str
+    ) -> dict[str, Any]:
+        """Settle a lease whose consumption is unknown by charging all of it.
+
+        §5: no silent refund on a timeout.  If a client vanishes, its whole
+        reservation is spent, because that is the only figure that cannot be
+        gamed by disconnecting.
+        """
+
+        def body() -> dict[str, Any]:
+            lease = self._require_open_lease(lease_id)
+            self._append_ledger(
+                operation_id, lease.child_id, -lease.reserved_seconds,
+                f"lease {lease_id} (unclear)", recorded_at, lease_id,
+            )
+            self._conn.execute(
+                "UPDATE leases SET state = ?, settled_seconds = ? WHERE lease_id = ?",
+                (LEASE_SETTLED, lease.reserved_seconds, lease_id),
+            )
+            return {"lease_id": lease_id, "used_seconds": lease.reserved_seconds}
+
+        return self._mutate(operation_id, {"lease": lease_id, "unclear": True}, body)
+
+    def lease(self, lease_id: str) -> Lease:
+        row = self._conn.execute(
+            "SELECT * FROM leases WHERE lease_id = ?", (lease_id,)
+        ).fetchone()
+        if row is None:
+            raise NotFound(f"no lease {lease_id!r}")
+        return _lease(row)
+
+    def open_leases(self, child_id: str | None = None) -> list[Lease]:
+        if child_id is None:
+            rows = self._conn.execute(
+                "SELECT * FROM leases WHERE state = ? ORDER BY opened_at", (LEASE_OPEN,)
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT * FROM leases WHERE state = ? AND child_id = ? ORDER BY opened_at",
+                (LEASE_OPEN, child_id),
+            ).fetchall()
+        return [_lease(r) for r in rows]
+
+    def expired(self, now_boottime: float) -> list[Lease]:
+        """Open leases whose hard deadline has passed.  Caller decides what to do."""
+        rows = self._conn.execute(
+            "SELECT * FROM leases WHERE state = ? AND deadline_boottime <= ? "
+            "ORDER BY deadline_boottime",
+            (LEASE_OPEN, now_boottime),
+        ).fetchall()
+        return [_lease(r) for r in rows]
+
+    # -- integrity ---------------------------------------------------------
+
+    def check_invariants(self) -> list[str]:
+        """Return a list of violations; empty means the database is consistent.
+
+        Intended for tests and for a periodic self-check, not for every
+        request.
+        """
+        problems: list[str] = []
+        rows = self._conn.execute(
+            "SELECT child_id FROM children ORDER BY child_id"
+        ).fetchall()
+        for row in rows:
+            balance = self.balance(row["child_id"])
+            if balance.available < 0:
+                problems.append(
+                    f"{row['child_id']}: available {balance.available}s is negative"
+                )
+        rows = self._conn.execute(
+            "SELECT lease_id, reserved_seconds, settled_seconds FROM leases "
+            "WHERE state = ? AND (settled_seconds IS NULL "
+            "OR settled_seconds < 0 OR settled_seconds > reserved_seconds)",
+            (LEASE_SETTLED,),
+        ).fetchall()
+        for row in rows:
+            problems.append(
+                f"lease {row['lease_id']}: settled_seconds {row['settled_seconds']} "
+                f"outside 0..{row['reserved_seconds']}"
+            )
+        rows = self._conn.execute(
+            "SELECT lease_id FROM ledger WHERE lease_id IS NOT NULL "
+            "GROUP BY lease_id HAVING COUNT(*) > 1"
+        ).fetchall()
+        for row in rows:
+            problems.append(f"lease {row['lease_id']}: booked more than once")
+        return problems
+
+    # -- internals ---------------------------------------------------------
+
+    def _append_ledger(
+        self,
+        entry_id: str,
+        child_id: str,
+        seconds: int,
+        reason: str,
+        recorded_at: str,
+        lease_id: str | None,
+    ) -> None:
+        self._conn.execute(
+            "INSERT INTO ledger (entry_id, child_id, seconds, reason, recorded_at, "
+            "lease_id) VALUES (?, ?, ?, ?, ?, ?)",
+            (entry_id, child_id, seconds, reason, recorded_at, lease_id),
+        )
+
+    def _require_child(self, child_id: str) -> None:
+        row = self._conn.execute(
+            "SELECT 1 FROM children WHERE child_id = ?", (child_id,)
+        ).fetchone()
+        if row is None:
+            raise NotFound(f"no child {child_id!r}")
+
+    def _is_blocked(self, child_id: str) -> bool:
+        row = self._conn.execute(
+            "SELECT blocked FROM children WHERE child_id = ?", (child_id,)
+        ).fetchone()
+        if row is None:
+            raise NotFound(f"no child {child_id!r}")
+        return bool(row["blocked"])
+
+    def _require_open_lease(self, lease_id: str) -> Lease:
+        lease = self.lease(lease_id)
+        if lease.state != LEASE_OPEN:
+            raise LeaseConflict(f"lease {lease_id} is already {lease.state}")
+        return lease
+
+
+def _statements(script: str) -> Iterable[str]:
+    """Split a migration into statements, keeping triggers in one piece."""
+    buffer: list[str] = []
+    for line in script.splitlines(keepends=True):
+        buffer.append(line)
+        text = "".join(buffer).strip()
+        if text and sqlite3.complete_statement(text):
+            yield text
+            buffer = []
+    if "".join(buffer).strip():
+        yield "".join(buffer).strip()

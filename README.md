@@ -13,7 +13,7 @@ enforces anything yet.
 | Phase | What it needs | State |
 |---|---|---|
 | 0.1 | Locking enforced on Debian 13 / GNOME through the real authentication paths | **in progress** |
-| 0.2 | SQLite invariants, idempotency, crash and migration tests | not started |
+| 0.2 | SQLite invariants, idempotency, crash and migration tests | **in progress** |
 | 0.3 | MQTT lease protocol | not started |
 | 0.4 | Home Assistant discovery and confirmed actions | not started |
 | 0.5 | Three Debian packages, OBS builds | not started |
@@ -33,6 +33,8 @@ architecture is pointless. See `docs/testplan-0.1.md`.
 - `docs/service.md` — running the probe as a systemd service.
 - `docs/probe-findings.md` — what three probe runs showed.
 - `docs/testplan-0.1.md` — the Gate 0.1 checklist to work through on a test VM.
+- `src/screentime/store.py` — the time account: ledger, leases, idempotency.
+- `docs/ledger.md` — how the account works and why.
 - `docs/adr/` — decisions, with their reasons.
 
 ## The probe
