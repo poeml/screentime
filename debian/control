@@ -1,11 +1,11 @@
 Source: screentime
 Section: admin
 Priority: optional
-Maintainer: Peter <whxigd@rool.cloud>
+Maintainer: Dr. Peter Pöml <whxigd@rool.cloud>
 Build-Depends: debhelper-compat (= 13), dh-python, python3-all, python3-setuptools
 Standards-Version: 4.7.0
 Rules-Requires-Root: no
-Homepage: https://github.com/PLACEHOLDER/screentime
+Homepage: https://github.com/poeml/screentime
 
 Package: screentime-probe
 Architecture: all

@@ -13,7 +13,7 @@ Every sample also carries the kernel boot ID, because monotonic and boottime
 values are only comparable within one boot.
 """
 
-# Copyright (C) 2026 Peter
+# Copyright (C) 2026 Dr. Peter Pöml
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 #

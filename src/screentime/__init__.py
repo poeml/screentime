@@ -5,7 +5,7 @@ This source tree currently only contains the feasibility probe
 development gates.
 """
 
-# Copyright (C) 2026 Peter
+# Copyright (C) 2026 Dr. Peter Pöml
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 #

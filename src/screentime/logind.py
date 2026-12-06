@@ -10,7 +10,7 @@ Everything returned here is *evidence, not proof*.  In particular
 treated as confirmation that the screen is actually locked.
 """
 
-# Copyright (C) 2026 Peter
+# Copyright (C) 2026 Dr. Peter Pöml
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 #

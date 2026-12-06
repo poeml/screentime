@@ -1,9 +1,9 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: screentime
-Source: https://github.com/PLACEHOLDER/screentime
+Source: https://github.com/poeml/screentime
 
 Files: *
-Copyright: 2026 Peter
+Copyright: 2026 Dr. Peter Pöml
 License: GPL-3+
 
 License: GPL-3+

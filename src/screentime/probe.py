@@ -16,7 +16,7 @@ Output is JSON Lines, one file per UTC day:
 The record schema is documented in docs/probe-format.md.
 """
 
-# Copyright (C) 2026 Peter
+# Copyright (C) 2026 Dr. Peter Pöml
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
