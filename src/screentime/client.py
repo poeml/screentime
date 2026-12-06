@@ -1,0 +1,224 @@
+"""``screentime.client`` – the half that runs on the child's machine.
+
+DESIGN §5.  The client owns exactly one decision: *is there time left, and if
+not, end the session.*  Everything else — how much time exists, how long one
+grant is, whether the child is blocked — is the server's answer.  A client that
+could decide any of that would be a client a child could edit.
+
+The state machine is deliberately small, and three properties matter more than
+the code:
+
+*It counts on its own clock.*  A lease arrives as a *duration* and is turned
+into a local deadline with ``CLOCK_BOOTTIME``.  Server and client never compare
+timestamps, and a lease keeps running when the network is gone (ADR 0003).
+
+*Retries are free.*  Every request reuses one operation id until it is
+answered, so a reply lost in a tunnel cannot buy a second reservation.
+
+*Silence is not failure.*  No answer means "keep going until the deadline you
+already hold", not "lock".  Only an explicit ``lock`` from the server, or a
+deadline that actually passed, ends a session.
+"""
+
+# Copyright (C) 2026 Dr. Peter Pöml
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This program is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free Software
+# Foundation, either version 3 of the License, or (at your option) any later
+# version.  See LICENSE for the full text.
+#
+
+from __future__ import annotations
+
+import logging
+from typing import Any, Callable, Protocol
+
+from . import wire
+from .protocol import RENEW_FRACTION
+
+log = logging.getLogger("screentime.client")
+
+#: How long to wait before repeating an unanswered request.  The lease itself
+#: keeps the session alive meanwhile, so this only bounds how stale the client's
+#: picture of its budget can get.
+RETRY_SECONDS = 30.0
+
+
+class Link(Protocol):
+    """What the client needs from a transport."""
+
+    def send(self, topic: str, payload: str) -> None:
+        ...
+
+
+class Clock(Protocol):
+    def boottime(self) -> float:
+        ...
+
+    def realtime(self) -> str:
+        ...
+
+
+class Client:
+    """Turns heartbeats into a local deadline, and a deadline into a lock."""
+
+    def __init__(
+        self,
+        child_id: str,
+        device_id: str,
+        session: str,
+        link: Link,
+        clock: Clock,
+        lock: Callable[[str], None] | None = None,
+    ) -> None:
+        self.child_id = child_id
+        self.device_id = device_id
+        self.session = session
+        self.link = link
+        self.clock = clock
+        self._lock_hook = lock or (lambda reason: log.warning("would lock: %s", reason))
+
+        #: Absolute local deadline (boottime seconds), or ``None`` before the
+        #: first grant.
+        self.deadline: float | None = None
+        #: Seconds the current lease was granted for; renew when a third is left.
+        self.chunk = 0.0
+        #: Begin of the current lease on the local clock, for the usage report.
+        self.lease_id: str | None = None
+        self.lease_started = 0.0
+        self.available = 0.0
+        self.locked = False
+
+        self._pending_id: str | None = None
+        self._pending_at: float = 0.0
+        self._counter = 0
+
+    # -- what the state machine reports ------------------------------------
+
+    def remaining(self) -> float:
+        """Seconds left on the current lease, on the local clock."""
+        if self.deadline is None:
+            return 0.0
+        return max(0.0, self.deadline - self.clock.boottime())
+
+    @property
+    def running(self) -> bool:
+        return self.deadline is not None and not self.locked
+
+    # -- the loop ----------------------------------------------------------
+
+    def tick(self) -> None:
+        """One pass: ask for time, renew, or expire.  Call this every second."""
+        now = self.clock.boottime()
+        if self.locked:
+            return
+        if self.deadline is not None and now >= self.deadline:
+            # The lease ran out with no answer.  That is not a server refusal,
+            # it is simply the end of what was granted, and it ends the session
+            # exactly as a lock would — the child was told when it started.
+            self.locked = True
+            self._lock_hook("grant expired")
+            return
+
+        if self.deadline is None:
+            self._ask(wire.HELLO, now)
+        elif self.remaining() <= self.chunk * RENEW_FRACTION:
+            self._ask(wire.BEAT, now)
+
+    def _ask(self, kind: str, now: float) -> None:
+        if self._pending_id is not None and now - self._pending_at < RETRY_SECONDS:
+            return  # still waiting; the same id will be re-sent below
+        if self._pending_id is None:
+            self._counter += 1
+            self._pending_id = f"{self.device_id}/{kind}/{self._counter}"
+        self._pending_at = now
+        request = wire.message(
+            kind,
+            self._pending_id,
+            session=self.session,
+            lease=self.lease_id,
+        )
+        try:
+            self.link.send(wire.topic_up(self.child_id, self.device_id), wire.encode(request))
+        except OSError as exc:
+            # A transport that is down is not an event: the lease already held
+            # keeps running, and the next tick tries again.  The id is kept, so
+            # a message that did arrive but whose reply was lost cannot be
+            # applied twice.
+            self._pending_at = now - RETRY_SECONDS
+            log.info("could not send %s: %s", kind, exc)
+
+    # -- answers -----------------------------------------------------------
+
+    def on_message(self, topic: str, payload: bytes | str) -> None:
+        try:
+            parts = wire.parse_topic(topic)
+            message = wire.decode(payload, allowed=wire.SERVER_TYPES)
+        except wire.WireError as exc:
+            log.warning("ignoring message: %s", exc)
+            return
+        if parts.get("device") != self.device_id or parts["child"] != self.child_id:
+            log.warning("message for %s, ignoring", topic)
+            return
+        if message["type"] == wire.LEASE:
+            self.on_lease(message)
+
+    def on_lease(self, message: dict[str, Any]) -> None:
+        self._pending_id = None  # whatever it was, it has been answered
+        now = self.clock.boottime()
+        action = message.get("action")
+
+        if action == wire.LOCK:
+            self.locked = True
+            self._lock_hook("no time left" if not message.get("available_s") else "refused")
+            return
+
+        remaining = wire.seconds(message.get("remaining_s"), "remaining_s")
+        granted = wire.seconds(message.get("granted_s"), "granted_s")
+        self.available = wire.seconds(message.get("available_s", 0), "available_s")
+        lease_id = message.get("lease")
+        if not isinstance(lease_id, str):
+            log.warning("lease reply without a lease id")
+            return
+
+        if action == wire.GRANTED or lease_id != self.lease_id:
+            self.lease_started = now
+        self.lease_id = lease_id
+        self.chunk = granted or remaining
+        self.deadline = now + remaining
+        log.info(
+            "lease %s: %s, %.0fs left, %.0fs available",
+            lease_id,
+            action,
+            remaining,
+            self.available,
+        )
+
+    # -- ending ------------------------------------------------------------
+
+    def used_seconds(self) -> int:
+        """How much of the current lease this session actually consumed."""
+        if self.deadline is None:
+            return 0
+        spent = self.clock.boottime() - self.lease_started
+        return max(0, min(int(spent), int(self.chunk)))
+
+    def goodbye(self) -> None:
+        """Report what was used, then stop.  Safe to call when nothing ran."""
+        if self.lease_id is None or self.locked:
+            return
+        request = wire.message(
+            wire.BYE,
+            f"{self.lease_id}/bye",
+            session=self.session,
+            lease=self.lease_id,
+            used_s=self.used_seconds(),
+        )
+        try:
+            self.link.send(wire.topic_up(self.child_id, self.device_id), wire.encode(request))
+        except OSError as exc:
+            # The server will charge the full block instead.  That is the
+            # conservative outcome, and it is not worth blocking shutdown for.
+            log.info("could not say goodbye: %s", exc)

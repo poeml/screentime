@@ -695,6 +695,10 @@ class Store:
         if row is None:
             raise NotFound(f"no child {child_id!r}")
 
+    def is_blocked(self, child_id: str) -> bool:
+        """Whether new leases are refused for this child right now."""
+        return self._is_blocked(child_id)
+
     def _is_blocked(self, child_id: str) -> bool:
         row = self._conn.execute(
             "SELECT blocked FROM children WHERE child_id = ?", (child_id,)

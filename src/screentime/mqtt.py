@@ -1,0 +1,177 @@
+"""``screentime.mqtt`` – the only module that knows what a broker is.
+
+Everything above this file talks to :class:`screentime.server.Broker` or
+:class:`screentime.client.Link`.  This is one implementation of both, and the
+only place where ``paho`` is imported — so the tests, and any other transport
+somebody writes later, never need it.
+
+TLS is not optional.  Once the broker is reachable from the internet (ADR 0003)
+a plaintext connection is not a small risk, it is a lost device away from an
+open time account.  Each machine gets its own client certificate, and the
+broker maps that certificate to the topic tree it may use.
+"""
+
+# Copyright (C) 2026 Dr. Peter Pöml
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This program is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free Software
+# Foundation, either version 3 of the License, or (at your option) any later
+# version.  See LICENSE for the full text.
+#
+
+from __future__ import annotations
+
+import logging
+import ssl
+from dataclasses import dataclass, field
+from typing import Callable
+
+log = logging.getLogger("screentime.mqtt")
+
+
+class MqttUnavailable(RuntimeError):
+    """``paho-mqtt`` is not installed, or the connection could not be made."""
+
+
+@dataclass
+class BrokerSettings:
+    """Where the broker is and how to prove who we are."""
+
+    host: str = "localhost"
+    port: int = 8883
+    ca_file: str | None = None
+    cert_file: str | None = None
+    key_file: str | None = None
+    username: str | None = None
+    password: str | None = None
+    keepalive: int = 60
+    client_id: str | None = None
+    extra: dict = field(default_factory=dict)
+
+    def tls(self) -> ssl.SSLContext:
+        """A TLS context that insists on a verified server and presents ours."""
+        if not self.ca_file:
+            raise MqttUnavailable(
+                "no ca_file configured: refusing to connect without a verified "
+                "server certificate"
+            )
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.load_verify_locations(self.ca_file)
+        context.verify_mode = ssl.CERT_REQUIRED
+        context.check_hostname = True
+        if self.cert_file:
+            context.load_cert_chain(self.cert_file, self.key_file)
+        return context
+
+
+def _paho():
+    try:
+        import paho.mqtt.client as mqtt
+    except ImportError as exc:  # pragma: no cover - exercised by packaging tests
+        raise MqttUnavailable(
+            "paho-mqtt is required; install python3-paho-mqtt"
+        ) from exc
+    return mqtt
+
+
+class _Connection:
+    """The parts both ends share: connect, TLS, subscribe, publish, loop."""
+
+    def __init__(self, settings: BrokerSettings, client_id: str | None = None):
+        self.settings = settings
+        self._handlers: list[tuple[str, Callable[[str, bytes], None]]] = []
+        self._client = None
+        self._client_id = client_id or settings.client_id
+
+    def _build(self):
+        mqtt = _paho()
+        client = mqtt.Client(
+            client_id=self._client_id or "",
+            protocol=mqtt.MQTTv5,
+        )
+        if self._client_id is None:
+            client_id = f"screentime-{id(self):x}"
+            client._client_id = client_id.encode()
+        client.tls_set_context(self.settings.tls())
+        if self.settings.username:
+            client.username_pw_set(self.settings.username, self.settings.password)
+        client.on_connect = self._on_connect
+        client.on_message = self._on_message
+        client.on_disconnect = lambda *a: log.warning("broker connection lost")
+        return client
+
+    def _on_connect(self, client, userdata, flags, reason_code, properties=None):
+        if getattr(reason_code, "is_failure", False):
+            log.error("broker refused the connection: %s", reason_code)
+            return
+        for topic, _ in self._handlers:
+            client.subscribe(topic)
+        log.info("connected to %s:%s", self.settings.host, self.settings.port)
+
+    def _on_message(self, client, userdata, message):
+        for topic, handler in self._handlers:
+            if _matches(topic, message.topic):
+                handler(message.topic, message.payload)
+
+    def subscribe(self, topic: str, handler: Callable[[str, bytes], None]) -> None:
+        self._handlers.append((topic, handler))
+        if self._client is not None:
+            self._client.subscribe(topic)
+
+    def connect(self) -> None:
+        if self._client is None:
+            self._client = self._build()
+        self._client.connect(self.settings.host, self.settings.port, self.settings.keepalive)
+
+    def publish(self, topic: str, payload: str, *, retain: bool = False) -> None:
+        if self._client is None:
+            raise MqttUnavailable("not connected")
+        self._client.publish(topic, payload, qos=1, retain=retain)
+
+    def loop_start(self) -> None:
+        if self._client is None:
+            self.connect()
+        self._client.loop_start()
+
+    def loop_forever(self) -> None:
+        if self._client is None:
+            self.connect()
+        self._client.loop_forever()
+
+    def stop(self) -> None:
+        if self._client is not None:
+            self._client.loop_stop()
+            self._client.disconnect()
+
+
+def _matches(pattern: str, topic: str) -> bool:
+    """MQTT wildcard match for the two wildcards this project uses."""
+    p, t = pattern.split("/"), topic.split("/")
+    for i, part in enumerate(p):
+        if part == "#":
+            return True
+        if i >= len(t):
+            return False
+        if part != "+" and part != t[i]:
+            return False
+    return len(p) == len(t)
+
+
+class MqttBroker(_Connection):
+    """The server's side.  Raises into the message loop only on connect."""
+
+    def start(self) -> None:
+        self.connect()
+        self.loop_start()
+
+
+class MqttLink(_Connection):
+    """The client's side.  ``send`` must not block the lease loop."""
+
+    def send(self, topic: str, payload: str) -> None:
+        try:
+            self.publish(topic, payload)
+        except MqttUnavailable as exc:
+            raise OSError(str(exc)) from exc

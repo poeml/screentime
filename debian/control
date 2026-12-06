@@ -7,10 +7,26 @@ Standards-Version: 4.7.0
 Rules-Requires-Root: no
 Homepage: https://github.com/poeml/screentime
 
+Package: screentime
+Architecture: all
+Depends: ${misc:Depends}, ${python3:Depends}, python3-paho-mqtt
+Recommends: systemd
+Description: device-spanning screen time credits
+ Part of the ScreenTime project: a child's screen time is one budget that
+ follows the child from machine to machine.
+ .
+ The budget is kept on a server as an append-only ledger, and a client on the
+ child's machine holds short-lived leases against it.  A lease that is still
+ running is used with no network at all, so a train ride or a friend's guest
+ wifi does not end a session; no new time is granted without a connection.
+ .
+ This package contains the shared library, the client that runs on the
+ child's machine and the server that keeps the account.
+
 Package: screentime-probe
 Architecture: all
-Depends: ${misc:Depends}, ${python3:Depends}, systemd
-Description: observe logind session state for the ScreenTime feasibility study
+Depends: ${misc:Depends}, ${python3:Depends}, systemd, screentime (= ${binary:Version})
+Description: observe logind session state for the ScreenTime project
  Part of the ScreenTime project, a device-spanning screen time credit system
  for Debian and GNOME.
  .
@@ -18,6 +34,6 @@ Description: observe logind session state for the ScreenTime feasibility study
  sessions (active, locked hint, idle hint, seat, type and class) together
  with monotonic, boottime and realtime clocks as JSON Lines.
  .
- It installs no service, changes no PAM configuration, does not publish or
- subscribe to MQTT and is not enforcement. It exists to gather the evidence
- that the later privileged client and its PAM integration depend on.
+ It changes no PAM configuration, does not publish or subscribe to MQTT and
+ is not enforcement. It exists to gather the evidence that the client and its
+ PAM integration depend on.

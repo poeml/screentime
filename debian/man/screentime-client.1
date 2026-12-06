@@ -1,0 +1,33 @@
+.TH SCREENTIME-CLIENT 1 "December 2026" "screentime 0.2.0" "User Commands"
+.SH NAME
+screentime-client \- meter a login session against the screen time account
+.SH SYNOPSIS
+.B screentime-client
+.RI [ options ]
+.SH DESCRIPTION
+.B screentime-client
+watches the login session of the configured user and asks the server for time.
+A grant arrives as a duration and becomes a local deadline; while that deadline
+is in the future the session runs, with or without a network.  When it passes,
+or when the server answers that there is no time left, the session is locked.
+.PP
+The client decides nothing about how much time exists or how long a grant is.
+.SH OPTIONS
+.TP
+.BI \-\-config " file"
+Configuration file.  Default:
+.IR /etc/screentime/client.toml .
+.TP
+.B \-\-dry-run
+Report what would be locked, and lock nothing.
+.TP
+.BR \-v ", " \-\-verbose
+Log at debug level.
+.SH FILES
+.TP
+.I /etc/screentime/client.toml
+Identity of the child and the device, the login to meter, and the broker's
+address with this machine's certificate.
+.SH SEE ALSO
+.BR screentime-server (1),
+.BR screentime-probe (1)

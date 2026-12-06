@@ -1,0 +1,16 @@
+# /etc/screentime/server.toml -- on the machine that keeps the account.
+
+[screentime]
+database = "/var/lib/screentime/ledger.db"
+# The fallback grant length for a child without a policy of its own.
+# Must be a multiple of 300 (five minutes) -- ADR 0004.
+chunk_seconds = 900
+
+[broker]
+# The server may talk to a broker on localhost; the *clients* need the
+# externally reachable hostname, and that is their own configuration.
+host = "localhost"
+port = 8883
+ca_file = "/etc/screentime/ca.crt"
+cert_file = "/etc/screentime/server.crt"
+key_file = "/etc/screentime/server.key"

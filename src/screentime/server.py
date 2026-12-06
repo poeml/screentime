@@ -1,0 +1,280 @@
+"""``screentime.server`` – the side of the link that owns the account.
+
+DESIGN §2: the server keeps the ledger, decides how much time arrives in one
+grant, and speaks to clients and to home.  It is deliberately thin: the
+bookkeeping is :mod:`screentime.store`, the state machine is
+:mod:`screentime.protocol`, and the vocabulary is :mod:`screentime.wire`.  What
+lives here is the translation between a message and a method call.
+
+Nothing here needs a live broker.  :class:`Server` takes a *broker* object with
+``publish`` and ``subscribe``, so every rule below is tested against a
+dictionary in memory (:class:`tests.test_server.FakeBroker`) and MQTT is one
+implementation of an interface rather than the only way to run the code.
+"""
+
+# Copyright (C) 2026 Dr. Peter Pöml
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This program is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free Software
+# Foundation, either version 3 of the License, or (at your option) any later
+# version.  See LICENSE for the full text.
+#
+
+from __future__ import annotations
+
+import logging
+from typing import Any, Protocol
+
+from . import wire
+from .protocol import GRANULARITY_SECONDS, TTL_SECONDS, LeaseKeeper
+from .store import NotAuthorised, NotFound, Store
+
+log = logging.getLogger("screentime.server")
+
+
+class Broker(Protocol):
+    """What the server needs from a transport."""
+
+    def publish(self, topic: str, payload: str, *, retain: bool = False) -> None:
+        ...
+
+    def subscribe(self, topic: str, handler) -> None:
+        ...
+
+
+class Server:
+    """Answers heartbeats, applies commands, and keeps parents informed."""
+
+    def __init__(
+        self,
+        store: Store,
+        clock,
+        broker: Broker,
+        default_chunk: int = TTL_SECONDS,
+    ) -> None:
+        self.store = store
+        self.clock = clock
+        self.broker = broker
+        self.keeper = LeaseKeeper(store, clock, ttl=default_chunk)
+
+    # -- lifecycle ---------------------------------------------------------
+
+    def start(self) -> None:
+        """Subscribe, then settle whatever lapsed while this process was down."""
+        self.broker.subscribe(f"{wire.TOPIC_ROOT}/v{wire.PROTOCOL_VERSION}/+/+/up", self.on_message)
+        self.broker.subscribe(f"{wire.TOPIC_ROOT}/v{wire.PROTOCOL_VERSION}/+/cmd", self.on_message)
+        for result in self.keeper.recover():
+            log.info("settled lapsed lease at startup: %s", result)
+
+    def sweep(self) -> None:
+        """Charge leases whose deadline passed.  Call this every few seconds."""
+        for _ in self.keeper.sweep():
+            pass
+
+    # -- dispatch ----------------------------------------------------------
+
+    def on_message(self, topic: str, payload: bytes | str) -> None:
+        try:
+            parts = wire.parse_topic(topic)
+        except wire.WireError as exc:
+            log.warning("ignoring message: %s", exc)
+            return
+        child_id = parts["child"]
+        device_id = parts.get("device")
+        kind = parts["kind"]
+
+        if kind == "up" and device_id:
+            try:
+                message = wire.decode(payload, allowed=wire.CLIENT_TYPES)
+            except wire.WireError as exc:
+                log.warning("bad request from %s/%s: %s", child_id, device_id, exc)
+                return
+            self._from_client(child_id, device_id, message)
+        elif kind == "cmd" and device_id is None:
+            try:
+                message = wire.decode(payload, allowed=wire.PARENT_TYPES)
+            except wire.WireError as exc:
+                log.warning("bad command for %s: %s", child_id, exc)
+                return
+            self._from_parent(child_id, message)
+        else:
+            log.warning("unexpected topic %s", topic)
+
+    # -- clients -----------------------------------------------------------
+
+    def _from_client(self, child_id: str, device_id: str, message: dict[str, Any]) -> None:
+        kind = message["type"]
+        session = message.get("session")
+        if session is not None and not isinstance(session, str):
+            log.warning("bad session id from %s: %r", device_id, session)
+            return
+
+        if kind == wire.BYE:
+            self._close(child_id, device_id, message)
+            return
+
+        # ``hello`` and ``beat`` are the same request to the server.  Keeping
+        # them distinct on the wire lets the client say what it thinks is
+        # happening without the server having to guess, and lets a future
+        # policy treat a fresh session differently from a renewal.
+        try:
+            answer = self.keeper.keep_alive(
+                message["id"], child_id, device_id, session
+            )
+        except (NotFound, NotAuthorised) as exc:
+            # An unknown child, an unauthorised device pair, a malformed
+            # policy: all of them mean "no time", and none of them is worth an
+            # exception in a message loop.
+            log.info("refusing %s/%s: %s", child_id, device_id, exc)
+            answer = None
+        except ValueError as exc:
+            log.warning("policy for %s is unusable: %s", child_id, exc)
+            answer = None
+        if answer is None:
+            self._publish_lock(child_id, device_id, message["id"])
+            return
+        reply = wire.message(
+            wire.LEASE,
+            message["id"],
+            action=answer.action,
+            lease=answer.lease_id,
+            granted_s=float(answer.reserved_seconds),
+            remaining_s=max(0.0, float(answer.remaining_seconds)),
+            chunk_s=float(self.store.policy(child_id, self.keeper.ttl)),
+            available_s=float(self.store.balance(child_id).available),
+        )
+        self.broker.publish(wire.topic_down(child_id, device_id), wire.encode(reply))
+        self._publish_state(child_id)
+
+    def _publish_lock(self, child_id: str, device_id: str, operation_id: str) -> None:
+        reply = wire.message(
+            wire.LEASE,
+            operation_id,
+            action=wire.LOCK,
+            lease=None,
+            granted_s=0.0,
+            remaining_s=0.0,
+            chunk_s=0.0,
+            available_s=0.0,
+        )
+        self.broker.publish(wire.topic_down(child_id, device_id), wire.encode(reply))
+        self._publish_state(child_id)
+
+    def _close(self, child_id: str, device_id: str, message: dict[str, Any]) -> None:
+        """A client says goodbye and reports what it used."""
+        used = wire.whole_seconds(message.get("used_s", 0), "used_s")
+        lease_id = message.get("lease")
+        if not isinstance(lease_id, str):
+            self._ack(child_id, message["id"], ok=False, error="bye without a lease id")
+            return
+        try:
+            lease = self.store.lease(lease_id)
+        except NotFound:
+            self._ack(child_id, message["id"], ok=False, error="no such lease")
+            return
+        if lease.device_id != device_id or lease.child_id != child_id:
+            self._ack(child_id, message["id"], ok=False, error="lease belongs elsewhere")
+            return
+        if lease.state == "open":
+            self.keeper.report_used(lease_id, used)
+        self._ack(child_id, message["id"], ok=True)
+        self._publish_state(child_id)
+
+    # -- parents -----------------------------------------------------------
+
+    def _from_parent(self, child_id: str, message: dict[str, Any]) -> None:
+        kind = message["type"]
+        if kind == wire.POLICY_SET:
+            try:
+                chunk = wire.whole_seconds(message.get("chunk_s"), "chunk_s")
+                if chunk < GRANULARITY_SECONDS or chunk % GRANULARITY_SECONDS:
+                    raise ValueError(
+                        f"a grant must be a whole number of "
+                        f"{GRANULARITY_SECONDS // 60}-minute blocks, not {chunk}s"
+                    )
+                self.store.set_policy(message["id"], child_id, chunk)
+            except (wire.WireError, ValueError, NotFound) as exc:
+                self._ack(child_id, message["id"], ok=False, error=str(exc))
+                return
+            self._ack(child_id, message["id"], ok=True)
+            self._publish_state(child_id)
+        elif kind == wire.REVOKE:
+            reason = message.get("reason", "revoked")
+            try:
+                leases = self.store.open_leases(child_id)
+                # Tell the client before settling, and directly: waiting for its
+                # next heartbeat would leave the screen on for up to a whole
+                # renewal interval after the parent pressed the button.
+                for lease in leases:
+                    self._publish_lock(child_id, lease.device_id, f"revoked/{lease.lease_id}")
+                self.keeper.revoke(child_id, str(reason))
+                # A revocation that only settled the current lease would be
+                # followed by a fresh grant a second later, because the budget
+                # is intact.  The refusal has to outlive the lease.
+                self.store.set_blocked(f"block/{message['id']}", child_id, True)
+            except NotFound as exc:
+                self._ack(child_id, message["id"], ok=False, error=str(exc))
+                return
+            self._ack(child_id, message["id"], ok=True)
+            self._publish_state(child_id)
+        elif kind == wire.UNBLOCK:
+            try:
+                self.store.set_blocked(message["id"], child_id, False)
+            except NotFound as exc:
+                self._ack(child_id, message["id"], ok=False, error=str(exc))
+                return
+            self._ack(child_id, message["id"], ok=True)
+            self._publish_state(child_id)
+        else:  # pragma: no cover - decode already restricts the set
+            self._ack(child_id, message["id"], ok=False, error="unknown command")
+
+    # -- what home sees ----------------------------------------------------
+
+    def _ack(self, child_id: str, operation_id: str, *, ok: bool, error: str = "") -> None:
+        payload: dict[str, Any] = {"ok": ok}
+        if error:
+            payload["error"] = error
+        self.broker.publish(
+            wire.topic_ack(child_id),
+            wire.encode(wire.message(wire.ACK, operation_id, **payload)),
+        )
+
+    def _publish_state(self, child_id: str) -> None:
+        """Publish the retained view of one child's account.
+
+        Retained, because a parent's interface that restarts must learn the
+        current state without waiting for something to happen.  Wall-clock time
+        appears here for humans only; it decides nothing.
+        """
+        try:
+            balance = self.store.balance(child_id)
+            leases = self.store.open_leases(child_id)
+            now = self.clock.boottime()
+            active = None
+            if leases:
+                lease = leases[0]
+                active = {
+                    "device": lease.device_id,
+                    "remaining_s": max(0.0, lease.deadline_boottime - now),
+                    "reserved_s": float(lease.reserved_seconds),
+                }
+            payload = wire.message(
+                wire.STATE,
+                f"state/{child_id}/{now:.0f}",
+                child=child_id,
+                credited_s=float(balance.credited),
+                reserved_s=float(balance.reserved),
+                available_s=float(balance.available),
+                chunk_s=float(self.store.policy(child_id, self.keeper.ttl)),
+                blocked=self.store.is_blocked(child_id),
+                lease=active,
+                updated_at=self.clock.realtime(),
+            )
+        except NotFound:
+            # A device announcing itself with a name the server does not know
+            # is a configuration error, not a reason to raise in a message loop.
+            log.info("no such child %r, no state published", child_id)
+            return
+        self.broker.publish(wire.topic_state(child_id), wire.encode(payload), retain=True)

@@ -1,0 +1,103 @@
+"""``screentime.config`` – the two small files both daemons read.
+
+Configuration is not policy.  Nothing here may decide how much time a child
+has or how long a grant is: those are server facts in the ledger (ADR 0005).
+What is here is wiring — where the broker is, which key to present, which
+database to open — and it may live on the machine it belongs to.
+"""
+
+# Copyright (C) 2026 Dr. Peter Pöml
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This program is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free Software
+# Foundation, either version 3 of the License, or (at your option) any later
+# version.  See LICENSE for the full text.
+#
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+CLIENT_CONFIG = Path("/etc/screentime/client.toml")
+SERVER_CONFIG = Path("/etc/screentime/server.toml")
+STATE_DIR = Path("/var/lib/screentime")
+
+
+class ConfigError(ValueError):
+    """A configuration file that cannot be used, with a reason a human understands."""
+
+
+@dataclass
+class ClientConfig:
+    child: str = ""
+    device: str = ""
+    user: str = ""
+    enforce: bool = False
+    broker: dict = field(default_factory=dict)
+
+    def validate(self) -> "ClientConfig":
+        missing = [name for name in ("child", "device") if not getattr(self, name)]
+        if missing:
+            raise ConfigError(f"missing in client config: {', '.join(missing)}")
+        if self.enforce and not self.user:
+            raise ConfigError(
+                "enforce = true needs user = : without knowing which login to "
+                "watch, the client would meter nothing and lock nothing"
+            )
+        return self
+
+
+@dataclass
+class ServerConfig:
+    database: str = str(STATE_DIR / "ledger.db")
+    chunk_seconds: int = 900
+    broker: dict = field(default_factory=dict)
+
+    def validate(self) -> "ServerConfig":
+        if self.chunk_seconds <= 0 or self.chunk_seconds % 300:
+            raise ConfigError("chunk_seconds must be a positive multiple of 300")
+        return self
+
+
+def _read(path: Path) -> dict:
+    try:
+        with open(path, "rb") as handle:
+            return tomllib.load(handle)
+    except FileNotFoundError as exc:
+        raise ConfigError(f"no configuration at {path}") from exc
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(f"{path} is not valid TOML: {exc}") from exc
+
+
+def _split(path: Path, section: str) -> tuple[dict, dict]:
+    """Return ``(settings, broker)`` from a file with a ``[broker]`` section.
+
+    The broker section is a sibling of the named section, not a child of it:
+    TOML has no nesting beyond the table it is written in, and pretending
+    otherwise would make every file surprising.
+    """
+    root = _read(path)
+    broker = root.get("broker", {})
+    if not isinstance(broker, dict):
+        raise ConfigError(f"{path}: [broker] must be a table")
+    body = root.get(section, root)
+    if not isinstance(body, dict):
+        raise ConfigError(f"{path}: [{section}] must be a table")
+    body = {k: v for k, v in body.items() if k != "broker"}
+    return body, broker
+
+
+def load_client(path: Path = CLIENT_CONFIG) -> ClientConfig:
+    data, broker = _split(path, "client")
+    config = ClientConfig(broker=broker, **{k: v for k, v in data.items() if k in ClientConfig.__dataclass_fields__})
+    return config.validate()
+
+
+def load_server(path: Path = SERVER_CONFIG) -> ServerConfig:
+    data, broker = _split(path, "screentime")
+    config = ServerConfig(broker=broker, **{k: v for k, v in data.items() if k in ServerConfig.__dataclass_fields__})
+    return config.validate()

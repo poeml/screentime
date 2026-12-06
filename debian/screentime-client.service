@@ -1,0 +1,33 @@
+[Unit]
+Description=ScreenTime client
+Documentation=man:screentime-client(1)
+After=network-online.target systemd-logind.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/screentime-client --config /etc/screentime/client.toml
+# Root, because ending another user's session needs it.  The client reads
+# logind and calls loginctl; it writes nothing outside its own directory.
+User=root
+Group=root
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=20
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=read-only
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+# loginctl talks over the system bus, and the broker connection needs TCP.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+ReadWritePaths=/var/lib/screentime
+
+[Install]
+WantedBy=multi-user.target

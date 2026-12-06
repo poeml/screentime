@@ -1,3 +1,24 @@
+screentime (0.2.0-1) unstable; urgency=medium
+
+  * Split the package in two: `screentime` holds the module and the two
+    daemons, `screentime-probe` keeps only the probe and depends on it. Two
+    copies of the same module in two packages is a file conflict on install.
+  * Add the wire format, the server and the client:
+      - topics under screentime/v1/<child>/<device>/, version in the topic and
+        in the body;
+      - deadlines travel as durations, never as absolute times;
+      - the client names no grant length: the server reads a per-child policy
+        (ADR 0004, ADR 0005);
+      - revoke is sticky and reaches a running client immediately; unblock
+        lifts it.
+  * The client reports what it used on a clean end (`bye`), so unused time is
+    not charged; a client that vanishes is still charged in full.
+  * Configuration in /etc/screentime/{client,server}.toml, both refusing to
+    guess when a setting is missing.
+  * 174 tests, none of them needing a broker.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Mon, 07 Dec 2026 00:40:00 +0100
+
 screentime (0.1.6-1) unstable; urgency=medium
 
   * Let debhelper install and enable the unit. 0.1.5 still shipped it under

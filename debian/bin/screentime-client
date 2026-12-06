@@ -1,0 +1,9 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Console entry point.  Written out by hand; see debian/rules."""
+import sys
+
+from screentime.daemon import client_main
+
+if __name__ == "__main__":
+    sys.exit(client_main())

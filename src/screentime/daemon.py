@@ -1,0 +1,187 @@
+"""``screentime.daemon`` – the two long-running processes.
+
+Both are thin: read a configuration, build the pieces, run a loop.  The loops
+are here rather than in :mod:`screentime.server` and :mod:`screentime.client`
+because those two must stay free of sleeping, signal handling and file paths.
+"""
+
+# Copyright (C) 2026 Dr. Peter Pöml
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This program is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free Software
+# Foundation, either version 3 of the License, or (at your option) any later
+# version.  See LICENSE for the full text.
+#
+
+from __future__ import annotations
+
+import argparse
+import logging
+import signal
+import sys
+import time
+
+from . import config as configuration
+from . import enforce, logind
+from .client import Client
+from .clock import sample
+from .mqtt import BrokerSettings, MqttBroker, MqttLink, MqttUnavailable
+from .server import Server
+from .store import Store
+
+log = logging.getLogger("screentime")
+
+
+class SystemClock:
+    """The real clocks, in the shape the lease code expects."""
+
+    def boottime(self) -> float:
+        return sample().boottime
+
+    def monotonic(self) -> float:
+        return sample().monotonic
+
+    def realtime(self) -> str:
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _broker(settings: dict) -> BrokerSettings:
+    known = {f for f in BrokerSettings.__dataclass_fields__}
+    unknown = set(settings) - known
+    if unknown:
+        raise configuration.ConfigError(f"unknown broker settings: {', '.join(sorted(unknown))}")
+    return BrokerSettings(**settings)
+
+
+# -- server ----------------------------------------------------------------
+
+
+def server_main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="screentime-server", description=__doc__)
+    parser.add_argument("--config", default=str(configuration.SERVER_CONFIG))
+    parser.add_argument("--verbose", "-v", action="store_true")
+    args = parser.parse_args(argv)
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+
+    config = configuration.load_server(configuration.Path(args.config))
+    store = Store(config.database)
+    store.migrate()
+    broker = MqttBroker(_broker(config.broker))
+    server = Server(store, SystemClock(), broker, default_chunk=config.chunk_seconds)
+
+    stopping = False
+
+    def stop(*_):
+        nonlocal stopping
+        stopping = True
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+
+    broker.start()
+    server.start()
+    log.info("server started, database %s", config.database)
+    try:
+        while not stopping:
+            server.sweep()
+            time.sleep(5)
+    finally:
+        broker.stop()
+        store.close()
+    log.info("server stopped")
+    return 0
+
+
+# -- client ----------------------------------------------------------------
+
+
+def client_main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="screentime-client", description=__doc__)
+    parser.add_argument("--config", default=str(configuration.CLIENT_CONFIG))
+    parser.add_argument("--verbose", "-v", action="store_true")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="report what would happen, lock nothing",
+    )
+    args = parser.parse_args(argv)
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+
+    config = configuration.load_client(configuration.Path(args.config))
+    clock = SystemClock()
+
+    def lock(reason: str) -> None:
+        session = enforce.active_session(config.user)
+        if session is None:
+            log.warning("no session of %s to end (%s)", config.user, reason)
+            return
+        if args.dry_run or not config.enforce:
+            log.warning("would end session %s: %s (dry run)", session.id, reason)
+            return
+        enforce.lock_session(session.id)
+
+    client: Client | None = None
+    stopping = False
+
+    def stop(*_):
+        nonlocal stopping
+        stopping = True
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+
+    while not stopping:
+        session = None
+        try:
+            session = enforce.active_session(config.user)
+        except logind.LogindError as exc:
+            log.warning("cannot read logind: %s", exc)
+
+        if session is None:
+            if client is not None:
+                client.goodbye()
+                log.info("session ended, client stopped")
+                client = None
+            time.sleep(2)
+            continue
+
+        if client is None or client.session != session.id:
+            if client is not None:
+                client.goodbye()
+            link = MqttLink(_broker(config.broker))
+            try:
+                link.connect()
+                link.loop_start()
+            except (MqttUnavailable, OSError) as exc:
+                log.warning("cannot reach the broker: %s", exc)
+                time.sleep(10)
+                continue
+            client = Client(
+                config.child, config.device, session.id, link, clock, lock=lock
+            )
+            link.subscribe(
+                f"screentime/v1/{config.child}/{config.device}/down", client.on_message
+            )
+            log.info("watching session %s of %s", session.id, config.user)
+
+        client.tick()
+        if client.locked:
+            log.info("client locked, waiting for the session to end")
+            client = None
+        time.sleep(1)
+
+    if client is not None:
+        client.goodbye()
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    sys.exit(server_main())

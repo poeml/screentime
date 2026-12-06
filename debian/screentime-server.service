@@ -1,0 +1,29 @@
+[Unit]
+Description=ScreenTime server
+Documentation=man:screentime-server(1)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/screentime-server --config /etc/screentime/server.toml
+User=screentime
+Group=screentime
+Restart=on-failure
+RestartSec=10
+
+DynamicUser=yes
+StateDirectory=screentime
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

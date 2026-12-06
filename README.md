@@ -5,16 +5,18 @@ withdraw time in Home Assistant; each child has their own account; several
 children can use the same machine. There is no default allowance, no daily
 credit and no midnight reset — a balance stays until it is spent.
 
-This repository is at **stage 0.1**: the feasibility probe only. Nothing here
-enforces anything yet.
+This repository is at **stage 0.2**: the ledger, the lease protocol and the
+transport exist and are tested; the probe still gathers the evidence that
+enforcement depends on. Nothing here enforces anything by default.
 
 ## Status
 
 | Phase | What it needs | State |
 |---|---|---|
 | 0.1 | Locking enforced on Debian 13 / GNOME through the real authentication paths | **in progress** |
-| 0.2 | SQLite invariants, idempotency, crash and migration tests | **in progress** |
-| 0.3 | Lease handshake, MQTT transport | **in progress** (handshake done) |
+| 0.2 | SQLite invariants, idempotency, crash and migration tests | **done** |
+| 0.3 | Lease handshake, MQTT transport | **done** (client, server, wire) |
+| 0.4 | Home Assistant discovery and confirmed actions | not started |
 | 0.4 | Home Assistant discovery and confirmed actions | not started |
 | 0.5 | Three Debian packages | OBS builds work; sources still one package |
 | 0.6 | Desktop warnings and release requests | not started |
@@ -27,7 +29,12 @@ architecture is pointless. See `docs/testplan-0.1.md`.
 ## What is here
 
 - `DESIGN.md` — the technical specification (German, draft 0.1).
-- `src/screentime/` — `screentime-probe`, plus clock and logind helpers.
+- `src/screentime/` — the ledger (`store`), the lease state machine
+  (`protocol`), the message format (`wire`), the server and the client, plus
+  the probe and the clock and logind helpers.
+- `docs/wire.md` — the message format: topics, envelopes, and why deadlines
+  travel as durations.
+- `docs/adr/` — the decisions, each with its rejected alternatives.
 - `src/screentime/session.py` — which sessions may be charged screen time.
 - `docs/probe-format.md` — the JSON Lines record schema.
 - `docs/service.md` — running the probe as a systemd service.

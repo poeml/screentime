@@ -1,0 +1,21 @@
+# /etc/screentime/client.toml -- on the child's machine.
+#
+# This file is wiring only.  Which child, which device: identity.  The budget
+# and the grant length are not here, because they belong to the server.
+
+[client]
+# child and device must match the names the server knows (and the certificate
+# the broker hands out).
+child = "ada"
+device = "laptop"
+# The login this client meters.  Required when enforce = true.
+user = "ada"
+# false only reports what it would do.  Start here.
+enforce = false
+
+[broker]
+host = "broker.example.org"
+port = 8883
+ca_file = "/etc/screentime/ca.crt"
+cert_file = "/etc/screentime/ada-laptop.crt"
+key_file = "/etc/screentime/ada-laptop.key"

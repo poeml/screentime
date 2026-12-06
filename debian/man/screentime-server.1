@@ -1,0 +1,37 @@
+.TH SCREENTIME-SERVER 1 "December 2026" "screentime 0.2.0" "User Commands"
+.SH NAME
+screentime-server \- keep the screen time account
+.SH SYNOPSIS
+.B screentime-server
+.RI [ options ]
+.SH DESCRIPTION
+.B screentime-server
+holds the ledger, answers the heartbeats of the clients, and applies the
+commands that come from home: set the length of one grant, revoke a child's
+time, lift a revocation.
+.PP
+Time is stored as an append-only ledger plus short-lived leases.  A lease
+reserves seconds before they are spent, so the balance is always derived and
+never stored twice.
+.PP
+The server never trusts a client with a number: the length of a grant is the
+parents' policy, kept in the database, and a request that arrives without a
+lease is answered with the policy's length (see ADR 0005).
+.SH OPTIONS
+.TP
+.BI \-\-config " file"
+Configuration file.  Default:
+.IR /etc/screentime/server.toml .
+.TP
+.BR \-v ", " \-\-verbose
+Log at debug level.
+.SH FILES
+.TP
+.I /etc/screentime/server.toml
+Broker address, database path and the default grant length.
+.TP
+.I /var/lib/screentime/ledger.db
+The SQLite database.
+.SH SEE ALSO
+.BR screentime-client (1),
+.BR screentime-probe (1)

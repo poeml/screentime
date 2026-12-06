@@ -1,0 +1,2 @@
+d /var/lib/screentime 0750 root root - -
+d /etc/screentime 0755 root root - -

@@ -1,0 +1,204 @@
+"""The server's translation between a message and a method call."""
+
+import json
+import unittest
+
+from screentime import wire
+from screentime.server import Server
+from screentime.store import Store
+
+from test_protocol import FakeClock
+
+
+class FakeBroker:
+    """A broker that is a dictionary plus a list of subscriptions."""
+
+    def __init__(self):
+        self.retained = {}
+        self.published = []
+        self.subscriptions = []
+
+    def publish(self, topic, payload, retain=False):
+        self.published.append((topic, payload, retain))
+        if retain:
+            self.retained[topic] = payload
+
+    def subscribe(self, topic, handler):
+        self.subscriptions.append((topic, handler))
+
+    def of(self, topic):
+        return [json.loads(p) for t, p, _ in self.published if t == topic]
+
+    def last(self, topic):
+        messages = self.of(topic)
+        return messages[-1] if messages else None
+
+
+def make_server(chunk_minutes=None):
+    store = Store()
+    store.migrate()
+    store.add_child("c", "ada", "Ada")
+    store.add_device("d", "laptop", "Laptop")
+    store.authorise("a", "laptop", "ada")
+    store.credit("cr", "ada", 4 * 3600, "start", "2026-12-07T08:00:00Z")
+    if chunk_minutes:
+        store.set_policy("p", "ada", chunk_minutes * 60)
+    broker = FakeBroker()
+    clock = FakeClock()
+    return Server(store, clock, broker), store, broker, clock
+
+
+def up(child="ada", device="laptop", message=None, **fields):
+    topic = wire.topic_up(child, device)
+    body = dict(fields, **message) if message else fields
+    return topic, wire.encode(wire.message(body.pop("type", "hello"), body.pop("id"), **body))
+
+
+class ServerTest(unittest.TestCase):
+    def setUp(self):
+        self.server, self.store, self.broker, self.clock = make_server()
+        self.server.start()
+
+    def tearDown(self):
+        self.store.close()
+
+    def request(self, kind="hello", op="op-1", **fields):
+        topic, payload = up(message={"type": kind, "id": op, "session": "s1", **fields})
+        self.server.on_message(topic, payload)
+        return self.broker.last(wire.topic_down("ada", "laptop"))
+
+    def test_start_subscribes_to_requests_and_commands(self):
+        topics = [t for t, _ in self.broker.subscriptions]
+        self.assertIn(f"{wire.TOPIC_ROOT}/v1/+/+/up", topics)
+        self.assertIn(f"{wire.TOPIC_ROOT}/v1/+/cmd", topics)
+
+    def test_a_hello_gets_a_lease(self):
+        reply = self.request()
+        self.assertEqual(reply["type"], "lease")
+        self.assertEqual(reply["action"], "granted")
+        self.assertEqual(reply["remaining_s"], 900.0)
+        self.assertEqual(reply["id"], "op-1")
+
+    def test_the_reply_never_carries_an_absolute_time(self):
+        reply = self.request()
+        self.assertNotIn("deadline", reply)
+        self.assertNotIn("expires", reply)
+        self.assertIn("remaining_s", reply)
+
+    def test_a_repeated_request_is_answered_from_the_first_result(self):
+        first = self.request()
+        second = self.request()
+        self.assertEqual(first["lease"], second["lease"])
+        self.assertEqual(self.store.balance("ada").reserved, 900)
+
+    def test_a_second_beat_renews_and_costs_shorter_because_time_is_short(self):
+        self.request()
+        self.clock.advance(700)
+        reply = self.request(op="op-2", type="beat")
+        self.assertIn(reply["action"], ("renewed", "continued"))
+        self.assertEqual(reply["lease"], "ada@laptop/2026-12-06T20:00:00Z")
+
+    def test_parent_sets_the_length_and_the_next_grant_uses_it(self):
+        self.server.on_message(
+            wire.topic_command("ada"),
+            wire.encode(wire.message("policy/set", "p-1", chunk_s=120 * 60)),
+        )
+        reply = self.request()
+        self.assertEqual(reply["remaining_s"], 7200.0)
+        self.assertTrue(self.broker.last(wire.topic_ack("ada"))["ok"])
+
+    def test_a_policy_that_is_not_a_whole_block_is_refused_with_a_reason(self):
+        self.server.on_message(
+            wire.topic_command("ada"),
+            wire.encode(wire.message("policy/set", "p-1", chunk_s=420)),
+        )
+        ack = self.broker.last(wire.topic_ack("ada"))
+        self.assertFalse(ack["ok"])
+        self.assertTrue(ack["error"])
+
+    def test_revoke_tells_the_running_client_before_settling(self):
+        reply = self.request()
+        self.server.on_message(
+            wire.topic_command("ada"),
+            wire.encode(wire.message("revoke", "r-1", reason="dinner")),
+        )
+        down = self.broker.of(wire.topic_down("ada", "laptop"))
+        self.assertEqual(down[-1]["action"], "lock")
+        self.assertIsNone(down[-1]["lease"])
+
+    def test_a_revoked_child_stays_refused_until_unblocked(self):
+        self.request()
+        self.server.on_message(
+            wire.topic_command("ada"),
+            wire.encode(wire.message("revoke", "r-1")),
+        )
+        self.assertEqual(self.request(op="op-3")["action"], "lock")
+        self.server.on_message(
+            wire.topic_command("ada"),
+            wire.encode(wire.message("unblock", "u-1")),
+        )
+        self.assertEqual(self.request(op="op-4")["action"], "granted")
+
+    def test_revoke_ends_the_session_and_charges_the_block(self):
+        self.request()
+        self.server.on_message(
+            wire.topic_command("ada"),
+            wire.encode(wire.message("revoke", "r-1", reason="dinner")),
+        )
+        self.assertTrue(self.broker.last(wire.topic_ack("ada"))["ok"])
+        self.assertEqual(self.store.balance("ada").reserved, 0)
+        self.assertEqual(self.store.balance("ada").available, 4 * 3600 - 900)
+
+    def test_state_is_published_retained_after_a_grant(self):
+        self.request()
+        state = self.broker.last(wire.topic_state("ada"))
+        self.assertEqual(state["type"], "state")
+        self.assertEqual(state["available_s"], 4 * 3600 - 900)
+        self.assertEqual(state["lease"]["device"], "laptop")
+        self.assertGreater(state["lease"]["remaining_s"], 0)
+        self.assertTrue(any(t == wire.topic_state("ada") and r for t, _, r in self.broker.published))
+
+    def test_a_bye_reports_usage_and_frees_the_rest(self):
+        reply = self.request()
+        self.clock.advance(120)
+        self.request(type="bye", op="bye-1", lease=reply["lease"], used_s=120)
+        balance = self.store.balance("ada")
+        self.assertEqual(balance.reserved, 0)
+        self.assertEqual(balance.available, 4 * 3600 - 120)
+
+    def test_a_bye_for_someone_elses_lease_is_refused(self):
+        reply = self.request()
+        topic, payload = up(
+            device="laptop",
+            message={"type": "bye", "id": "bye-1", "lease": reply["lease"], "used_s": 0},
+        )
+        self.server.on_message(wire.topic_up("marie", "laptop"), payload)
+        self.assertFalse(self.broker.last(wire.topic_ack("marie"))["ok"])
+
+    def test_a_broken_message_is_ignored_without_raising(self):
+        self.server.on_message(wire.topic_up("ada", "laptop"), b"{not json")
+        self.server.on_message(wire.topic_up("ada", "laptop"), b'{"v":1,"type":"lease","id":"x"}')
+        self.assertEqual(self.broker.of(wire.topic_down("ada", "laptop")), [])
+
+    def test_a_client_may_not_send_a_policy_command(self):
+        # Commands come in on the command topic; a client's own topic refuses
+        # them at decode time, because a child must not set its own length.
+        payload = wire.encode(wire.message("policy/set", "x", chunk_s=86400))
+        self.server.on_message(wire.topic_up("ada", "laptop"), payload)
+        self.assertEqual(self.store.policy("ada", 900), 900)
+
+
+class UnknownChildTest(unittest.TestCase):
+    def test_a_child_the_server_does_not_know_is_locked_out(self):
+        store = Store()
+        store.migrate()
+        broker = FakeBroker()
+        server = Server(store, FakeClock(), broker)
+        topic, payload = up(message={"type": "hello", "id": "op-1", "session": "s1"})
+        server.on_message(topic, payload)
+        self.assertEqual(broker.last(wire.topic_down("ada", "laptop"))["action"], "lock")
+        store.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

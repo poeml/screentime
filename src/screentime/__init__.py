@@ -1,8 +1,8 @@
 """ScreenTime – device-spanning screen time credits for Debian/GNOME.
 
-This source tree currently only contains the feasibility probe
-(``screentime-probe``).  See DESIGN.md for the architecture and the
-development gates.
+The tree contains the ledger and the lease protocol, the probe that measured
+the logind behaviour they rely on, and the two daemons that use them.  See
+DESIGN.md for the architecture and docs/adr for the decisions.
 """
 
 # Copyright (C) 2026 Dr. Peter Pöml
@@ -15,5 +15,5 @@ development gates.
 # version.  See LICENSE for the full text.
 #
 
-__version__ = "0.1.6"
+__version__ = "0.2.0"
 __all__ = ["__version__"]
