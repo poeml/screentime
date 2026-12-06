@@ -114,6 +114,31 @@ Ten-year self-signed CA is fine here; it is a family, not a certificate
 authority.  Losing a laptop means revoking one certificate — which is why each
 device has its own and they are not shared.
 
+## Upgrading a machine that already has 0.1.x
+
+Up to 0.2.0 the probe package shipped its own copy of the Python module, so the
+first machine to upgrade hit:
+
+```
+trying to overwrite '/usr/lib/python3/dist-packages/screentime/__init__.py',
+which is also in package screentime-probe (0.1.6-1)
+```
+
+That is fixed from 0.2.0-4 on: the module lives in `screentime` only, and that
+package declares `Replaces`/`Breaks` against `screentime-probe (<< 0.2.0)` so
+dpkg hands the file over.  On a machine left half-installed by the failure:
+
+```bash
+sudo dpkg --configure -a
+sudo apt update && sudo apt install --only-upgrade screentime-probe screentime
+dpkg -l screentime screentime-probe | tail -2
+```
+
+Both should read `0.2.0-4`.  If `apt` still refuses, `sudo apt -f install` lets
+it finish the transaction it already started; there is no need to force
+anything, and `--force-overwrite` should stay unused — it hides this class of
+error rather than fixing it.
+
 ## The server on broker
 
 ```bash

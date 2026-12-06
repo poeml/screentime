@@ -10,6 +10,12 @@ Homepage: https://github.com/poeml/screentime
 Package: screentime
 Architecture: all
 Depends: ${misc:Depends}, ${python3:Depends}, python3-paho-mqtt
+# Until 0.2.0 the probe carried its own copy of the module; this package now
+# carries the only copy.  Without these two lines dpkg refuses to unpack with
+# "trying to overwrite ... which is also in package screentime-probe", which is
+# exactly what happened on the first machine that tried the upgrade.
+Replaces: screentime-probe (<< 0.2.0)
+Breaks: screentime-probe (<< 0.2.0)
 Recommends: systemd
 Description: device-spanning screen time credits
  Part of the ScreenTime project: a child's screen time is one budget that
