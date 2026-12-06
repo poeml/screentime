@@ -14,7 +14,7 @@ enforces anything yet.
 |---|---|---|
 | 0.1 | Locking enforced on Debian 13 / GNOME through the real authentication paths | **in progress** |
 | 0.2 | SQLite invariants, idempotency, crash and migration tests | **in progress** |
-| 0.3 | MQTT lease protocol | not started |
+| 0.3 | Lease handshake, MQTT transport | **in progress** (handshake done) |
 | 0.4 | Home Assistant discovery and confirmed actions | not started |
 | 0.5 | Three Debian packages, OBS builds | not started |
 | 0.6 | Desktop warnings and release requests | not started |
