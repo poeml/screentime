@@ -16,7 +16,7 @@ enforces anything yet.
 | 0.2 | SQLite invariants, idempotency, crash and migration tests | **in progress** |
 | 0.3 | Lease handshake, MQTT transport | **in progress** (handshake done) |
 | 0.4 | Home Assistant discovery and confirmed actions | not started |
-| 0.5 | Three Debian packages, OBS builds | not started |
+| 0.5 | Three Debian packages | OBS builds work; sources still one package |
 | 0.6 | Desktop warnings and release requests | not started |
 
 The gate order matters. If GNOME and PAM cannot reliably refuse a locked-out
