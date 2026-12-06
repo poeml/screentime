@@ -53,3 +53,10 @@ rather than folded into ordinary lock handling.
 lease. On resume the deadline has long passed. Whether that should trigger a
 hard lock, or whether a resume should grant a short grace period, is a design
 decision for stage 2, not something the probe can answer.
+
+## Not pursued: work/play modes
+
+See ADR 0002. The machine is used for playing; play is the normal case. A
+second currency and an application allowlist would have solved a problem the
+household does not have, and the browser makes both half-effective anyway. The
+probe therefore stays logind-only.
