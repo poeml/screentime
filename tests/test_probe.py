@@ -18,7 +18,6 @@ SHOW_CHILD = """\
 Id=3
 User=1000
 Name=lena
-UID=1000
 Seat=seat0
 TTY=tty2
 Display=
@@ -39,7 +38,6 @@ SHOW_GREETER = """\
 Id=2
 User=1000
 Name=gdm
-UID=1000
 Seat=seat0
 TTY=tty1
 Display=
@@ -79,6 +77,16 @@ class ParseTests(unittest.TestCase):
         self.assertFalse(session.locked_hint)
         self.assertFalse(session.is_greeter)
         self.assertTrue(session.is_graphical)
+
+    def test_uid_comes_from_user_property(self):
+        # A real session has no "UID" property; logind reports the numeric
+        # owner as "User", with "Name" holding the account name. Recorded
+        # here because the first probe run on real hardware reported every
+        # session with uid=None, and a fixture that invented UID hid it.
+        real = "Id=4\nUser=1000\nName=anna\nClass=user\nActive=yes\n"
+        session = logind.session_from_properties(logind.parse_show_session(real))
+        self.assertEqual(session.uid, 1000)
+        self.assertEqual(session.user, "anna")
 
     def test_greeter_session(self):
         session = logind.session_from_properties(logind.parse_show_session(SHOW_GREETER))

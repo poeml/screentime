@@ -35,7 +35,6 @@ PROPERTIES = (
     "Id",
     "User",
     "Name",
-    "UID",
     "Seat",
     "TTY",
     "Display",
@@ -155,7 +154,11 @@ def parse_show_session(text: str) -> dict[str, str]:
 def session_from_properties(props: dict[str, str]) -> Session:
     return Session(
         id=str(props.get("Id", "")),
-        uid=_int(props.get("UID", "")),
+        # logind exposes the numeric owner as "User"; "Name" is the user name.
+        # There is no "UID" property on a session, and asking for one yields
+        # nothing at all, which is how every session in the first probe run
+        # ended up with uid=None while its user name was correct.
+        uid=_int(props.get("User", "")),
         user=props.get("Name", ""),
         seat=props.get("Seat", ""),
         tty=props.get("TTY", ""),
