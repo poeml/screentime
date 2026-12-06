@@ -49,11 +49,20 @@ from .store import (
     StoreError,
 )
 
-#: Lease length, in seconds.  §5 proposes 60 and notes that it is a guess; the
-#: probe runs on real machines to replace the guess with a measurement.  Until
-#: then it is one constant in one place, passed in rather than imported by the
-#: code below, so changing it changes behaviour and nothing else.
-TTL_SECONDS = 60
+#: How much time one lease grants, in seconds — see ADR 0003.
+#:
+#: This is not a heartbeat interval, it is the size of an authorisation.  A
+#: lease that is still valid is used even with no network at all (the child on
+#: a train, a captive portal at a friend's house), so the chunk has to be long
+#: enough to cover a journey and short enough that losing the network is never
+#: a way to buy time.  Fifteen minutes is long enough for a train ride and
+#: short enough to notice.
+#:
+#: §5 proposed 60 s and called it a guess.  With 60 s every wifi hiccup ended a
+#: session, which is only defensible on a wired LAN.  The probe still measures
+#: how long a lock actually takes to arrive; that number belongs to the warning
+#: threshold, not to the size of a chunk.
+TTL_SECONDS = 900
 
 #: Renew once less than this much of the lease is left.  A third of the lease
 #: leaves room for two failed attempts before the deadline: one lost packet
@@ -170,6 +179,10 @@ class LeaseKeeper:
         session: str | None,
         now: float,
     ) -> KeepAlive:
+        chunk = self._chunk(child_id)
+        if chunk == 0:
+            return KeepAlive("lock", None, 0, now, 0.0)
+
         lease_id = self._free_lease_id(child_id, device_id)
         try:
             self.store.grant_lease(
@@ -178,8 +191,8 @@ class LeaseKeeper:
                 child_id=child_id,
                 device_id=device_id,
                 session=session,
-                seconds=self.ttl,
-                deadline_boottime=now + self.ttl,
+                seconds=chunk,
+                deadline_boottime=now + chunk,
                 opened_at=self.clock.realtime(),
             )
         except (InsufficientFunds, LeaseConflict):
@@ -191,10 +204,20 @@ class LeaseKeeper:
         return KeepAlive(
             action="granted",
             lease_id=lease_id,
-            reserved_seconds=self.ttl,
-            deadline_boottime=now + self.ttl,
-            remaining_seconds=float(self.ttl),
+            reserved_seconds=chunk,
+            deadline_boottime=now + chunk,
+            remaining_seconds=float(chunk),
         )
+
+    def _chunk(self, child_id: str) -> int:
+        """How much to grant now: a whole lease, or what is left of the budget.
+
+        Whole seconds only.  The last chunk of a budget is shorter than the
+        rest, and it has to be: refusing the tail of a balance because it does
+        not fill a whole chunk would strand time the child was given.  Zero
+        means the budget is spent, and zero is answered with a lock.
+        """
+        return max(0, min(self.ttl, self.store.balance(child_id).available))
 
     def _free_lease_id(self, child_id: str, device_id: str) -> str:
         """A readable, unique lease id: child@device/timestamp, and a counter if needed."""
@@ -210,13 +233,24 @@ class LeaseKeeper:
             suffix += 1
 
     def _renew(self, lease: Lease, now: float) -> KeepAlive:
-        deadline = lease.deadline_boottime + self.ttl
+        chunk = self._chunk(lease.child_id)
+        if chunk == 0:
+            # Nothing left to authorise.  The current chunk runs out on its own;
+            # saying lock now is what tells the client to warn and stand by.
+            return KeepAlive(
+                action="lock",
+                lease_id=lease.lease_id,
+                reserved_seconds=lease.reserved_seconds,
+                deadline_boottime=lease.deadline_boottime,
+                remaining_seconds=lease.deadline_boottime - now,
+            )
+        deadline = lease.deadline_boottime + chunk
         operation_id = f"{lease.lease_id}/renew/{deadline:.0f}"
         try:
             result = self.store.renew_lease(
                 operation_id=operation_id,
                 lease_id=lease.lease_id,
-                seconds=self.ttl,
+                seconds=chunk,
                 deadline_boottime=deadline,
             )
         except InsufficientFunds:

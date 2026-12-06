@@ -16,6 +16,14 @@ import unittest
 from screentime.protocol import LeaseKeeper, LeaseLapsed, TTL_SECONDS
 from screentime.store import NotAuthorised, Store
 
+#: A short chunk for the handshake tests, so "later" fits in a few lines.  The
+#: size of a chunk is a separate decision and is tested separately below.
+CHUNK = 60
+
+#: Enough for three whole chunks, plus a remainder, so most tests never have to
+#: think about the budget running out.
+BUDGET = 3 * CHUNK + 30
+
 
 class FakeClock:
     """A clock that moves only when told to.
@@ -56,9 +64,9 @@ class KeeperTest(unittest.TestCase):
         self.store.add_child("op-child", "ada", "Ada")
         self.store.add_device("op-device", "laptop", "Laptop")
         self.store.authorise("op-auth", "laptop", "ada")
-        self.store.credit("op-credit", "ada", 300, "start", "2026-12-06T20:00:00Z")
+        self.store.credit("op-credit", "ada", BUDGET, "start", "2026-12-06T20:00:00Z")
         self.clock = FakeClock()
-        self.keeper = LeaseKeeper(self.store, self.clock)
+        self.keeper = LeaseKeeper(self.store, self.clock, ttl=CHUNK)
 
     def tearDown(self):
         self.store.close()
@@ -71,12 +79,12 @@ class KeeperTest(unittest.TestCase):
     def test_first_heartbeat_grants_a_lease_and_reserves_a_minute(self):
         result = self.beat()
         self.assertEqual(result.action, "granted")
-        self.assertEqual(result.reserved_seconds, TTL_SECONDS)
-        self.assertAlmostEqual(result.deadline_boottime, 1000.0 + TTL_SECONDS)
-        self.assertEqual(self.store.balance("ada").available, 300 - TTL_SECONDS)
+        self.assertEqual(result.reserved_seconds, CHUNK)
+        self.assertAlmostEqual(result.deadline_boottime, 1000.0 + CHUNK)
+        self.assertEqual(self.store.balance("ada").available, BUDGET - CHUNK)
 
     def test_a_child_with_no_time_is_told_to_lock_and_nothing_is_reserved(self):
-        self.store.credit("op-drain", "ada", -300, "spent", "2026-12-06T20:00:00Z")
+        self.store.credit("op-drain", "ada", -BUDGET, "spent", "2026-12-06T20:00:00Z")
         result = self.beat()
         self.assertTrue(result.should_lock)
         self.assertIsNone(result.lease_id)
@@ -86,7 +94,7 @@ class KeeperTest(unittest.TestCase):
         first = self.beat()
         second = self.beat()
         self.assertEqual(first.lease_id, second.lease_id)
-        self.assertEqual(self.store.balance("ada").reserved, TTL_SECONDS)
+        self.assertEqual(self.store.balance("ada").reserved, CHUNK)
 
     def test_a_blocked_child_is_refused(self):
         self.store.set_blocked("op-block", "ada", True)
@@ -100,17 +108,17 @@ class KeeperTest(unittest.TestCase):
         self.clock.advance(10)
         result = self.beat("op-2")
         self.assertEqual(result.action, "continued")
-        self.assertEqual(self.store.balance("ada").reserved, TTL_SECONDS)
+        self.assertEqual(self.store.balance("ada").reserved, CHUNK)
 
     def test_renewing_before_the_deadline_reserves_more_and_moves_it(self):
         lease_id = self.beat().lease_id
         self.clock.advance(45)  # less than a third left
         result = self.beat("op-2")
         self.assertEqual(result.action, "renewed")
-        self.assertEqual(result.reserved_seconds, 2 * TTL_SECONDS)
-        self.assertAlmostEqual(result.deadline_boottime, 1000.0 + 2 * TTL_SECONDS)
+        self.assertEqual(result.reserved_seconds, 2 * CHUNK)
+        self.assertAlmostEqual(result.deadline_boottime, 1000.0 + 2 * CHUNK)
         lease = self.store.lease(lease_id)
-        self.assertEqual(lease.reserved_seconds, 2 * TTL_SECONDS)
+        self.assertEqual(lease.reserved_seconds, 2 * CHUNK)
 
     def test_the_reservation_always_covers_the_whole_window(self):
         # This is the invariant that makes settlement simple: what is bound is
@@ -129,22 +137,22 @@ class KeeperTest(unittest.TestCase):
         first = self.beat("op-2")
         second = self.beat("op-2")  # same request, retried after a lost reply
         self.assertEqual(first.reserved_seconds, second.reserved_seconds)
-        self.assertEqual(self.store.balance("ada").reserved, 2 * TTL_SECONDS)
+        self.assertEqual(self.store.balance("ada").reserved, 2 * CHUNK)
 
     def test_renewal_is_refused_without_funds_and_tells_the_client_to_lock(self):
-        self.store.credit("op-trim", "ada", -240, "trim", "2026-12-06T20:00:00Z")
+        self.store.credit("op-trim", "ada", -(BUDGET - CHUNK), "trim", "2026-12-06T20:00:00Z")
         self.beat()  # 60 reserved, 0 available
         self.clock.advance(45)
         result = self.beat("op-2")
         self.assertTrue(result.should_lock)
-        self.assertEqual(self.store.balance("ada").reserved, TTL_SECONDS)
+        self.assertEqual(self.store.balance("ada").reserved, CHUNK)
         self.assertEqual(len(self.store.open_leases("ada")), 1)
 
     # -- lapsing -----------------------------------------------------------
 
     def test_a_late_heartbeat_reports_the_lapse_instead_of_reviving_it(self):
         self.beat()
-        self.clock.advance(TTL_SECONDS + 5)
+        self.clock.advance(CHUNK + 5)
         with self.assertRaises(LeaseLapsed):
             self.beat("op-2")
 
@@ -153,9 +161,9 @@ class KeeperTest(unittest.TestCase):
         self.clock.suspend(3600)  # the machine slept; BOOTTIME noticed
         settled = self.keeper.sweep()
         self.assertEqual(len(settled), 1)
-        self.assertEqual(settled[0]["used_seconds"], TTL_SECONDS)
+        self.assertEqual(settled[0]["used_seconds"], CHUNK)
         balance = self.store.balance("ada")
-        self.assertEqual(balance.credited, 300 - TTL_SECONDS)
+        self.assertEqual(balance.credited, BUDGET - CHUNK)
         self.assertEqual(balance.reserved, 0)
 
     def test_a_monotonic_deadline_would_have_given_the_suspend_away_for_free(self):
@@ -166,7 +174,7 @@ class KeeperTest(unittest.TestCase):
         self.beat()
         self.clock.suspend(3600)
         self.assertEqual(self.clock.monotonic(), 1000.0)
-        self.assertGreater(self.clock.boottime(), 1000.0 + TTL_SECONDS)
+        self.assertGreater(self.clock.boottime(), 1000.0 + CHUNK)
 
     # -- ending a session --------------------------------------------------
 
@@ -175,14 +183,14 @@ class KeeperTest(unittest.TestCase):
         self.clock.advance(23)
         self.keeper.report_used(lease_id, 23)
         balance = self.store.balance("ada")
-        self.assertEqual(balance.credited, 300 - 23)
+        self.assertEqual(balance.credited, BUDGET - 23)
         self.assertEqual(balance.reserved, 0)
         self.assertEqual(self.store.lease(lease_id).state, "settled")
 
     def test_a_client_cannot_report_more_than_it_reserved(self):
         lease_id = self.beat().lease_id
         result = self.keeper.report_used(lease_id, 100000)
-        self.assertEqual(result["used_seconds"], TTL_SECONDS)
+        self.assertEqual(result["used_seconds"], CHUNK)
 
     def test_settling_twice_is_idempotent_but_a_different_figure_conflicts(self):
         from screentime.store import LeaseConflict
@@ -199,7 +207,7 @@ class KeeperTest(unittest.TestCase):
         self.beat("op-2")  # two minutes reserved
         self.clock.suspend(600)
         self.keeper.sweep()
-        self.assertEqual(self.store.balance("ada").credited, 300 - 2 * TTL_SECONDS)
+        self.assertEqual(self.store.balance("ada").credited, BUDGET - 2 * CHUNK)
 
     # -- restarts ----------------------------------------------------------
 
@@ -209,11 +217,11 @@ class KeeperTest(unittest.TestCase):
         result = self.beat("op-new", session="s2")
         # It gets nothing: the old reservation is still open and still bound.
         self.assertTrue(result.should_lock)
-        self.assertEqual(self.store.balance("ada").reserved, TTL_SECONDS)
+        self.assertEqual(self.store.balance("ada").reserved, CHUNK)
 
     def test_a_client_restart_after_the_old_lease_lapsed_gets_a_fresh_lease(self):
         self.beat(session="s1")
-        self.clock.advance(TTL_SECONDS + 1)
+        self.clock.advance(CHUNK + 1)
         self.keeper.sweep()
         result = self.beat("op-new", session="s2")
         self.assertEqual(result.action, "granted")
@@ -226,15 +234,15 @@ class KeeperTest(unittest.TestCase):
         store.add_child("op-child", "ada", "Ada")
         store.add_device("op-device", "laptop", "Laptop")
         store.authorise("op-auth", "laptop", "ada")
-        store.credit("op-credit", "ada", 300, "start", "2026-12-06T20:00:00Z")
+        store.credit("op-credit", "ada", BUDGET, "start", "2026-12-06T20:00:00Z")
         clock = FakeClock()
-        keeper = LeaseKeeper(store, clock)
+        keeper = LeaseKeeper(store, clock, ttl=CHUNK)
         lease_id = keeper.keep_alive("op-1", "ada", "laptop", "s1").lease_id
         store.close()
 
         clock.advance(10)
         store2 = Store(path)
-        keeper2 = LeaseKeeper(store2, clock)
+        keeper2 = LeaseKeeper(store2, clock, ttl=CHUNK)
         self.assertEqual(keeper2.recover(), [])  # nothing lapsed
         continued = keeper2.keep_alive("op-2", "ada", "laptop", "s1")
         self.assertEqual(continued.lease_id, lease_id)
@@ -249,15 +257,15 @@ class KeeperTest(unittest.TestCase):
         store.add_child("op-child", "ada", "Ada")
         store.add_device("op-device", "laptop", "Laptop")
         store.authorise("op-auth", "laptop", "ada")
-        store.credit("op-credit", "ada", 300, "start", "2026-12-06T20:00:00Z")
+        store.credit("op-credit", "ada", BUDGET, "start", "2026-12-06T20:00:00Z")
         clock = FakeClock()
-        LeaseKeeper(store, clock).keep_alive("op-1", "ada", "laptop", "s1")
+        LeaseKeeper(store, clock, ttl=CHUNK).keep_alive("op-1", "ada", "laptop", "s1")
         store.close()
 
         clock.suspend(120)
         store2 = Store(path)
-        self.assertEqual(len(LeaseKeeper(store2, clock).recover()), 1)
-        self.assertEqual(store2.balance("ada").credited, 300 - TTL_SECONDS)
+        self.assertEqual(len(LeaseKeeper(store2, clock, ttl=CHUNK).recover()), 1)
+        self.assertEqual(store2.balance("ada").credited, BUDGET - CHUNK)
         store2.close()
 
     # -- revocation --------------------------------------------------------
@@ -279,7 +287,7 @@ class KeeperTest(unittest.TestCase):
         self.clock.suspend(120)
         self.assertEqual(len(self.keeper.sweep()), 1)
         self.assertEqual(self.keeper.sweep(), [])
-        self.assertEqual(self.store.balance("ada").credited, 300 - TTL_SECONDS)
+        self.assertEqual(self.store.balance("ada").credited, BUDGET - CHUNK)
 
     def test_invariants_hold_after_every_scenario(self):
         self.beat()
@@ -288,3 +296,64 @@ class KeeperTest(unittest.TestCase):
         self.clock.suspend(300)
         self.keeper.sweep()
         self.assertEqual(self.store.check_invariants(), [])
+    # -- the size of a chunk (ADR 0003) ------------------------------------
+
+
+class LastChunkTest(unittest.TestCase):
+    """The default chunk against a budget that is not a multiple of it.
+
+    Separate from the handshake tests because it is a different question: not
+    how a lease behaves, but how much time one lease is worth.
+    """
+
+    def setUp(self):
+        self.store = Store()
+        self.store.migrate()
+        self.store.add_child("c", "ada", "Ada")
+        self.store.add_device("d", "laptop", "Laptop")
+        self.store.authorise("a", "laptop", "ada")
+        self.store.credit("cr", "ada", 1000, "start", "2026-12-06T20:00:00Z")
+        self.clock = FakeClock()
+        self.keeper = LeaseKeeper(self.store, self.clock)  # the default chunk
+
+    def tearDown(self):
+        self.store.close()
+
+    def beat(self, op="op-1"):
+        return self.keeper.keep_alive(op, "ada", "laptop", "s1")
+
+    def test_the_last_chunk_of_a_budget_is_short_and_still_given(self):
+        first = self.beat()
+        self.assertEqual(first.reserved_seconds, TTL_SECONDS)
+        self.clock.advance(TTL_SECONDS - 1)
+        second = self.beat()
+        self.assertEqual(second.action, "renewed")
+        self.assertEqual(second.reserved_seconds, 1000)
+        self.assertEqual(self.store.balance("ada").available, 0)
+
+    def test_a_short_last_chunk_still_covers_its_whole_window(self):
+        first = self.beat()
+        self.clock.advance(TTL_SECONDS - 1)
+        second = self.beat()
+        # The second chunk starts where the first one ends, so the reservation
+        # must cover [old deadline, new deadline] exactly.
+        self.assertEqual(
+            second.reserved_seconds - first.reserved_seconds,
+            second.deadline_boottime - first.deadline_boottime
+        )
+        self.assertEqual(self.store.check_invariants(), [])
+
+    def test_no_network_uses_up_the_chunk_and_then_locks(self):
+        # The child on a train: no heartbeat gets through at all.
+        self.store.credit("drain", "ada", -100, "spent", "2026-12-06T20:00:00Z")
+        self.beat()
+        self.clock.advance(TTL_SECONDS)
+        with self.assertRaises(LeaseLapsed):
+            self.beat()
+        self.keeper.sweep()
+        self.assertEqual(self.store.balance("ada").available, 0)
+        self.assertEqual(self.beat().action, "lock")
+
+
+if __name__ == "__main__":
+    unittest.main()

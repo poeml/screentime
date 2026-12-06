@@ -130,6 +130,16 @@ the old lease lapses and is swept.
 already past its deadline; leases still inside their window stay open and
 their clients keep renewing.
 
+**Granted time outlives the connection (ADR 0003).** A valid lease is used with
+no network at all; only new chunks need the broker. The chunk is 15 minutes, so
+a lost connection costs at most the remainder of one, and a child cannot obtain
+a second one offline. Online revocation stays immediate, which is why the two
+mechanisms can coexist: the network is not required to *enforce*, only to
+*authorise*.
+
+**The last chunk is short.** `_chunk()` grants `min(ttl, available)`, so a
+budget of 12 minutes buys a 12-minute lease instead of a refusal.
+
 **Revocation is immediate.** Blocking a child settles every open lease at
 once, charging in full. Refusing only new leases would leave up to a minute of
 running session after the button was pressed.
