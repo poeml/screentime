@@ -1,7 +1,7 @@
 # 0003 — Broker outside the house, granted time survives a lost connection
 
 - Status: accepted
-- Date: 2026-12-06
+- Date: 2026-12-06 (amended by ADR 0004)
 - Supersedes: the 60-second lease proposal in DESIGN §5, and §5's statement
   that a network outage may itself produce a lock.
 

@@ -38,7 +38,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 # Lease states.  A lease is ``open`` while its seconds are reserved, and
 # ``settled`` once the consumed amount has been booked.  There is no
@@ -103,6 +103,14 @@ MIGRATIONS: list[str] = [
         result        TEXT NOT NULL
     );
     """,
+    # 2
+    """
+    -- The length a parent granted, as opposed to the seconds actually
+    -- reserved: the last grant of a budget may be shorter than its block.
+    -- Renewal continues with the same length, so a two-hour journey keeps
+    -- renewing two hours and not whatever a global default happens to be.
+    ALTER TABLE leases ADD COLUMN chunk_seconds INTEGER NOT NULL DEFAULT 900;
+    """,
 ]
 
 
@@ -154,6 +162,7 @@ class Lease:
     device_id: str
     session: str | None
     reserved_seconds: int
+    chunk_seconds: int
     deadline_boottime: float
     state: str
     opened_at: str
@@ -167,6 +176,7 @@ def _lease(row: sqlite3.Row) -> Lease:
         device_id=row["device_id"],
         session=row["session"],
         reserved_seconds=row["reserved_seconds"],
+        chunk_seconds=row["chunk_seconds"],
         deadline_boottime=row["deadline_boottime"],
         state=row["state"],
         opened_at=row["opened_at"],
@@ -374,6 +384,7 @@ class Store:
         seconds: int,
         deadline_boottime: float,
         opened_at: str,
+        chunk_seconds: int | None = None,
     ) -> dict[str, Any]:
         """Reserve ``seconds`` for one session, or refuse.
 
@@ -382,6 +393,10 @@ class Store:
         """
         if not isinstance(seconds, int) or isinstance(seconds, bool) or seconds <= 0:
             raise StoreError("a lease must reserve a positive integer of seconds")
+        if chunk_seconds is None:
+            chunk_seconds = seconds
+        if chunk_seconds < seconds:
+            raise StoreError("a lease cannot reserve more than its chunk")
 
         def body() -> dict[str, Any]:
             self._require_child(child_id)
@@ -414,14 +429,15 @@ class Store:
                 )
             self._conn.execute(
                 "INSERT INTO leases (lease_id, child_id, device_id, session, "
-                "reserved_seconds, deadline_boottime, state, opened_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "reserved_seconds, chunk_seconds, deadline_boottime, state, "
+                "opened_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     lease_id,
                     child_id,
                     device_id,
                     session,
                     seconds,
+                    chunk_seconds,
                     deadline_boottime,
                     LEASE_OPEN,
                     opened_at,

@@ -11,6 +11,7 @@ import threading
 import unittest
 
 from screentime.store import (
+    SCHEMA_VERSION,
     InsufficientFunds,
     LeaseConflict,
     NotAuthorised,
@@ -250,8 +251,8 @@ class StoreTest(unittest.TestCase):
     # -- schema ------------------------------------------------------------
 
     def test_migrate_is_idempotent(self):
-        self.assertEqual(self.store.migrate(), 1)
-        self.assertEqual(self.store.schema_version, 1)
+        self.assertEqual(self.store.migrate(), SCHEMA_VERSION)
+        self.assertEqual(self.store.schema_version, SCHEMA_VERSION)
 
     def test_migrate_refuses_a_newer_database(self):
         self.store._conn.execute("PRAGMA user_version = 99")
@@ -276,7 +277,7 @@ class PersistenceTest(unittest.TestCase):
             store.credit("cr", "ada", 600, "initial", NOW)
             store.grant_lease("g", "l1", "ada", "laptop", "c1", 60, BOOT, NOW)
         with Store(self.path) as store:
-            self.assertEqual(store.migrate(), 1)
+            self.assertEqual(store.migrate(), SCHEMA_VERSION)
             self.assertEqual(store.balance("ada").available, 540)
             self.assertEqual(store.lease("l1").state, "open")
 

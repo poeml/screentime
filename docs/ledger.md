@@ -137,6 +137,12 @@ a second one offline. Online revocation stays immediate, which is why the two
 mechanisms can coexist: the network is not required to *enforce*, only to
 *authorise*.
 
+**The block length is the parent's (ADR 0004).** A grant is a whole number of
+five-minute blocks, carried on the lease itself; renewal continues at the
+length the lease was granted with. The default is 15 minutes, and it is a
+default and not a ceiling: a parent who grants two hours for a train ride is
+granting two hours the child really has, offline included.
+
 **The last chunk is short.** `_chunk()` grants `min(ttl, available)`, so a
 budget of 12 minutes buys a 12-minute lease instead of a refusal.
 

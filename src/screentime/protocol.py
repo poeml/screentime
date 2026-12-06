@@ -49,7 +49,19 @@ from .store import (
     StoreError,
 )
 
-#: How much time one lease grants, in seconds — see ADR 0003.
+#: The smallest block a parent can grant, in seconds — see ADR 0004.
+#:
+#: Five minutes is the unit of the whole policy: a grant length must be a
+#: multiple of it.  Anything finer is a number nobody sets, and anything
+#: coarser makes "ten more minutes" impossible to express.
+GRANULARITY_SECONDS = 300
+
+#: The default length of one lease, in seconds — see ADR 0003 and ADR 0004.
+#:
+#: This is the fallback when a parent has not chosen a length; the length of
+#: an individual grant is theirs to set, in blocks of five minutes.  The
+#: number is not a heartbeat interval: it is the size of an authorisation, and
+#: it is how long a session survives without a network.
 #:
 #: This is not a heartbeat interval, it is the size of an authorisation.  A
 #: lease that is still valid is used even with no network at all (the child on
@@ -59,8 +71,9 @@ from .store import (
 #: short enough to notice.
 #:
 #: §5 proposed 60 s and called it a guess.  With 60 s every wifi hiccup ended a
-#: session, which is only defensible on a wired LAN.  The probe still measures
-#: how long a lock actually takes to arrive; that number belongs to the warning
+#: session, which is only defensible on a wired LAN: the probe's measurements
+#: on a train said 15 minutes, not one.  The probe still measures how long a
+#: lock actually takes to arrive; that number belongs to the warning
 #: threshold, not to the size of a chunk.
 TTL_SECONDS = 900
 
@@ -124,8 +137,11 @@ class LeaseKeeper:
         ttl: int = TTL_SECONDS,
         renew_fraction: float = RENEW_FRACTION,
     ) -> None:
-        if ttl <= 0:
-            raise ValueError("ttl must be positive")
+        if ttl < GRANULARITY_SECONDS or ttl % GRANULARITY_SECONDS:
+            raise ValueError(
+                f"ttl must be a multiple of {GRANULARITY_SECONDS}s "
+                f"({GRANULARITY_SECONDS // 60}-minute blocks), not {ttl}"
+            )
         if not 0 < renew_fraction < 1:
             raise ValueError("renew_fraction must be between 0 and 1")
         self.store = store
@@ -141,8 +157,15 @@ class LeaseKeeper:
         child_id: str,
         device_id: str,
         session: str | None = None,
+        minutes: int | None = None,
     ) -> KeepAlive:
         """Grant, extend or refuse, for one heartbeat from one session.
+
+        ``minutes`` is the block length the parent granted, in multiples of
+        five.  ``None`` means the configured default.  It applies to the
+        granting call; a renewal continues at the length of the lease it
+        extends, so a two-hour journey keeps renewing two hours and a
+        five-minute block does not silently become fifteen.
 
         ``operation_id`` identifies the *request*, not the lease: it is the
         client's retry token for the granting half.  Renewals build their own
@@ -153,7 +176,14 @@ class LeaseKeeper:
         lease = self._open_lease(child_id, device_id, session)
 
         if lease is None:
-            return self._grant(operation_id, child_id, device_id, session, now)
+            return self._grant(
+                operation_id,
+                child_id,
+                device_id,
+                session,
+                now,
+                self._length(minutes),
+            )
 
         remaining = lease.deadline_boottime - now
         if remaining <= 0:
@@ -178,8 +208,10 @@ class LeaseKeeper:
         device_id: str,
         session: str | None,
         now: float,
+        length: int | None = None,
     ) -> KeepAlive:
-        chunk = self._chunk(child_id)
+        length = self.ttl if length is None else length
+        chunk = self._chunk(child_id, length)
         if chunk == 0:
             return KeepAlive("lock", None, 0, now, 0.0)
 
@@ -194,6 +226,7 @@ class LeaseKeeper:
                 seconds=chunk,
                 deadline_boottime=now + chunk,
                 opened_at=self.clock.realtime(),
+                chunk_seconds=length,
             )
         except (InsufficientFunds, LeaseConflict):
             # Neither is an error.  No funds is the normal end of a day's
@@ -209,7 +242,19 @@ class LeaseKeeper:
             remaining_seconds=float(chunk),
         )
 
-    def _chunk(self, child_id: str) -> int:
+    def _length(self, minutes: int | None) -> int:
+        """A grant length in seconds, checked against the five-minute block."""
+        if minutes is None:
+            return self.ttl
+        length = minutes * 60
+        if length < GRANULARITY_SECONDS or length % GRANULARITY_SECONDS:
+            raise ValueError(
+                f"a grant must be a whole number of {GRANULARITY_SECONDS // 60}-"
+                f"minute blocks, not {minutes} minutes"
+            )
+        return length
+
+    def _chunk(self, child_id: str, length: int | None = None) -> int:
         """How much to grant now: a whole lease, or what is left of the budget.
 
         Whole seconds only.  The last chunk of a budget is shorter than the
@@ -217,7 +262,8 @@ class LeaseKeeper:
         not fill a whole chunk would strand time the child was given.  Zero
         means the budget is spent, and zero is answered with a lock.
         """
-        return max(0, min(self.ttl, self.store.balance(child_id).available))
+        length = self.ttl if length is None else length
+        return max(0, min(length, self.store.balance(child_id).available))
 
     def _free_lease_id(self, child_id: str, device_id: str) -> str:
         """A readable, unique lease id: child@device/timestamp, and a counter if needed."""
@@ -233,7 +279,9 @@ class LeaseKeeper:
             suffix += 1
 
     def _renew(self, lease: Lease, now: float) -> KeepAlive:
-        chunk = self._chunk(lease.child_id)
+        # The lease's own length, not the current default: a grant that was two
+        # hours long renews as two hours even if the policy changed meanwhile.
+        chunk = self._chunk(lease.child_id, lease.chunk_seconds)
         if chunk == 0:
             # Nothing left to authorise.  The current chunk runs out on its own;
             # saying lock now is what tells the client to warn and stand by.
