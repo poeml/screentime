@@ -77,7 +77,7 @@ The probe measures three things the design currently guesses at:
 ```bash
 sudo apt install devscripts debhelper dh-python python3-setuptools
 dpkg-buildpackage -us -uc -b
-sudo apt install ../screentime-probe_0.1.5-1_all.deb
+sudo apt install ../screentime-probe_0.1.6-1_all.deb
 ```
 
 Tests run without any dependency: `python3 -m unittest discover -s tests`.
