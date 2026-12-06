@@ -1,4 +1,12 @@
-screentime (0.1.0-1) UNRELEASED; urgency=medium
+screentime (0.1.1-1) unstable; urgency=medium
+
+  * Read the session owner from logind's User property instead of a UID
+    property that does not exist; every session was recorded with uid none.
+  * Ship tools/probe-summary.py in the source package for evaluating runs.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Sun, 06 Dec 2026 21:40:00 +0100
+
+screentime (0.1.0-1) unstable; urgency=medium
 
   * Initial packaging: screentime-probe only. No service, no PAM changes.
 
