@@ -25,9 +25,28 @@ already using.  Two reasons:
   merging it with everything else.
 
 A second instance on the same host is enough: different port (8883), different
-data directory, different unit name (`mosquitto@screentime.service` on
-Debian with `mosquitto`'s templated unit, or a plain
-`screentime-broker.service`).
+configuration and data directory, and its own unit rather than the packaged
+`mosquitto.service`:
+
+```ini
+# /etc/systemd/system/screentime-broker.service
+[Unit]
+Description=ScreenTime MQTT broker
+After=network-online.target
+
+[Service]
+Type=simple
+User=mosquitto
+Group=mosquitto
+ExecStart=/usr/sbin/mosquitto -c /etc/mosquitto/screentime.conf
+Restart=on-failure
+# Certificates and the ACL live here; the state directory is separate from
+# the house broker's.
+ReadWritePaths=/var/lib/mosquitto-screentime
+
+[Install]
+WantedBy=multi-user.target
+```
 
 ### Listener and TLS
 
