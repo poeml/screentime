@@ -171,6 +171,26 @@ class Unclear(unittest.TestCase):
         )
         self.assertNotIn("vanished_active_unlocked", result)
 
+    def test_a_vanish_is_counted_once(self):
+        result = self.collect(
+            [
+                record("snapshot", 100.0, sessions={"2": session("2")}),
+                record("snapshot", 110.0, sessions={}),
+                record("snapshot", 120.0, sessions={}),
+                record("snapshot", 130.0, sessions={}),
+            ]
+        )
+        self.assertEqual(result.get("vanished_active_unlocked"), 1)
+
+    def test_two_sessions_vanishing_together(self):
+        result = self.collect(
+            [
+                record("snapshot", 100.0, sessions={"2": session("2"), "3": session("3")}),
+                record("snapshot", 110.0, sessions={}),
+            ]
+        )
+        self.assertEqual(result.get("vanished_active_unlocked"), 2)
+
     def test_suspend_beyond_lease(self):
         result = self.collect(
             [
@@ -259,6 +279,38 @@ class Rendering(unittest.TestCase):
             self.assertIn("H1  lock duration", text)
             self.assertIn("median 1.7min", text)
             self.assertIn("coverage too thin", text)
+        finally:
+            files.cleanup()
+
+    def test_probe_hours_are_not_double_counted(self):
+        files = Files()
+        try:
+            path = files.write(
+                "probe-20261206.jsonl",
+                [
+                    record("start", 0.0),
+                    record("snapshot", 1800.0, sessions={}),
+                    record("stop", 3600.0, uptime=3600.0),
+                ],
+            )
+            report = summary.summarise(summary.iter_records([path]))
+            self.assertAlmostEqual(report["days"][0]["probe_hours"], 1.0, places=6)
+        finally:
+            files.cleanup()
+
+    def test_overlapping_files_are_not_counted_twice(self):
+        files = Files()
+        try:
+            records = [
+                record("snapshot", 100.0, sessions={"2": session("2")}),
+                record("snapshot", 400.0, sessions={"2": session("2", locked=True)}),
+                record("snapshot", 500.0, sessions={"2": session("2")}),
+            ]
+            first = files.write("probe-20261206.jsonl", records)
+            second = files.write("probe-20261206-copy.jsonl", records)
+            report = summary.summarise(summary.iter_records([first, second]))
+            self.assertEqual(report["days"][0]["records"], 3)
+            self.assertEqual(report["days"][0]["lock_cycles"], 1)
         finally:
             files.cleanup()
 

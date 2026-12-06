@@ -189,7 +189,9 @@ class Probe:
         self.writer = writer
         self.seq = 0
         self.previous: dict[str, logind.Session] = {}
-        self.last_heartbeat = 0.0
+        # Seeded at construction: starting from 0.0 made the first periodic
+        # snapshot a heartbeat, two seconds after the run began.
+        self.last_heartbeat = time.monotonic()
         self.last_clocks: clock.ClockSample | None = None
         self.running = True
         self.errors_emitted = 0

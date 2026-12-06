@@ -119,11 +119,23 @@ def load(paths):
 
 
 def iter_records(paths):
+    """Yield records, dropping exact duplicates.
+
+    Overlapping files are normal: the probe appends to one file per day, so a
+    run that is resumed, or a file that is sent twice, contains the same
+    records again. Counting them twice would inflate every total, so identical
+    record text is emitted once.
+    """
     problems = []
+    seen = set()
     for item in load(paths):
         if isinstance(item, str):
             problems.append(item)
         else:
+            key = json.dumps(item.data, sort_keys=True, separators=(",", ":"))
+            if key in seen:
+                continue
+            seen.add(key)
             yield item
     sys.stderr.write("".join(f"warning: {p}\n" for p in problems))
 
@@ -253,9 +265,10 @@ def unclear_cases(records, lease_seconds):
         sessions = sessions_of(record)
         for sid, session in sessions.items():
             last_seen[sid] = session
-        for sid, session in last_seen.items():
+        for sid in list(last_seen):
             if sid in sessions:
                 continue
+            session = last_seen.pop(sid)
             if session.get("active") and not session.get("locked_hint"):
                 counts["vanished_active_unlocked"] += 1
     return dict(counts)
@@ -294,8 +307,6 @@ def summarise(records, lease_seconds=60.0):
                 bucket["sessions"].add((sid, session.get("user")))
         elif record.kind == "error":
             bucket["errors"] += 1
-        elif record.kind == "stop":
-            bucket["probe_hours"] += (record.data.get("uptime") or 0.0) / 3600.0
         elif record.kind == "clock_gap":
             gap = record.data.get("suspend_seconds") or 0.0
             if gap > 0.5:

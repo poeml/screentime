@@ -225,6 +225,18 @@ class ProbeLoopTests(unittest.TestCase):
             {"from": False, "to": True},
         )
 
+    def test_first_snapshot_is_not_a_heartbeat(self):
+        self.snapshots = [{"3": fake_session()}, {"3": fake_session()}]
+        self.calls = 0
+        writer = probe.Writer(None, stream=(out := io.StringIO()))
+        options = probe.parse_args(["--once", "--stdout"])
+        options.stop_signal = "test"
+        runner = probe.Probe(options, writer)
+        runner.observe("start", clock.sample())
+        runner.observe("periodic", clock.sample())
+        records = [json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual(records[-1]["reason"], "start")
+
     def test_unchanged_periodic_snapshot_is_suppressed(self):
         self.snapshots = [{"3": fake_session()}, {"3": fake_session()}]
         self.calls = 0

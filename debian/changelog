@@ -1,3 +1,16 @@
+screentime (0.1.2-1) unstable; urgency=medium
+
+  * Do not turn the first periodic snapshot into a heartbeat; the heartbeat
+    clock was seeded at zero, so a run logged one two seconds after starting.
+  * probe-summary: count a vanished session once instead of once per later
+    snapshot, which inflated the unclear-consumption count.
+  * probe-summary: stop adding run uptime to coverage hours on top of the
+    span covered by the records; coverage was overstated by the run length.
+  * probe-summary: drop exact duplicate records, so overlapping input files
+    are not counted twice.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Sun, 06 Dec 2026 22:10:00 +0100
+
 screentime (0.1.1-1) unstable; urgency=medium
 
   * Read the session owner from logind's User property instead of a UID
