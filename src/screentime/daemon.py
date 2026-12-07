@@ -83,7 +83,19 @@ def server_main(argv: list[str] | None = None) -> int:
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
 
-    broker.start()
+    # A broker that is not up yet is not a reason to die with a traceback:
+    # the unit starts at boot, when mosquitto may still be listening on
+    # nothing.  Wait for it, and say so once, plainly.
+    while True:
+        try:
+            broker.start()
+            break
+        except (MqttUnavailable, OSError) as exc:
+            log.warning("broker not reachable yet, retrying in 10s: %s", exc)
+            for _ in range(10):
+                if stopping:
+                    return 0
+                time.sleep(1)
     server.start()
     log.info("server started, database %s", config.database)
     try:
