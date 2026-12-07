@@ -1,3 +1,11 @@
+screentime (0.3.8-1) unstable; urgency=medium
+
+  * The whole docs tree now ships in the package, with the README and the
+    specification: the index in docs/README.md had links to documents that
+    were not installed.  No document refers to a file that is not there.
+
+ -- Peter Poeml <peter@poeml.de>  Mon, 07 Dec 2026 15:35:00 +0100
+
 screentime (0.3.7-1) unstable; urgency=medium
 
   * README: rewritten as a first page -- what it is in three sentences, how to

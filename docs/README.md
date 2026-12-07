@@ -28,4 +28,6 @@ you.
 
 - [testplan-0.1.md](testplan-0.1.md) — the Gate 0.1 checklist for a test VM.
 
-The specification is [../DESIGN.md](../DESIGN.md) (German, draft).
+The specification is [../DESIGN.md](../DESIGN.md) (German, draft). Both this
+index and the specification ship in the package, under
+`/usr/share/doc/screentime/`.

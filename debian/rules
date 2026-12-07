@@ -41,9 +41,13 @@ override_dh_auto_install:
 	install -m 644 debian/examples/*.toml debian/screentime/usr/share/doc/screentime/examples/
 	# The setup checklist belongs on the machines that get configured, not only
 	# in the source tree: whoever runs the broker is told what to type next.
-	install -d debian/screentime/usr/share/doc/screentime/docs
-	install -m 644 docs/setup.md docs/deployment.md docs/wire.md \
-		debian/screentime/usr/share/doc/screentime/docs/
+	# The whole docs tree goes in, so the index in docs/README.md has no dead
+	# links and no document refers to a file that is not there.
+	install -D -m 644 README.md debian/screentime/usr/share/doc/screentime/README.md
+	install -m 644 DESIGN.md debian/screentime/usr/share/doc/screentime/DESIGN.md
+	install -d debian/screentime/usr/share/doc/screentime/docs/adr
+	install -m 644 docs/*.md debian/screentime/usr/share/doc/screentime/docs/
+	install -m 644 docs/adr/*.md debian/screentime/usr/share/doc/screentime/docs/adr/
 
 # Directories the daemons expect are created by systemd-tmpfiles, so a stopped
 # and started daemon finds the permissions it wants.
