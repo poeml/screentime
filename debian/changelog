@@ -1,3 +1,12 @@
+screentime (0.3.4-1) unstable; urgency=medium
+
+  * server unit: DirectoryMode=0700 and UMask=0077.  StateDirectory defaults
+    to 0755 and the ledger was created 0644, so every local account could read
+    which child spent how much time and when.  The server is the only reader.
+    An existing ledger keeps its mode until you chmod it once by hand.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Mon, 07 Dec 2026 13:10:00 +0100
+
 screentime (0.3.3-1) unstable; urgency=medium
 
   * tmpfiles: drop /var/lib/screentime.  The server unit has DynamicUser plus
