@@ -1,3 +1,25 @@
+screentime (0.4.3-1) unstable; urgency=high
+
+  * client: the countdown measured the time left on the *block* instead of
+    the child's balance.  With 15-minute blocks and four hours of credit,
+    "Only 5 minutes of screen time left" and then "Only 1 minute" fired in
+    every single block -- 24 false alarms in three hours -- and the 15-minute
+    warning could never fire at all.  Marks now measure credit plus the
+    running block; a renewal no longer moves the peak, since it trades one
+    for the other at a constant total.
+  * client: new [client.notifications] status_from_minutes (default 120)
+    bounds how far ahead the standing reports begin, so a long balance does
+    not mean a popup every quarter of an hour for hours.
+  * config: [broker] host is required.  It used to default to "localhost",
+    which then failed TLS verification against a certificate issued for a
+    DNS name and was retried forever as "broker not reachable"; the error now
+    names the key and says what to put there.
+  * mqtt: a certificate verification failure names the host dialled and
+    points at [broker] host.
+  * docs: a section on the countdown and what it measures, in setup.md.
+
+ -- Peter Poeml <peter@poeml.de>  Tue, 08 Dec 2026 00:40:00 +0100
+
 screentime (0.4.2-1) unstable; urgency=high
 
   * server: the key is 0600 root:root and the unit runs as a DynamicUser, so

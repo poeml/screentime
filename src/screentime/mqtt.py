@@ -40,7 +40,10 @@ class MqttUnavailable(RuntimeError):
 class BrokerSettings:
     """Where the broker is and how to prove who we are."""
 
-    host: str = "localhost"
+    #: No default on purpose: a certificate carries a DNS name, and dialling
+    #: "localhost" against it fails verification with a message about hostname
+    #: mismatch that reads like a network fault.
+    host: str = ""
     port: int = 8883
     ca_file: str | None = None
     cert_file: str | None = None
@@ -157,9 +160,23 @@ class _Connection:
             self._client.subscribe(topic)
 
     def connect(self) -> None:
+        if not self.settings.host:
+            raise MqttUnavailable(
+                "no broker host configured: set [broker] host to the DNS name in "
+                "the broker certificate, not localhost"
+            )
         if self._client is None:
             self._client = self._build()
-        self._client.connect(self.settings.host, self.settings.port, self.settings.keepalive)
+        try:
+            self._client.connect(
+                self.settings.host, self.settings.port, self.settings.keepalive
+            )
+        except ssl.SSLCertVerificationError as exc:
+            raise MqttUnavailable(
+                f"TLS verification failed for {self.settings.host}:{self.settings.port} "
+                f"({exc}).  If the name does not match, [broker] host is wrong: use "
+                f"the DNS name in the broker certificate, not localhost"
+            ) from exc
 
     def publish(self, topic: str, payload: str, *, retain: bool = False) -> None:
         if self._client is None:

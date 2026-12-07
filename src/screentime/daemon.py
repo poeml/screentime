@@ -189,6 +189,7 @@ def client_main(argv: list[str] | None = None) -> int:
                     m * 60.0 for m in config.notifications.warn_minutes
                 ],
                 status_seconds=config.notifications.status_minutes * 60.0,
+                status_from_seconds=config.notifications.status_from_seconds,
                 notice_title=config.notifications.title,
             )
             link.subscribe(

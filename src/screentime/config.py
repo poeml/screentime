@@ -42,15 +42,30 @@ class NotificationsConfig:
 
     warn_minutes: list[float] = field(default_factory=lambda: [15.0, 5.0, 1.0])
     status_minutes: float = 15.0
+    #: How far ahead of the end the status reports begin.  Without a limit a
+    #: child on four hours of balance would sit through fifteen popups in a
+    #: row; the warnings are what matters, and the reports lead up to them.
+    status_from_minutes: float = 120.0
     title: str = "Screen time"
 
     def validate(self) -> "NotificationsConfig":
         bad = [m for m in self.warn_minutes if m <= 0]
         if bad:
             raise ConfigError(f"warn_minutes must be positive, got {bad}")
+        if self.status_from_minutes < 0:
+            raise ConfigError("status_from_minutes must be 0 (from the start) or positive")
+        if self.status_from_minutes and self.status_minutes > self.status_from_minutes:
+            raise ConfigError(
+                "status_minutes is larger than status_from_minutes: no report would ever fit"
+            )
         if self.status_minutes < 0:
             raise ConfigError("status_minutes must be 0 (off) or positive")
         return self
+
+    @property
+    def status_from_seconds(self) -> float:
+        """The window as seconds; 0 means "no limit"."""
+        return self.status_from_minutes * 60.0
 
 
 @dataclass
@@ -108,6 +123,15 @@ def _split(path: Path, section: str) -> tuple[dict, dict]:
     broker = root.get("broker", {})
     if not isinstance(broker, dict):
         raise ConfigError(f"{path}: [broker] must be a table")
+    # A missing host used to default to "localhost", which then failed TLS
+    # verification against a certificate issued for a DNS name -- reported as
+    # "broker not reachable", for as long as the service ran.
+    host = broker.get("host")
+    if not isinstance(host, str) or not host.strip():
+        raise ConfigError(
+            f"{path}: [broker] host is missing.  Set it to the DNS name in the "
+            f"broker certificate -- the name clients dial, not \"localhost\""
+        )
     body = root.get(section, root)
     if not isinstance(body, dict):
         raise ConfigError(f"{path}: [{section}] must be a table")

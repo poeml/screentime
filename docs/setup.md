@@ -270,6 +270,37 @@ Start with `enforce = false`: the client meters and logs, and ends no session.
 Only when `screentime-admin show` on the server agrees with reality should it
 become `true` — and then `user` must be set, because that is whose session ends.
 
+### The countdown the child sees
+
+Optional, and off by nothing: it needs a desktop with a notification daemon
+and `libnotify-bin` (`notify-send`). Without them the messages are log lines.
+
+```toml
+[client.notifications]
+warn_minutes = [15, 5, 1]
+status_minutes = 15
+status_from_minutes = 120
+title = "Screen time"
+```
+
+| setting | meaning |
+| --- | --- |
+| `warn_minutes` | these are announced **once each**, at that many minutes before the end |
+| `status_minutes` | standing reports on this rhythm; `0` turns them off |
+| `status_from_minutes` | how far ahead the standing reports begin; `0` means as early as one fits |
+| `title` | the summary line of the popup |
+
+Everything is measured against **the child's balance** — credit left plus what
+the running block holds — and not against the block. That distinction is not
+cosmetic: the server grants 15-minute blocks, so a countdown tied to the block
+would say "only 5 minutes left" and then "only 1 minute left" every quarter of
+an hour, however many hours were still there, and the 15-minute warning could
+never be reached at all.
+
+A suspended laptop that wakes up past several marks does not get a burst of
+them: it gets one honest line with the time that is actually left, and the
+skipped marks count as said.
+
 ## 5. Home Assistant
 
 Follow **[home-assistant.md](home-assistant.md)**: one certificate, one MQTT
@@ -307,3 +338,5 @@ while it asks, and none once it sleeps.
 | client keeps the old version after `apt upgrade` | fixed in 0.4.2; before that, `systemctl restart` both units by hand |
 | server: `broker not reachable yet ... [Errno 13] Permission denied`, forever, while `mosquitto` is up | the key is `0600 root:root` and the server runs as an unprivileged user. It never reaches the network; `LoadCredential=` in the unit is what fixes it. `check` now says `STALE` if the unit lacks it |
 | server says `broker not reachable yet`, client says `no answer to hello` | the same fault seen from both ends: the broker is up, nothing is subscribed. Look at the server first, not the network |
+| `certificate verify failed: Hostname mismatch, certificate is not valid for 'localhost'` | `[broker] host` is missing or still `localhost`. It must be the DNS name in the broker certificate — the name clients dial. Refused at startup since 0.4.3, so this cannot look like a network fault any more |
+| a `warn_minutes` warning every quarter of an hour | a client older than 0.4.3 measured the countdown against the block instead of the balance |

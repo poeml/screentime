@@ -37,13 +37,15 @@ class FakeLink:
         self.sent.append((topic, payload))
 
 
-def make_client(notices, warn_seconds=(15 * 60, 5 * 60, 1 * 60), status_seconds=900.0):
+def make_client(notices, warn_seconds=(15 * 60, 5 * 60, 1 * 60), status_seconds=900.0,
+                status_from_seconds=7200.0):
     clock = FakeClock()
     client = Client(
         "ada", "laptop", "s1", FakeLink(), clock,
         notify=lambda title, body: notices.append((title, body)),
         warn_seconds=list(warn_seconds),
         status_seconds=status_seconds,
+        status_from_seconds=status_from_seconds,
     )
     return client, clock
 
@@ -60,6 +62,24 @@ def grant(client, clock, seconds, action=wire.GRANTED, lease="l1"):
     client._pending_id = None
 
 
+def grant(client, clock, seconds, action=wire.GRANTED, lease="l1", available=0.0):
+    """Hand the client a lease.  The child's time is ``available + seconds``."""
+    client.on_message(
+        wire.topic_down("ada", "laptop"), wire.encode(wire.message(
+            wire.LEASE, "op/1", action=action,
+            lease=lease, granted_s=float(seconds),
+            remaining_s=float(seconds), chunk_s=float(seconds),
+            available_s=float(available),
+        ))
+    )
+    client._pending_id = None
+
+
+def at_total(client, clock, total):
+    """Move the clock so the child has ``total`` seconds left, all told."""
+    clock.t = client.deadline - (total - client.available)
+
+
 def test_no_notice_while_far_from_the_end():
     notices = []
     client, clock = make_client(notices)
@@ -69,38 +89,83 @@ def test_no_notice_while_far_from_the_end():
     assert notices == []
 
 
+def test_the_countdown_is_the_balance_not_the_block():
+    """Peter's numbers: 15-minute blocks, 4 hours of balance.
+
+    Measured against the lease, "only 5 minutes left" and then "only 1 minute
+    left" fired in every single block, 24 false alarms in three hours, and the
+    15-minute warning could never be reached at all -- the lease never starts
+    above fifteen minutes.  The countdown is the child's time.
+    """
+    notices = []
+    client, clock = make_client(notices)
+    grant(client, clock, 900, available=13500.0)  # 4 hours, 15-minute blocks
+    for second in range(0, 4 * 3600 + 1200):
+        if second and second % 900 == 0 and not client.locked and client.available:
+            grant(client, clock, 900, action=wire.RENEWED,
+                  available=max(0.0, client.available - 900.0))
+        client.tick()
+        clock.t += 1
+    bodies = [body for _, body in notices]
+    # Every warning exactly once, in the order a child should hear it ...
+    assert bodies[-3:] == [
+        "Only 15 minutes of screen time left.",
+        "Only 5 minutes of screen time left.",
+        "Only 1 minute of screen time left.",
+    ], bodies
+    assert len([b for b in bodies if "Only" in b]) == 3, bodies
+    # ... and never twice in the hours before that, block after block.
+    assert len(bodies) == 3 + 7, bodies  # 120, 105 ... 30 minutes
+    assert client.locked
+
+
 def test_status_reports_then_warnings_in_order():
     notices = []
     client, clock = make_client(notices)
-    grant(client, clock, 7200)
-    # 31 min left: nothing yet.  At 30 min the first status report.
-    # The jump from grant to this tick crosses several status marks; they
-    # collapse into one honest report of the actual remaining time.
-    clock.t = client.deadline - 1860
+    grant(client, clock, 3600)  # one hour in a single lease
+    at_total(client, clock, 1800)
     client.tick()
-    assert len(notices) == 1
-    assert "31 minutes" in notices[0][1]
-    # At 15 min the warning takes over; no second status message at 15.
-    clock.t = client.deadline - 900 + 0.5
+    assert len(notices) == 1, notices
+    assert "Screen time remaining: 30 minutes." == notices[0][1]
+    at_total(client, clock, 890)
     client.tick()
-    titles = [n for n in notices]
-    assert len(titles) == 2
-    assert "15 minutes" in titles[-1][1]
-    # Then 5 and 1.
-    clock.t = client.deadline - 300 + 0.5
+    assert "Only 15 minutes of screen time left." == notices[-1][1]
+    at_total(client, clock, 290)
     client.tick()
-    clock.t = client.deadline - 60 + 0.5
+    assert "Only 5 minutes of screen time left." == notices[-1][1]
+    at_total(client, clock, 50)
     client.tick()
-    assert len(notices) == 4
-    assert "5 minutes" in notices[2][1]
-    assert "Only 1 minute of screen time left." in notices[3][1]
+    assert "Only 1 minute of screen time left." == notices[-1][1]
+    assert len(notices) == 4, notices
+
+
+def test_status_reports_wait_for_the_window():
+    """Four hours of balance must not mean fifteen popups in a row."""
+    notices = []
+    client, clock = make_client(notices, status_from_seconds=7200.0)
+    grant(client, clock, 14400)
+    at_total(client, clock, 3 * 3600)
+    client.tick()
+    assert notices == []
+    at_total(client, clock, 7190)
+    client.tick()
+    assert notices and "120 minutes" in notices[0][1]
+
+
+def test_status_reports_from_the_start_when_the_window_is_off():
+    notices = []
+    client, clock = make_client(notices, status_from_seconds=0)
+    grant(client, clock, 14400)
+    at_total(client, clock, 3 * 3600)
+    client.tick()
+    assert notices and "minutes" in notices[0][1]
 
 
 def test_each_mark_fires_once():
     notices = []
     client, clock = make_client(notices)
     grant(client, clock, 3600)
-    clock.t = client.deadline - 300 + 0.5
+    at_total(client, clock, 290)
     client.tick()
     # One honest report even though 900, 300 and 60 were all crossed in the
     # jump; the marks count as said, so the 1-minute warning stays silent.
@@ -115,27 +180,40 @@ def test_each_mark_fires_once():
 def test_renewal_keeps_already_said_marks():
     notices = []
     client, clock = make_client(notices)
-    grant(client, clock, 1800)
-    clock.t = client.deadline - 300 + 0.5
+    grant(client, clock, 1800, available=1800)
+    at_total(client, clock, 290)
     client.tick()
     before = len(notices)
-    # A renewal extends the deadline; the 5-minute mark was already named.
-    grant(client, clock, 1800, action=wire.RENEWED)
-    clock.t = client.deadline - 300 + 0.5
+    # A renewal trades balance for lease at a constant total; nothing new to say.
+    grant(client, clock, 1800, action=wire.RENEWED, available=client.available - 1800)
+    at_total(client, clock, 290)
     client.tick()
     assert len(notices) == before
+
+
+def test_a_renewal_does_not_move_the_peak():
+    """Otherwise a renewal would re-arm marks the child has already been told."""
+    notices = []
+    client, clock = make_client(notices)
+    grant(client, clock, 1800, available=1800)
+    at_total(client, clock, 290)
+    client.tick()
+    said = len(notices)
+    grant(client, clock, 1800, action=wire.RENEWED, available=client.available - 1800)
+    client.tick()
+    assert len(notices) == said
 
 
 def test_fresh_grant_tells_the_story_again():
     notices = []
     client, clock = make_client(notices)
     grant(client, clock, 1800)
-    clock.t = client.deadline - 300 + 0.5
+    at_total(client, clock, 290)
     client.tick()
     assert notices
     # A brand-new lease id resets what has been said.
     grant(client, clock, 1800, lease="l2")
-    clock.t = client.deadline - 300 + 0.5
+    at_total(client, clock, 290)
     client.tick()
     assert len(notices) > 1
 
@@ -153,7 +231,7 @@ def test_small_lease_still_gets_its_warning():
     notices = []
     client, clock = make_client(notices)
     grant(client, clock, 600)  # 10 min: no 15-min mark, but 5-min comes
-    clock.t = client.deadline - 300 + 0.5
+    at_total(client, clock, 290)
     client.tick()
     assert len(notices) == 1
     assert "5 minutes" in notices[0][1]
@@ -163,7 +241,7 @@ def test_custom_thresholds_and_off_status():
     notices = []
     client, clock = make_client(notices, warn_seconds=(120.0,), status_seconds=0)
     grant(client, clock, 600)
-    clock.t = client.deadline - 120 + 0.5
+    at_total(client, clock, 110)
     client.tick()
     assert len(notices) == 1
 

@@ -13,13 +13,21 @@ user = "ada"
 # false only reports what it would do.  Start here.
 enforce = false
 
-# The countdown the child sees.  Warnings fire once at these minutes before
-# the deadline; status reports repeat on the wider rhythm while time runs.
+# The countdown the child sees.  Everything here is measured against the
+# child's *balance* -- the credit left plus whatever the running block holds --
+# and not against the block itself: with 15-minute blocks, a warning measured
+# against the block would announce the end every quarter of an hour.
+#
+# Warnings fire once, at these minutes before the end.  Status reports repeat
+# on the wider rhythm, but only within status_from_minutes of the end, so four
+# hours of balance does not mean fifteen popups in a row.
 # Both only say what the deadline does anyway -- they never change it.
-# status_minutes = 0 turns the standing reports off.
+# status_minutes = 0 turns the standing reports off; status_from_minutes = 0
+# starts them as early as the report will fit.
 [client.notifications]
 warn_minutes = [15, 5, 1]
 status_minutes = 15
+status_from_minutes = 120
 title = "Screen time"
 
 [broker]

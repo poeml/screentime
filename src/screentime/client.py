@@ -77,6 +77,7 @@ class Client:
         notify: Callable[[str, str], None] | None = None,
         warn_seconds: list[float] | None = None,
         status_seconds: float = 900.0,
+        status_from_seconds: float = 7200.0,
         notice_title: str = "Screen time",
     ) -> None:
         self.child_id = child_id
@@ -115,6 +116,8 @@ class Client:
             reverse=True,
         )
         self._status_seconds = float(status_seconds)
+        #: How far from the end the status reports begin; 0 means no limit.
+        self._status_from = float(status_from_seconds)
         self._notice_title = notice_title
         self._fired: set[float] = set()
         #: Highest remaining time seen since the last fresh grant.  A mark
@@ -130,6 +133,19 @@ class Client:
         if self.deadline is None:
             return 0.0
         return max(0.0, self.deadline - self.clock.boottime())
+
+    def total_remaining(self) -> float:
+        """Everything the child has left: the balance plus the running lease.
+
+        The countdown is about the child's time, not about the size of a
+        block.  Measured against the lease alone, a 15-minute block would
+        announce "only 5 minutes left" and then "only 1 minute left" in every
+        single block, however many hours of balance are still there, and the
+        15-minute warning could never be reached at all.
+        """
+        if self.deadline is None:
+            return 0.0
+        return max(0.0, self.available + self.remaining())
 
     @property
     def running(self) -> bool:
@@ -161,7 +177,7 @@ class Client:
         """Fire each warning once as the remaining time crosses its mark."""
         if self.deadline is None or self.locked:
             return
-        remaining = self.remaining()
+        remaining = self.total_remaining()
         if remaining <= 0:
             return
         top_warn = self._warn_seconds[0] if self._warn_seconds else 0.0
@@ -172,7 +188,7 @@ class Client:
         if self._status_seconds > 0:
             marks.extend(
                 m for m in self._status_marks()
-                if m > top_warn
+                if m > top_warn and (not self._status_from or m <= self._status_from)
             )
         crossed = [
             mark for mark in sorted(marks, reverse=True)
@@ -304,10 +320,12 @@ class Client:
             # same lease keeps what was already said, and keeps the peak:
             # the child was never above the renewed remaining time.
             self._fired = set()
-        self._peak = max(self._peak, remaining)
         self.lease_id = lease_id
         self.chunk = granted or remaining
         self.deadline = now + remaining
+        # The peak is the child's whole balance, so a renewal -- which trades
+        # balance for lease at a constant total -- does not move it.
+        self._peak = max(self._peak, self.total_remaining())
         log.info(
             "lease %s: %s, %.0fs left, %.0fs available",
             lease_id,
