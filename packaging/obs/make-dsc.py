@@ -103,10 +103,20 @@ def _add(tf: tarfile.TarFile, path: pathlib.Path, arcname: str) -> None:
 
 
 def _skip(rel: str) -> bool:
+    """True for anything that must not enter the source tarball.
+
+    The test is on path *parts*, not on the whole path: matching only exact
+    names let ``build/`` through, and ``build/obs`` holds the tarballs of
+    earlier releases -- each of which held the one before it.  Every release
+    was therefore about three times the size of the last (94 MB at 0.4.9, from
+    a source tree of a few hundred kilobytes) and carried the entire
+    packaging history inside itself.
+    """
+    parts = rel.split("/")
     return (
-        rel in EXCLUDE_TOP
-        or rel.startswith((".git/", "src/screentime.egg-info/"))
-        or "/__pycache__/" in f"/{rel}"
+        any(part in EXCLUDE_TOP for part in parts)
+        or rel.startswith("src/screentime.egg-info/")
+        or "__pycache__" in parts
     )
 
 
