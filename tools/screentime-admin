@@ -1,0 +1,236 @@
+#!/usr/bin/python3
+"""screentime-admin - the inventory and budget, from a shell.
+
+Every child account, device pairing and credit lives in the server's database.
+The daemons read it; this is the only thing that writes it by hand.  The
+parents' interface comes later; until then this is how a fresh install gets its
+first account.
+
+  screentime-admin show
+  screentime-admin child add ada "Ada"
+  screentime-admin device add ada-laptop "Ada's laptop"
+  screentime-admin allow ada-laptop ada
+  screentime-admin credit ada 2h
+  screentime-admin policy ada 15m
+  screentime-admin block ada / unblock ada
+
+The database belongs to the server's dynamic user, so this needs root.
+"""
+
+import argparse
+import sqlite3
+import sys
+import uuid
+from pathlib import Path
+
+from screentime import config as configuration
+from screentime.store import Store, StoreError
+
+
+def seconds(text: str) -> int:
+    """Accept 900, 15m, 2h.  Refuse what a parent would not mean."""
+    text = text.strip().lower()
+    scale = {"": 1, "s": 1, "m": 60, "h": 3600}
+    unit = text[-1] if text and text[-1] in "smh" else ""
+    number = text[: -1] if unit else text
+    try:
+        value = float(number)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a duration: {text!r} (try 900, 15m, 2h)")
+    total = int(round(value * scale[unit]))
+    if total == 0:
+        raise argparse.ArgumentTypeError("a duration of zero is meaningless")
+    return total
+
+
+def op() -> str:
+    return uuid.uuid4().hex
+
+
+def open_store(args) -> Store:
+    config = configuration.load_server(configuration.Path(args.config))
+    path = Path(config.database)
+    if not path.exists():
+        raise SystemExit(
+            f"screentime-admin: no database at {path}\n"
+            "Start screentime-server once - it creates the database and its schema."
+        )
+    store = Store(str(path))
+    store.migrate()
+    return store
+
+
+def cmd_show(args) -> int:
+    store = open_store(args)
+    children = store._conn.execute(
+        "SELECT child_id, display_name, blocked FROM children ORDER BY child_id"
+    ).fetchall()
+    if not children:
+        print("no accounts yet.  Create one:")
+        print('  screentime-admin child add <id> "<display name>"')
+        return 0
+    for row in children:
+        child_id = row["child_id"]
+        balance = store.balance(child_id)
+        chunk = store.policy(child_id, 0)
+        devices = [
+            f"{d['device_id']} ({d['display_name']})"
+            for d in store._conn.execute(
+                "SELECT devices.device_id, devices.display_name FROM devices "
+                "JOIN device_children ON device_children.device_id = devices.device_id "
+                "WHERE device_children.child_id = ? ORDER BY devices.device_id",
+                (child_id,),
+            )
+        ]
+        print(f"{child_id}  {row['display_name']}"
+              f"{'  [blocked]' if row['blocked'] else ''}")
+        print(f"    available  {balance.available}s"
+              f"  (credited {balance.credited}s, reserved {balance.reserved}s)")
+        print(f"    grant      {chunk}s per block" if chunk else
+              "    grant      server default")
+        print(f"    devices    {', '.join(devices) if devices else '-'}")
+    unpaired = store._conn.execute(
+        "SELECT device_id, display_name FROM devices WHERE device_id NOT IN "
+        "(SELECT device_id FROM device_children)"
+    ).fetchall()
+    if unpaired:
+        print("\ndevices not allowed for any child (no certificate will work):")
+        for d in unpaired:
+            print(f"  {d['device_id']}  {d['display_name']}")
+    return 0
+
+
+def cmd_child_add(args) -> int:
+    store = open_store(args)
+    try:
+        store.add_child(op(), args.child, args.name or args.child)
+    except StoreError as exc:
+        raise SystemExit(f"screentime-admin: {exc}")
+    print(f"added account {args.child}")
+    return 0
+
+
+def cmd_device_add(args) -> int:
+    store = open_store(args)
+    try:
+        store.add_device(op(), args.device, args.name or args.device)
+    except StoreError as exc:
+        raise SystemExit(f"screentime-admin: {exc}")
+    print(f"added device {args.device}")
+    return 0
+
+
+def cmd_allow(args) -> int:
+    store = open_store(args)
+    try:
+        store.authorise(op(), args.device, args.child)
+    except StoreError as exc:
+        raise SystemExit(f"screentime-admin: {exc}")
+    print(f"{args.child} may use {args.device}")
+    return 0
+
+
+def cmd_credit(args) -> int:
+    store = open_store(args)
+    from datetime import datetime, timezone
+    try:
+        store.credit(op(), args.child, args.seconds, args.reason,
+                     datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    except StoreError as exc:
+        raise SystemExit(f"screentime-admin: {exc}")
+    balance = store.balance(args.child)
+    print(f"credited {args.seconds}s to {args.child}; available {balance.available}s")
+    return 0
+
+
+def cmd_policy(args) -> int:
+    store = open_store(args)
+    try:
+        store.set_policy(op(), args.child, args.seconds)
+    except StoreError as exc:
+        raise SystemExit(f"screentime-admin: {exc}")
+    print(f"{args.child} receives time in blocks of {args.seconds}s")
+    return 0
+
+
+def cmd_block(args) -> int:
+    store = open_store(args)
+    store.set_blocked(op(), args.child, args.blocked)
+    print(f"{args.child} is now {'blocked' if args.blocked else 'unblocked'}")
+    return 0
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="screentime-admin", description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--config", default=str(configuration.SERVER_CONFIG),
+                        help="server.toml to read the database path from")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("show", help="accounts, balances, pairings").set_defaults(func=cmd_show)
+
+    child = sub.add_parser("child", help="child accounts")
+    child_sub = child.add_subparsers(dest="action", required=True)
+    p = child_sub.add_parser("add", help="create an account")
+    p.add_argument("child")
+    p.add_argument("name", nargs="?")
+    p.set_defaults(func=cmd_child_add)
+
+    device = sub.add_parser("device", help="devices")
+    device_sub = device.add_subparsers(dest="action", required=True)
+    p = device_sub.add_parser("add", help="create a device")
+    p.add_argument("device")
+    p.add_argument("name", nargs="?")
+    p.set_defaults(func=cmd_device_add)
+
+    p = sub.add_parser("allow", help="let a child use a device")
+    p.add_argument("device")
+    p.add_argument("child")
+    p.set_defaults(func=cmd_allow)
+
+    p = sub.add_parser("credit", help="add time to an account")
+    p.add_argument("child")
+    p.add_argument("seconds", type=seconds, help="900, 15m or 2h")
+    p.add_argument("--reason", default="credit", help="why, for the ledger")
+    p.set_defaults(func=cmd_credit)
+
+    p = sub.add_parser("policy", help="how long one grant is")
+    p.add_argument("child")
+    p.add_argument("seconds", type=seconds, help="900, 15m or 2h")
+    p.set_defaults(func=cmd_policy)
+
+    p = sub.add_parser("block", help="stop new leases now")
+    p.add_argument("child")
+    p.set_defaults(func=cmd_block, blocked=True)
+
+    p = sub.add_parser("unblock")
+    p.add_argument("child")
+    p.set_defaults(func=cmd_block, blocked=False)
+
+    args = parser.parse_args(argv)
+    try:
+        return args.func(args)
+    except StoreError as exc:
+        print(f"screentime-admin: {exc}", file=sys.stderr)
+        return 1
+    except sqlite3.IntegrityError as exc:
+        # The schema speaks English about constraints; say what it means.
+        text = str(exc)
+        if "children.child_id" in text:
+            print("screentime-admin: that account exists already", file=sys.stderr)
+        elif "devices.device_id" in text:
+            print("screentime-admin: that device exists already", file=sys.stderr)
+        elif "FOREIGN KEY" in text:
+            print("screentime-admin: no such account or device - create it first",
+                  file=sys.stderr)
+        elif "UNIQUE" in text and "device_children" in text:
+            print("screentime-admin: that device is already allowed for that child",
+                  file=sys.stderr)
+        else:
+            print(f"screentime-admin: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

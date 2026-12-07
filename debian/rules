@@ -33,6 +33,10 @@ override_dh_auto_install:
 	# useless without the docs next to it -- so it ships with the package
 	# rather than living in the source tree only.
 	install -D -m 755 tools/broker-setup.sh debian/screentime/usr/sbin/screentime-broker-setup
+	# The inventory writer: accounts, devices, pairings, credits, policy.  The
+	# daemons only read the database, so without this a fresh install can never
+	# have a first account.
+	install -D -m 755 tools/screentime-admin debian/screentime/usr/sbin/screentime-admin
 	install -d debian/screentime/usr/share/doc/screentime/examples
 	install -m 644 debian/examples/*.toml debian/screentime/usr/share/doc/screentime/examples/
 

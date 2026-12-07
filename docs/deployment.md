@@ -164,6 +164,44 @@ Each device gets `ca.crt`, its own `.crt` and `.key`.  `--child`/`--device` are
 what the topic will say: a mismatch here is the failure where the client
 connects, publishes, and is told nothing.
 
+## Accounts, before any certificate can be useful
+
+A certificate proves *which device* is talking.  It says nothing about whether
+that device's account exists: the server looks the child up in its database
+and, if it is not there, answers with a lock.  Nothing in the daemons creates
+accounts, so a fresh install needs this step:
+
+```bash
+sudo screentime-admin child add ada "Ada"
+sudo screentime-admin device add ada-laptop "Ada's laptop"
+sudo screentime-admin allow ada-laptop ada
+sudo screentime-admin credit ada 2h --reason "starting budget"
+sudo screentime-admin policy ada 15m
+sudo screentime-admin show
+```
+
+The three names are not interchangeable, and only two of them are real data:
+
+- **`ada-laptop`** — the device id.  It is also the certificate's CN and the
+  MQTT username, because `use_identity_as_username` takes the CN.  It appears
+  in topics and in `show`, never in the ledger, and it is the one you may
+  choose freely.
+- **`ada`** — the account id.  It goes literally into the topic
+  `screentime/v1/ada/laptop/...` and into every ledger row.  This must match
+  `--child` in the certificate exactly; a certificate for `ada` cannot bill
+  `sam`.
+- **`laptop`** — the device name as a child of the account: the second topic
+  level and the `device` field of a lease.  It is what the parents' view will
+  list, so name it the way you want to read it.
+
+`credit` is the only way time enters the ledger; spending happens through
+leases.  `policy` sets how much of that time arrives per grant (ADR 0005) --
+the client never names a length.  `block` stops new leases immediately without
+touching the balance.
+
+`screentime-admin` needs root, because the database belongs to the server's
+dynamic user.
+
 ## Certificates
 
 One CA, then one certificate per identity — `ada-laptop`, `server`,
