@@ -4,13 +4,15 @@ The pieces, and where they go:
 
 | piece | where | why there |
 | --- | --- | --- |
-| broker (Mosquitto) | the internet-facing host | every client connects *out* to it; a laptop at a friend's house, in a train, on a phone hotspot |
+| broker (Mosquitto) | broker (or any internet-facing host) | every client connects *out* to it; a laptop at a friend's house, in a train, on a phone hotspot |
 | screentime-server | broker | holds the ledger; talks to the broker as a client, so it needs no open port |
 | screentime-client | each child's machine | runs as root, meters the login, ends the session |
 | Home Assistant | wherever it is | publishes commands, shows retained `state` |
 
 Nothing here needs port forwarding to the children's machines.  The client
-always dials out.
+always dials out.  If the broker runs on broker, that host needs **8883**
+forwarded — and only 8883; the server needs no open port at all, because it
+talks to the broker as a client too.
 
 ## The broker is a separate instance
 
@@ -72,13 +74,25 @@ ACL below names certificates, not passwords.
 
 ### ACL
 
-```conf
-# /etc/mosquitto/screentime/acl
-# A device speaks only for itself.
-pattern write screentime/v1/%u/up
-pattern read  screentime/v1/%u/down
+The ACL is the only thing that decides who may speak for which child, so it is
+worth being explicit rather than clever.  Note the topic shape first:
 
-# The server reads every device and answers it.
+```
+screentime/v1/<child>/<device>/up      device -> server
+screentime/v1/<child>/<device>/down    server -> device
+screentime/v1/<child>/cmd              Home Assistant -> server
+screentime/v1/<child>/state            server -> everyone (retained)
+screentime/v1/<child>/ack              server -> Home Assistant
+```
+
+Device topics carry **two** variable levels, `<child>/<device>`.  A mosquitto
+`pattern` substitutes `%u` into exactly **one** level, so a certificate named
+`ada-laptop` cannot be wildcarded onto `ada/laptop/up`.  The grant is
+therefore spelled out per device — one block per certificate:
+
+```conf
+# The house server reads every device and answers it.  Its certificate has CN
+# "server", which becomes its username.
 user server
 topic read  screentime/v1/+/+/up
 topic write screentime/v1/+/+/down
@@ -86,17 +100,67 @@ topic write screentime/v1/+/state
 topic read  screentime/v1/+/cmd
 topic write screentime/v1/+/ack
 
-# Home Assistant only commands and observes.
+# Home Assistant commands and observes, nothing else.
 user homeassistant
 topic write screentime/v1/+/cmd
 topic read  screentime/v1/+/ack
 topic read  screentime/v1/+/state
+
+# Devices
+user ada-laptop
+topic write screentime/v1/ada/laptop/up
+topic read  screentime/v1/ada/laptop/down
+
+user sam-desktop
+topic write screentime/v1/sam/desktop/up
+topic read  screentime/v1/sam/desktop/down
 ```
 
-With that ACL a compromised child laptop can ask for time and read its own
-leases.  It cannot read another child's state, cannot publish on `cmd`, and
-cannot see a sibling's balance.  `policy/set` and `revoke` are `cmd`, so they
-are out of its reach.
+With that, a compromised child laptop can ask for time and read its own
+leases.  It cannot publish as a sibling, cannot publish on `cmd` (so
+`policy/set` and `revoke` are out of its reach), and cannot forge `state`.
+
+`chmod 0700` the ACL: mosquitto 2.0 warns about a world-readable one and later
+versions refuse it.
+
+### Do not subscribe with `#`
+
+Home Assistant cannot subscribe to `screentime/v1/#`.  A wildcard subscription
+is only accepted when the ACL covers every topic it could match, so the broker
+drops it — silently, from the dashboard's point of view.  Subscribe to the
+concrete topics instead:
+
+```
+screentime/v1/+/state
+screentime/v1/+/ack
+```
+
+The same applies to the server: `screentime/v1/+/+/up`, not `screentime/v1/#`.
+
+## Setting it up
+
+`tools/broker-setup.sh` writes all of the above.  Rehearse in a scratch
+directory, then install:
+
+```bash
+sudo tools/broker-setup.sh init --host broker.example.org --install
+sudo tools/broker-setup.sh client server
+sudo tools/broker-setup.sh client homeassistant
+sudo tools/broker-setup.sh client ada-laptop --child ada --device laptop
+sudo tools/broker-setup.sh client sam-desktop  --child sam   --device desktop
+sudo tools/broker-setup.sh check
+sudo systemctl enable --now screentime-broker
+```
+
+`init` creates a ten-year CA, a broker certificate carrying the name clients
+dial (a SAN — a modern client refuses a cert without one, however correct the
+CN is), the configuration and the unit.  `client` issues one certificate per
+identity and adds its ACL block; it refuses a CN that is not a valid topic
+component.  `revoke ada-laptop` removes the key and the ACL block.
+
+Each device gets `ca.crt`, its own `.crt` and `.key`.  `--child`/`--device` are
+what the topic will say: a mismatch here is the failure where the client
+connects, publishes, and is told nothing.
 
 ## Certificates
 
