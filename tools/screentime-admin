@@ -66,7 +66,16 @@ def op() -> str:
 
 
 def open_store(args) -> Store:
-    config = configuration.load_server(configuration.Path(args.config))
+    try:
+        config = configuration.load_server(configuration.Path(args.config))
+    except configuration.ConfigError as exc:
+        # On a child's machine this is the normal case, not a fault: the ledger
+        # lives where the server runs.  A traceback would read like a bug.
+        raise SystemExit(
+            f"screentime-admin: {exc}\n"
+            "This tool reads the ledger, so it runs where screentime-server does --\n"
+            "the machine that holds the database, not a child's machine."
+        )
     path = Path(config.database)
     if not path.exists():
         raise SystemExit(

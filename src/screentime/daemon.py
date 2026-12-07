@@ -76,6 +76,7 @@ def server_main(argv: list[str] | None = None) -> int:
     server = Server(store, SystemClock(), broker, default_chunk=config.chunk_seconds)
 
     stopping = False
+    failures = 0
 
     def stop(*_):
         nonlocal stopping
@@ -174,9 +175,19 @@ def client_main(argv: list[str] | None = None) -> int:
                 link.connect()
                 link.loop_start()
             except (MqttUnavailable, OSError) as exc:
-                log.warning("cannot reach the broker: %s", exc)
+                # Retried every ten seconds; reported like the client's failing
+                # sends, so an outage that lasts an evening is a handful of
+                # lines rather than one every ten seconds.
+                failures += 1
+                if failures == 1 or (failures - 1) % 6 == 0:
+                    log.warning(
+                        "cannot reach the broker%s: %s",
+                        "" if failures == 1 else f" (attempt {failures})",
+                        exc,
+                    )
                 time.sleep(10)
                 continue
+            failures = 0
             client = Client(
                 config.child,
                 config.device,

@@ -1,3 +1,19 @@
+screentime (0.4.5-1) unstable; urgency=medium
+
+  * client: a failing send is reported once, then only once a minute with a
+    count.  The transport is retried every second, so a link that stayed down
+    wrote a journal line per second for as long as it lasted -- hundreds of
+    identical lines, and nothing to act on in any of them.  The unit also
+    carries a LogRateLimitBurst, so a future loop cannot fill the disk.
+  * client: the daemon's "cannot reach the broker" follows the same rule --
+    first failure, then every sixth attempt (a minute).
+  * admin: running it on a machine without /etc/screentime/server.toml printed
+    a traceback.  It now says the tool reads the ledger and therefore belongs
+    where screentime-server runs -- which is the normal mistake, since the
+    remaining commands do work on a child's machine.
+  * docs: how to read the journal's size, and that every admin command runs on
+    the server.
+
 screentime (0.4.4-1) unstable; urgency=medium
 
   * admin: "show" reported the balance as if it never changed.  It printed

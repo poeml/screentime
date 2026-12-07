@@ -156,3 +156,44 @@ class ClientTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class QuietLogTest(unittest.TestCase):
+    """A broken link must not become a journal entry per second."""
+
+    def setUp(self):
+        self.clock = FakeClock()
+        self.link = FakeLink(fail=True)
+        self.client = Client("ada", "laptop", "s1", self.link, self.clock)
+
+    def run_ticks(self, seconds):
+        for _ in range(seconds):
+            self.client.tick()
+            self.clock.boot_time += 1.0
+
+    def test_an_outage_reports_once_then_once_a_minute(self):
+        with self.assertLogs("screentime.client", level="INFO") as logs:
+            self.run_ticks(150)
+        # 150 failed sends; two or three lines.  The recorded gap is what
+        # matters, not the exact count.
+        self.assertLessEqual(len(logs.output), 4, logs.output)
+        self.assertIn("could not send", logs.output[0])
+        self.assertTrue(any("attempts" in line for line in logs.output), logs.output)
+
+    def test_the_first_failure_is_reported_immediately(self):
+        with self.assertLogs("screentime.client", level="INFO") as logs:
+            self.client.tick()
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("could not send hello", logs.output[0])
+
+    def test_a_working_send_gives_the_next_outage_its_own_first_line(self):
+        self.link.fail = False
+        self.client.tick()
+        self.link.fail = True
+        # Past the retry window, so the next tick actually sends again.
+        self.clock.boot_time += 60.0
+        with self.assertLogs("screentime.client", level="INFO") as logs:
+            self.run_ticks(2)
+        self.assertEqual(len(logs.output), 1, logs.output)
+        self.assertIn("could not send", logs.output[0])
+        self.assertNotIn("attempts", logs.output[0])
+

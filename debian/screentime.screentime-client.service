@@ -16,6 +16,12 @@ Group=root
 Restart=on-failure
 RestartSec=30
 TimeoutStopSec=20
+# A safety net, not the first line of defence: the client keeps its own
+# messages quiet (see SEND_WARNING_SECONDS in client.py).  If some future path
+# does log in a loop, this bounds how much of the journal one unit can consume
+# -- journald drops the excess and counts it.
+LogRateLimitIntervalSec=30
+LogRateLimitBurst=120
 
 NoNewPrivileges=yes
 PrivateTmp=yes

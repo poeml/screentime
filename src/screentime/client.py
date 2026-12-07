@@ -46,6 +46,10 @@ log = logging.getLogger("screentime.client")
 RETRY_SECONDS = 30.0
 #: Retries before saying out loud that the request goes unanswered (90 s).
 UNANSWERED_TRIES = 3
+#: How often a failing send may be reported.  The transport is retried every
+#: tick -- a second -- and saying so each time turns one broken link into one
+#: journal entry per second, for as long as the outage lasts.
+SEND_WARNING_SECONDS = 60.0
 
 
 class Link(Protocol):
@@ -103,6 +107,8 @@ class Client:
         self._pending_since: float = 0.0
         self._pending_tries = 0
         self._warned_unanswered = False
+        self._send_failures = 0
+        self._send_warned_at: float | None = None
         self._counter = 0
 
         # Warnings are the courtesy of the meter: they say what the deadline
@@ -271,13 +277,31 @@ class Client:
         )
         try:
             self.link.send(wire.topic_up(self.child_id, self.device_id), wire.encode(request))
+            # Sending works: the next outage starts with a fresh first line.
+            self._send_warned_at = None
+            self._send_failures = 0
         except OSError as exc:
             # A transport that is down is not an event: the lease already held
             # keeps running, and the next tick tries again.  The id is kept, so
             # a message that did arrive but whose reply was lost cannot be
             # applied twice.
+            #
+            # Retrying happens once a second, so reporting every failure would
+            # put one line per second in the journal for the whole outage --
+            # hundreds of identical lines, none of them news.  The first failure
+            # is news; after that, only the count, once a minute.
             self._pending_at = now - RETRY_SECONDS
-            log.info("could not send %s: %s", kind, exc)
+            self._send_failures += 1
+            if self._send_warned_at is None:
+                self._send_warned_at = now
+                log.info("could not send %s: %s", kind, exc)
+            elif now - self._send_warned_at >= SEND_WARNING_SECONDS:
+                log.info(
+                    "still cannot send %s (%d attempts): %s",
+                    kind, self._send_failures, exc,
+                )
+                self._send_warned_at = now
+                self._send_failures = 0
 
     # -- answers -----------------------------------------------------------
 

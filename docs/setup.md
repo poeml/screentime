@@ -207,6 +207,11 @@ Expected tables: `children`, `devices`, `device_children`, `ledger`, `leases`,
 
 ## 3. Accounts and time
 
+**Every `screentime-admin` command runs on the server machine**, the one holding
+the database — not on a child's laptop, and not on the broker if those are
+different hosts.  It reads `/etc/screentime/server.toml` and the ledger directly;
+on any other machine it has nothing to read and says so.
+
 A fresh ledger has no accounts.  Without one, a client connects, publishes, and
 receives `lock` forever.
 
@@ -346,6 +351,25 @@ That is a few hundred bytes per minute at worst, and nothing at all while a
 lease is running comfortably. A suspended laptop costs one message per minute
 while it asks, and none once it sleeps.
 
+## How much it writes to the journal
+
+A healthy client is quiet: it logs a session start, a lease, the warnings the
+child asked for, and nothing else.  The one place that used to be loud was a
+broken link — the transport is retried every second, and a failure reported
+each time meant one line per second for the whole outage.  Since 0.4.5 a
+failure is reported once, then only every minute with a count.  The unit also
+carries `LogRateLimitBurst`, so a bug that logs in a loop costs the journal a
+bounded amount instead of the disk.
+
+journald rotates on its own (`SystemMaxUse`, usually 10 % of `/var`).  To see
+where you stand, and to cap it if you want to:
+
+```bash
+journalctl --disk-usage
+sudo journalctl --vacuum-size=200M
+sudo journalctl -u screentime-client -u screentime-server --since "1 hour ago" | wc -l
+```
+
 ## Where it usually breaks
 
 | symptom | cause |
@@ -363,4 +387,6 @@ while it asks, and none once it sleeps.
 | server says `broker not reachable yet`, client says `no answer to hello` | the same fault seen from both ends: the broker is up, nothing is subscribed. Look at the server first, not the network |
 | `certificate verify failed: Hostname mismatch, certificate is not valid for 'localhost'` | `[broker] host` is missing or still `localhost`. It must be the DNS name in the broker certificate — the name clients dial. Refused at startup since 0.4.3, so this cannot look like a network fault any more |
 | a `warn_minutes` warning every quarter of an hour | a client older than 0.4.3 measured the countdown against the block instead of the balance |
+| `screentime-admin: no configuration at /etc/screentime/server.toml` | run on the wrong machine. The tool reads the ledger, so it belongs where `screentime-server` runs |
+| the journal grows by a line per second during an outage | fixed in 0.4.5: failing sends are reported once, then once a minute. `journalctl --disk-usage` shows the current size; `journalctl --vacuum-size=200M` caps it |
 | `show` says the balance never changes | it used to print free credit only, which moves once per block. Read `left`, or `screentime-admin leases`; then `screentime-admin check` rules out a ledger that contradicts itself |
