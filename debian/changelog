@@ -1,3 +1,12 @@
+screentime (0.2.0-5) unstable; urgency=medium
+
+  * Ship screentime-broker-setup in the package (/usr/sbin), so the broker
+    on the internet-facing host can be set up from the installed package
+    instead of from a source checkout.
+  * No functional change to client, server or probe.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Mon, 07 Dec 2026 06:30:00 +0100
+
 screentime (0.2.0-4) unstable; urgency=high
 
   * Take the shared module over from screentime-probe.  Up to 0.2.0 the probe

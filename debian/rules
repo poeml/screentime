@@ -29,6 +29,10 @@ override_dh_auto_install:
 	install -D -m 755 debian/bin/screentime-client debian/screentime/usr/bin/screentime-client
 	install -D -m 755 debian/bin/screentime-server debian/screentime/usr/bin/screentime-server
 	install -D -m 755 debian/bin/screentime-probe debian/screentime-probe/usr/bin/screentime-probe
+	# The broker setup script runs once, on the internet-facing host, and is
+	# useless without the docs next to it -- so it ships with the package
+	# rather than living in the source tree only.
+	install -D -m 755 tools/broker-setup.sh debian/screentime/usr/sbin/screentime-broker-setup
 	install -d debian/screentime/usr/share/doc/screentime/examples
 	install -m 644 debian/examples/*.toml debian/screentime/usr/share/doc/screentime/examples/
 

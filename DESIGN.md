@@ -18,7 +18,7 @@ Home Assistant <--MQTT--> Mosquitto <--MQTT--> screentime-server
                               +--> screentime-client (PC B)
 ```
 
-- Server: einzige Autorität über Zeitkonten, Zuordnung und Regeln; Buchungen, Reservierungen, Status, Discovery. Kann auf broker laufen, sofern gewünscht; nicht zwingend auf dem HA-Host.
+- Server: einzige Autorität über Zeitkonten, Zuordnung und Regeln; Buchungen, Reservierungen, Status, Discovery. Kann auf einem beliebigen Host laufen, sofern gewünscht; nicht zwingend auf dem HA-Host.
 - Client: privilegierter systemd-Dienst, ermittelt Identität und Sitzungszustand selbst, setzt gültige Nutzungsberechtigungen lokal durch. Keine eigenständige Guthabenvergabe.
 - Desktop-Client: unprivilegierte Anzeige, Warnungen und Anfragen; keine Autorität für Sperre oder Abrechnung.
 - Home Assistant: Bedienung, Status und Benachrichtigungen. Ausfall von HA alleine beeinflusst die Zeitverwaltung nicht.

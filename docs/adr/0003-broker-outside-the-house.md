@@ -29,7 +29,7 @@ vanished is not enforcement, it is an outage wearing enforcement's clothes.
 
 ## Decision
 
-**The broker runs on broker**, reachable from the internet through a fixed DNS
+**The broker runs on the internet-facing host**, reachable from the internet through a fixed DNS
 name and port forwarding. Home Assistant stays an ordinary client that connects
 outward; it is not the broker and is not the server. Losing HA therefore does
 not affect the account (DESIGN §2), and restarting HA does not restart the

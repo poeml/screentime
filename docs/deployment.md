@@ -1,16 +1,16 @@
-# Deployment: a broker on the internet, a server on broker
+# Deployment: a broker on the internet, a server on the house server
 
 The pieces, and where they go:
 
 | piece | where | why there |
 | --- | --- | --- |
-| broker (Mosquitto) | broker (or any internet-facing host) | every client connects *out* to it; a laptop at a friend's house, in a train, on a phone hotspot |
-| screentime-server | broker | holds the ledger; talks to the broker as a client, so it needs no open port |
+| broker (Mosquitto) | any internet-facing host | every client connects *out* to it; a laptop at a friend's house, in a train, on a phone hotspot |
+| screentime-server | the house server | holds the ledger; talks to the broker as a client, so it needs no open port |
 | screentime-client | each child's machine | runs as root, meters the login, ends the session |
 | Home Assistant | wherever it is | publishes commands, shows retained `state` |
 
 Nothing here needs port forwarding to the children's machines.  The client
-always dials out.  If the broker runs on broker, that host needs **8883**
+always dials out.  If the broker runs on the internet-facing host, that host needs **8883**
 forwarded — and only 8883; the server needs no open port at all, because it
 talks to the broker as a client too.
 
@@ -139,16 +139,18 @@ The same applies to the server: `screentime/v1/+/+/up`, not `screentime/v1/#`.
 
 ## Setting it up
 
-`tools/broker-setup.sh` writes all of the above.  Rehearse in a scratch
-directory, then install:
+`screentime-broker-setup` (installed as `/usr/sbin/screentime-broker-setup`
+by the `screentime` package; the source is `tools/broker-setup.sh`) writes all
+of the above.  Rehearse in a scratch directory first — `init` without
+`--install` writes into the current directory and touches nothing outside it:
 
 ```bash
-sudo tools/broker-setup.sh init --host broker.example.org --install
-sudo tools/broker-setup.sh client server
-sudo tools/broker-setup.sh client homeassistant
-sudo tools/broker-setup.sh client ada-laptop --child ada --device laptop
-sudo tools/broker-setup.sh client sam-desktop  --child sam   --device desktop
-sudo tools/broker-setup.sh check
+sudo screentime-broker-setup init --host broker.example.org --install
+sudo screentime-broker-setup client server
+sudo screentime-broker-setup client homeassistant
+sudo screentime-broker-setup client ada-laptop --child ada --device laptop
+sudo screentime-broker-setup client sam-desktop  --child sam   --device desktop
+sudo screentime-broker-setup check
 sudo systemctl enable --now screentime-broker
 ```
 
@@ -203,7 +205,7 @@ it finish the transaction it already started; there is no need to force
 anything, and `--force-overwrite` should stay unused — it hides this class of
 error rather than fixing it.
 
-## The server on broker
+## The server on the house server
 
 ```bash
 sudo apt install screentime
