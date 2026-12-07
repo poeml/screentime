@@ -9,7 +9,7 @@ chunk_seconds = 900
 [broker]
 # The name in the broker certificate, not "localhost": a client verifies the
 # name it dialled, and the certificate carries the DNS name clients use.
-# screentime-broker-setup install writes this file with the right value.
+# screentime-broker-setup init --install writes this file with the right value.
 host = "broker.example.org"
 port = 8883
 ca_file = "/etc/screentime/ca.crt"

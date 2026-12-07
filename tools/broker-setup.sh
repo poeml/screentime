@@ -263,7 +263,7 @@ UNIT
     fi
     if [ ! -f /etc/screentime/server.toml ]; then
         cat >/etc/screentime/server.toml <<TOML
-# Written by screentime-broker-setup install.  The server talks to the broker
+# Written by screentime-broker-setup init --install.  The server talks to the broker
 # on this host, which is why host = $name and not localhost: the broker
 # certificate names $name, and a client verifies that name.
 [screentime]
@@ -397,6 +397,13 @@ while [ $# -gt 0 ]; do
         *) ID=$1; shift;;
     esac
 done
+# "install" is the word everyone reaches for, and it was in the docs; say what
+# to type instead of only that it is unknown.
+if [ "$CMD" = install ]; then
+    die "there is no 'install' command.  To install the service and the server's own identity:
+    screentime-broker-setup init --host <dns-name> --install"
+fi
+
 case "$CMD" in
     init) cmd_init;;
     client) cmd_client "${ID:-}";;
