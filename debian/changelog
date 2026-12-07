@@ -1,3 +1,14 @@
+screentime (0.3.0) unstable; urgency=medium
+
+  * Remove real machine and child names from the source, tests and examples;
+    the examples now use neutral names (ada, sam, anna).  Upstream version
+    bumped because the source tarball's content changes, and a same-named
+    file with a different checksum is a mismatch on every mirror and client.
+  * Ship screentime-broker-setup in the package (/usr/sbin).
+  * No functional change to client, server or probe.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Mon, 07 Dec 2026 06:40:00 +0100
+
 screentime (0.2.0-5) unstable; urgency=medium
 
   * Ship screentime-broker-setup in the package (/usr/sbin), so the broker
