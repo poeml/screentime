@@ -33,6 +33,7 @@ deadline that actually passed, ends a session.
 from __future__ import annotations
 
 import logging
+import secrets
 from typing import Any, Callable, Protocol
 
 from . import wire
@@ -110,6 +111,16 @@ class Client:
         self._send_failures = 0
         self._send_warned_at: float | None = None
         self._counter = 0
+        #: Distinguishes this run from every earlier one.  The counter alone
+        #: restarts at 1 with the process, so a client that was restarted
+        #: re-sent ``<device>/hello/1`` -- an id the server had already seen,
+        #: now carrying a different session and lease.  The server keeps
+        #: operation ids to make retries free, and rightly refuses to treat two
+        #: different requests as one; the outcome was a server that answered no
+        #: hello at all after every restart.  A per-run tag keeps retries
+        #: idempotent inside a run (which is what the guarantee is for) and
+        #: makes the first request of a new run a new request.
+        self._run = secrets.token_hex(3)
 
         # Warnings are the courtesy of the meter: they say what the deadline
         # will do anyway.  They are fired once per lease, in descending order
@@ -251,7 +262,7 @@ class Client:
             return  # still waiting; the same id will be re-sent below
         if self._pending_id is None:
             self._counter += 1
-            self._pending_id = f"{self.device_id}/{kind}/{self._counter}"
+            self._pending_id = f"{self.device_id}/{kind}/{self._run}-{self._counter}"
             self._pending_since = now
             self._pending_tries = 0
             self._warned_unanswered = False

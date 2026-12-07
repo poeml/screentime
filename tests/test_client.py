@@ -52,6 +52,25 @@ class ClientTest(unittest.TestCase):
             wire.topic_down("ada", device), wire.encode(message)
         )
 
+    def test_a_restarted_client_does_not_reuse_yesterdays_operation_id(self):
+        # The counter restarts with the process.  Without a per-run tag, the
+        # first request after every restart carried an id the server had
+        # already stored under different arguments -- and answered none of
+        # them.  Two runs must never produce the same id.
+        self.client.tick()
+        first = self.link.last("hello")["id"]
+        second_client = Client("ada", "laptop", "s1", self.link, self.clock)
+        second_client.tick()
+        second = self.link.last("hello")["id"]
+        self.assertNotEqual(first, second)
+        # ... while retries inside one run still repeat the id, which is what
+        # makes a lost reply harmless.
+        before = self.link.count("hello")
+        self.clock.advance(31)
+        self.client.tick()
+        self.assertEqual(self.link.count("hello"), before + 1)
+        self.assertEqual(self.link.last("hello")["id"], first)
+
     def test_the_first_tick_asks_for_time(self):
         self.client.tick()
         hello = self.link.last("hello")

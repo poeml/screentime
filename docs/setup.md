@@ -393,6 +393,8 @@ sudo journalctl -u screentime-client -u screentime-server --since "1 hour ago" |
 | certificate rejected | `--hostname` at issue time is not the name in `client.toml` |
 | every upgrade warns `already exists and is not a directory` | a plain `/var/lib/screentime` was created by hand; remove it and let systemd own the path |
 | `screentime-admin` says *no such account* but the client still connects | the client talks to the broker; the account lives on the server. Two different machines, two different failures |
+| server says `active (running)` but answers no client; `ss` shows CLOSE-WAIT with unread bytes | before 0.4.8: a restarted client re-sent `<device>/hello/1`, the store refused the reused id, and the exception killed paho's network thread. The socket stayed open, the process looked healthy. Upgrade |
+| `journalctl --since "23:20"` says *No entries* although the log has them | a bare time means today. Use a full date: `--since "2026-12-07 23:20"` |
 | client says *connected*, ledger stays at the credited balance | the server is not running. The broker accepts the request and nobody answers it; `screentime-admin leases` is the fastest way to see this |
 | `no answer to hello after 90s - is screentime-server running?` | exactly that. `systemctl status screentime-server`, then `journalctl -u screentime-server -n 30` |
 | client keeps the old version after `apt upgrade` | fixed in 0.4.2; before that, `systemctl restart` both units by hand |

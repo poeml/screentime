@@ -67,6 +67,20 @@ class ServerTest(unittest.TestCase):
         self.server.on_message(topic, payload)
         return self.broker.last(wire.topic_down("ada", "laptop"))
 
+    def test_a_reused_operation_id_does_not_escape_the_message_handler(self):
+        # A restarted client used to re-send <device>/hello/1 with a new
+        # session against a stored id.  The store rightly refused it -- and the
+        # exception left the message loop, which killed the broker connection:
+        # the process stayed "active", the socket stayed open, and no hello was
+        # ever answered again.  A refused request is a line in the journal.
+        self.request(op="ada/laptop/hello/1", session="s1")
+        with self.assertLogs("screentime.server", level="WARNING") as logs:
+            self.request(op="ada/laptop/hello/1", session="s2")
+        self.assertIn("already used", " ".join(logs.output))
+        # And the server still answers the next request.
+        answer = self.request(op="ada/laptop/hello/2", session="s2")
+        self.assertEqual(answer["type"], "lease")
+
     def test_start_subscribes_to_requests_and_commands(self):
         topics = [t for t, _ in self.broker.subscriptions]
         self.assertIn(f"{wire.TOPIC_ROOT}/v1/+/+/up", topics)

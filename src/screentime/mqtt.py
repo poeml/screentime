@@ -152,7 +152,18 @@ class _Connection:
     def _on_message(self, client, userdata, message):
         for topic, handler in self._handlers:
             if _matches(topic, message.topic):
-                handler(message.topic, message.payload)
+                try:
+                    handler(message.topic, message.payload)
+                except Exception:
+                    # This runs on paho's network thread.  An exception here
+                    # does not fail one message: it ends the thread, and the
+                    # socket stays open and unread -- a client sees CLOSE-WAIT,
+                    # the service still says "active (running)", and nothing
+                    # is ever answered again.  One bad message from one device
+                    # must not silence the whole server.
+                    log.exception(
+                        "handler failed on %s; carrying on", message.topic
+                    )
 
     def subscribe(self, topic: str, handler: Callable[[str, bytes], None]) -> None:
         self._handlers.append((topic, handler))

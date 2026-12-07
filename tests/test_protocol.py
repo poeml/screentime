@@ -508,3 +508,44 @@ def test_an_unreadable_key_names_the_file_and_the_uid():
     assert "Permission denied" in text
     assert "uid" in text
     assert "LoadCredential" in text
+
+
+def test_a_failing_handler_does_not_kill_the_network_thread():
+    """One bad message must not silence the server for everyone.
+
+    ``_on_message`` runs on paho's network thread.  An exception there ends the
+    thread while the socket stays open and unread: the client sees CLOSE-WAIT,
+    systemd still reports "active (running)", and nothing is answered again.
+    """
+    import logging
+    from types import SimpleNamespace
+
+    from screentime import mqtt
+
+    link = mqtt._Connection(mqtt.BrokerSettings(host="broker"))
+    seen = []
+
+    def explode(topic, payload):
+        raise RuntimeError("boom")
+
+    def note(topic, payload):
+        seen.append(topic)
+
+    link._handlers = [("screentime/v1/+/+/up", explode), ("screentime/v1/+/+/up", note)]
+    message = SimpleNamespace(
+        topic="screentime/v1/ada/laptop/up", payload=b"{}"
+    )
+
+    records = []
+    handler = logging.Handler()
+    handler.emit = records.append
+    log = logging.getLogger("screentime.mqtt")
+    log.addHandler(handler)
+    try:
+        link._on_message(None, None, message)
+    finally:
+        log.removeHandler(handler)
+
+    assert seen == ["screentime/v1/ada/laptop/up"], "the next handler still ran"
+    assert records and records[0].levelno >= logging.ERROR
+    assert "carrying on" in records[0].getMessage()

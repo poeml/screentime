@@ -29,7 +29,7 @@ from typing import Any, Protocol
 
 from . import wire
 from .protocol import GRANULARITY_SECONDS, TTL_SECONDS, LeaseKeeper
-from .store import NotAuthorised, NotFound, Store
+from .store import NotAuthorised, NotFound, Store, StoreError
 
 log = logging.getLogger("screentime.server")
 
@@ -132,6 +132,16 @@ class Server:
         except ValueError as exc:
             log.warning("policy for %s is unusable: %s", child_id, exc)
             answer = None
+        except StoreError as exc:
+            # A store refusal is about this request, not about the server: a
+            # client reusing an operation id for different arguments, or one
+            # holding a lease it may not.  Nothing here is worth an exception
+            # in a message loop -- an uncaught one took the broker connection
+            # down and left every later request unanswered.
+            log.warning(
+                "refusing %s from %s/%s: %s", kind, child_id, device_id, exc
+            )
+            return
         if answer is None:
             self._publish_lock(child_id, device_id, message["id"])
             return
