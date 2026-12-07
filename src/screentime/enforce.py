@@ -32,12 +32,17 @@ log = logging.getLogger("screentime.enforce")
 
 
 def active_session(user: str) -> logind.Session | None:
-    """The session that may be charged to ``user`` right now, if any."""
-    try:
-        snapshot = logind.sessions()
-    except logind.LogindError as exc:
-        log.warning("cannot read logind: %s", exc)
-        return None
+    """The session that may be charged to ``user`` right now, if any.
+
+    Raises ``logind.LogindError`` when logind cannot be read at all.  That case
+    used to be folded into ``None`` -- "no session" -- and the caller concluded
+    the child had logged out: it said goodbye to the server, which settled the
+    block, and stopped counting.  A logind that is merely slow, busy or killed
+    by a shutdown then looked exactly like an ended session, and the journal
+    reported an event that had not happened.  Absence and unreadability are
+    different answers; the caller can only tell them apart if we keep them so.
+    """
+    snapshot = logind.sessions()
     for session in snapshot.values():
         if session.user != user or not session.active:
             continue

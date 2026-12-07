@@ -132,8 +132,24 @@ def client_main(argv: list[str] | None = None) -> int:
     config = configuration.load_client(configuration.Path(args.config))
     clock = SystemClock()
 
+    #: The session the loop last saw.  Needed when the lock has to happen at a
+    #: moment logind cannot be read: not being able to *look up* the session is
+    #: no reason to leave it unlocked.
+    known_session: str | None = None
+
     def lock(reason: str) -> None:
-        session = enforce.active_session(config.user)
+        try:
+            session = enforce.active_session(config.user)
+        except logind.LogindError as exc:
+            log.warning("cannot read logind while locking (%s): %s", reason, exc)
+            session = None
+        if session is None and known_session is not None:
+            if args.dry_run or not config.enforce:
+                log.warning("would end session %s: %s (dry run)", known_session, reason)
+                return
+            log.warning("locking session %s from the last known id", known_session)
+            enforce.lock_session(known_session)
+            return
         if session is None:
             log.warning("no session of %s to end (%s)", config.user, reason)
             return
@@ -152,12 +168,32 @@ def client_main(argv: list[str] | None = None) -> int:
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
 
+    logind_failures = 0
     while not stopping:
-        session = None
         try:
             session = enforce.active_session(config.user)
         except logind.LogindError as exc:
-            log.warning("cannot read logind: %s", exc)
+            logind_failures += 1
+            # Reported like a failing send: the first time, then every half
+            # minute with a count, so a broken logind fills the journal with a
+            # handful of lines instead of one per second.
+            if logind_failures == 1 or (logind_failures - 1) % 30 == 0:
+                log.warning(
+                    "cannot read logind%s: %s%s",
+                    "" if logind_failures == 1 else f" (attempt {logind_failures})",
+                    exc,
+                    ""
+                    if client is not None
+                    else ". No session can be found, so no time is being counted",
+                )
+            # Not an ended session.  Keep the client, and keep charging: a
+            # goodbye here settles the block and stops the clock, which is what
+            # a child gains by making logind unreadable.
+            if client is not None:
+                client.tick()
+            time.sleep(1)
+            continue
+        logind_failures = 0
 
         if session is None:
             if client is not None:
@@ -207,11 +243,13 @@ def client_main(argv: list[str] | None = None) -> int:
                 f"screentime/v1/{config.child}/{config.device}/down", client.on_message
             )
             log.info("watching session %s of %s", session.id, config.user)
+        known_session = session.id
 
         client.tick()
         if client.locked:
             log.info("client locked, waiting for the session to end")
             client = None
+            known_session = None
         time.sleep(1)
 
     if client is not None:

@@ -1,15 +1,18 @@
-screentime (0.4.8-1) unstable; urgency=medium
+screentime (0.4.9-1) unstable; urgency=medium
 
-  * client: operation ids are unique per run.  The counter restarted at 1
-    with the process, so the first request after every restart re-sent
-    `<device>/hello/1` with a new session and lease; the store keeps ids to
-    make retries free and refused the mismatch -- with an id it had never
-    been asked about.
-  * server: a store refusal no longer escapes the message handler.  An
-    uncaught one travelled up into paho's network thread, which ended: the
-    socket stayed open and unread (CLOSE-WAIT), systemd still reported
-    "active (running)", and no hello was answered again until a restart.
-    Refused requests are a warning line now.
-  * mqtt: a handler exception is logged and the loop carries on.  One bad
-    message from one device must not be able to silence the server.
+  * client: an unreadable logind no longer ends the session.  The lookup
+    folded every failure into "no session", and the loop concluded the child
+    had logged out: it said goodbye -- which settles the block and stops the
+    clock -- and reported "session ended" for an event that had not happened.
+    A logind that is slow, busy or killed by a shutdown is now its own case:
+    the client is kept, time keeps being charged, and the journal says what
+    actually went wrong.  This is also the shortest way out of being measured,
+    so it is not left to chance.
+  * client: the lock still happens when logind cannot be read at that moment.
+    The session id last seen is used instead of giving up, since failing to
+    look a session up is no reason to leave it unlocked.
+  * logind: a loginctl killed by a signal is named, not numbered.  On a stop
+    the message was "loginctl list-sessions failed (-15):" -- an empty reason
+    after a colon, which reads as a fault of logind rather than an artefact of
+    shutting down.
 

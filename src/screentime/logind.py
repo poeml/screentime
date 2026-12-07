@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import signal
 import subprocess
 from dataclasses import dataclass, asdict, field
 
@@ -114,11 +115,29 @@ def _run(args: list[str]) -> str:
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise LogindError(f"cannot run {' '.join([LOGINCTL, *args])}: {exc}") from exc
+    if proc.returncode < 0:
+        # Killed by a signal.  loginctl writes nothing in that case, so the
+        # message used to end in a bare colon and a number: "failed (-15):".
+        # Signal 15 is what systemd sends the whole cgroup on a stop, which
+        # means an artefact of shutting down, not a fault of logind.
+        name = _signal_name(-proc.returncode)
+        raise LogindError(
+            f"loginctl {args[0]} was killed by {name}"
+            + (f": {proc.stderr.strip()}" if proc.stderr.strip() else "")
+        )
     if proc.returncode != 0:
         raise LogindError(
-            f"loginctl {args[0]} failed ({proc.returncode}): {proc.stderr.strip()}"
+            f"loginctl {args[0]} failed ({proc.returncode})"
+            + (f": {proc.stderr.strip()}" if proc.stderr.strip() else "")
         )
     return proc.stdout
+
+
+def _signal_name(number: int) -> str:
+    try:
+        return signal.Signals(number).name
+    except ValueError:
+        return f"signal {number}"
 
 
 def _bool(value: str) -> bool | None:
