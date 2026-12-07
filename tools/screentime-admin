@@ -23,7 +23,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from screentime import config as configuration
+from screentime import clock, config as configuration
 from screentime.store import Store, StoreError
 
 
@@ -80,6 +80,7 @@ def open_store(args) -> Store:
 
 def cmd_show(args) -> int:
     store = open_store(args)
+    now = clock.sample().boottime
     children = store._conn.execute(
         "SELECT child_id, display_name, blocked FROM children ORDER BY child_id"
     ).fetchall()
@@ -102,9 +103,15 @@ def cmd_show(args) -> int:
         ]
         print(f"{child_id}  {row['display_name']}"
               f"{'  [blocked]' if row['blocked'] else ''}")
-        print(f"    available  {human(balance.available)}"
-              f"  (credited {human(balance.credited)},"
-              f" reserved {human(balance.reserved)})")
+        # ``left`` ticks down; ``available`` only moves when a block is
+        # reserved, which is why a running session used to look frozen.
+        print(f"    left       {human(store.left(child_id, now))}"
+              f"  (given {human(balance.credited)},"
+              f" used {human(balance.credited - store.left(child_id, now))})")
+        if balance.reserved:
+            print(f"    in use     {human(store.in_use(child_id, now))} of a"
+                  f" {human(balance.reserved)} running block"
+                  f"  -- {human(balance.available)} not yet handed out")
         print(f"    grant      {human(chunk)} per block" if chunk else
               "    grant      server default")
         print(f"    devices    {', '.join(devices) if devices else '-'}")
@@ -123,8 +130,8 @@ def cmd_leases(args) -> int:
     """The recent past, in minutes: what was granted, what it cost."""
     store = open_store(args)
     query = (
-        "SELECT child_id, device_id, reserved_seconds, settled_seconds, state, opened_at "
-        "FROM leases"
+        "SELECT child_id, device_id, reserved_seconds, settled_seconds, state, "
+        "opened_at, deadline_boottime FROM leases"
     )
     params: list[object] = []
     if args.child:
@@ -139,14 +146,22 @@ def cmd_leases(args) -> int:
         print("  systemctl status screentime-server")
         print("  journalctl -u screentime-server -n 30 --no-pager")
         return 0
+    now = clock.sample().boottime
     print(f"{'opened':16}  {'child':8}  {'device':12}  {'granted':>8}  "
-          f"{'used':>8}  state")
+          f"{'used':>8}  {'left':>8}  state")
     for row in rows:
         opened = str(row["opened_at"]).replace("T", " ")[:16]
         used = row["settled_seconds"]
+        left = ""
+        if row["state"] == "open":
+            # A running block has used nothing *yet* in the ledger, but it has
+            # used time.  Showing "-" here was what made a working counter look
+            # like a broken one.
+            used = max(0.0, row["reserved_seconds"] - (row["deadline_boottime"] - now))
+            left = human(max(0.0, row["deadline_boottime"] - now))
         print(f"{opened:16}  {row['child_id']:8.8}  {row['device_id']:12.12}  "
               f"{human(row['reserved_seconds']):>8}  "
-              f"{human(used) if used is not None else '-':>8}  {row['state']}")
+              f"{human(used) if used is not None else '-':>8}  {left:>8}  {row['state']}")
     return 0
 
 
@@ -211,6 +226,28 @@ def cmd_block(args) -> int:
     return 0
 
 
+def cmd_check(args) -> int:
+    """Look for a ledger that cannot be right.  Reads only."""
+    store = open_store(args)
+    now = clock.sample().boottime
+    problems = store.lease_problems(now)
+    for row in store._conn.execute(
+        "SELECT child_id, SUM(seconds) AS total FROM ledger GROUP BY child_id"
+    ):
+        left = store.left(row["child_id"], now)
+        if left < 0:
+            problems.append(
+                f"{row['child_id']}: {human(-left)} more reserved than exists "
+                f"-- the account is overdrawn"
+            )
+    if not problems:
+        print(f"ok  schema {store.schema_version}, no lease contradicts its window")
+        return 0
+    for problem in problems:
+        print(f"BAD {problem}")
+    return 1
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         prog="screentime-admin", description=__doc__,
@@ -221,6 +258,8 @@ def main(argv=None) -> int:
 
     sub.add_parser("show", help="accounts, balances, pairings").set_defaults(func=cmd_show)
 
+    p = sub.add_parser("check", help="look for a ledger that cannot be right")
+    p.set_defaults(func=cmd_check)
     p = sub.add_parser("leases", help="recent grants and what they cost")
     p.add_argument("child", nargs="?")
     p.add_argument("--limit", type=int, default=10)

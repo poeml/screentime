@@ -1,3 +1,19 @@
+screentime (0.4.4-1) unstable; urgency=medium
+
+  * admin: "show" reported the balance as if it never changed.  It printed
+    *free credit* only, which drops by a whole block when one starts and then
+    stays put for fifteen minutes -- a healthy ledger read as a stuck one.
+    It now leads with "left" (free credit plus the running block) and prints
+    "in use" separately, so the figure ticks every second.
+  * admin: "leases" lists every block with opened, granted, used, left and
+    state, instead of an sqlite3 one-liner; it explains itself when no device
+    has ever been granted time.  "check" names a lease whose reservation does
+    not cover its own window, or whose window starts in the future by this
+    boot's clock -- the two ways a ledger can contradict itself.
+  * store: leases record opened_boottime (schema 4), so how much of a running
+    block is gone is knowable at all; existing rows are backfilled from the
+    invariant that a reservation covers its window.
+
 screentime (0.4.3-1) unstable; urgency=high
 
   * client: the countdown measured the time left on the *block* instead of

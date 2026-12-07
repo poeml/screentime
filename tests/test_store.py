@@ -90,6 +90,80 @@ class StoreTest(unittest.TestCase):
         with self.assertRaises(StoreError):
             self.credit(0)
 
+    # -- what is actually left ---------------------------------------------
+
+    def test_left_counts_the_running_block_as_left_not_spent(self):
+        """``available`` drops by a whole block the moment one is granted.
+
+        That is right for reserving and misleading for a parent watching: the
+        child has not spent the block yet.  ``left`` is the figure that ticks.
+        """
+        self.credit(600)
+        self.grant(60)
+        self.assertEqual(self.store.balance("ada").available, 540)
+        self.assertEqual(self.store.left("ada", BOOT), 600)
+        self.assertEqual(self.store.left("ada", BOOT + 30), 570)
+        self.assertEqual(self.store.in_use("ada", BOOT + 30), 30)
+
+    def test_left_never_counts_a_finished_block_twice(self):
+        self.credit(600)
+        self.grant(60)
+        # Well past the deadline: the block is gone, the rest is untouched.
+        self.assertEqual(self.store.left("ada", BOOT + 3600), 540)
+
+    def test_a_renewal_does_not_move_left(self):
+        """Reserving the next block trades credit for lease at a constant total."""
+        self.credit(600)
+        self.grant(60)
+        before = self.store.left("ada", BOOT + 40)
+        self.store.renew_lease("op-renew", "lease-1", 60, BOOT + 120)
+        self.assertEqual(self.store.left("ada", BOOT + 40), before)
+
+    def test_a_lease_that_contradicts_its_window_is_reported(self):
+        """The case that looks like "the balance never changes".
+
+        A row whose reservation is smaller than its window has consumed time
+        it never booked; nothing in this class writes one, so finding one means
+        an old writer or a hand-edited database.
+        """
+        self.credit(600)
+        self.grant(60)
+        self.assertEqual(self.store.lease_problems(BOOT + 10), [])
+        self.store._conn.execute(
+            "UPDATE leases SET deadline_boottime = ? WHERE lease_id = ?",
+            (BOOT + 600, "lease-1"),
+        )
+        problems = self.store.lease_problems(BOOT + 10)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("unbooked", problems[0])
+
+    def test_a_window_that_starts_in_the_future_is_reported(self):
+        """Deadlines live on CLOCK_BOOTTIME, which restarts with the machine."""
+        self.credit(600)
+        self.store.grant_lease(
+            "op-grant", "lease-1", "ada", "laptop", "c1", 60, BOOT + 5060, NOW,
+            opened_boottime=BOOT + 5000,
+        )
+        problems = self.store.lease_problems(BOOT)
+        self.assertTrue(any("future" in p for p in problems), problems)
+
+    def test_migration_backfills_the_start_of_an_old_lease(self):
+        """A row from schema 3 shares its window from the reservation."""
+        old = Store()
+        self.addCleanup(old.close)
+        old.migrate()
+        old._conn.execute("ALTER TABLE leases DROP COLUMN opened_boottime")
+        old._conn.execute("PRAGMA user_version = 3")
+        old._conn.execute("INSERT INTO children (child_id, display_name) VALUES ('ada', 'Ada')")
+        old._conn.execute("INSERT INTO devices (device_id, display_name) VALUES ('laptop', 'Laptop')")
+        old._conn.execute(
+            "INSERT INTO leases (lease_id, child_id, device_id, reserved_seconds, "
+            "deadline_boottime, state, opened_at) VALUES "
+            "('l1', 'ada', 'laptop', 900, 1900.0, 'open', 'whenever')"
+        )
+        self.assertEqual(old.migrate(), SCHEMA_VERSION)
+        self.assertEqual(old.lease("l1").opened_boottime, 1000.0)
+
     # -- refusal -----------------------------------------------------------
 
     def test_grant_refused_without_funds(self):

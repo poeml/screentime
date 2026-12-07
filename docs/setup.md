@@ -226,14 +226,37 @@ screentime-admin show
 
 ```
 ada  Ada
-    available  7200s  (credited 7200s, reserved 0s)
-    grant      900s per block
+    left       2h 00m  (given 2h 00m, used 0m 01s)
+    in use     0m of a 15m running block  -- 1h 45m not yet handed out
+    grant      15m per block
     devices    ada-laptop (Ada's laptop)
 ```
 
 `grant` is the block length one request receives; the client renews by itself.
-`available` is what is left.  The IDs here are the ones the certificates must
-carry.
+`left` is the number a parent watches: unreserved credit **plus** the block
+now running, so it ticks down every second.  The second line says how much of
+that running block is already gone and how much credit has not been handed
+out yet.
+
+`left` is not the same as what may still be *reserved*.  When a block starts,
+its whole length is reserved at once, so a figure that only showed free credit
+would drop by 15 minutes per block and look frozen in between — which is
+exactly how a healthy ledger was mistaken for a stuck one.  If `in use` is
+larger than the running block, something is wrong; see `check` below.
+
+The IDs here are the ones the certificates must carry.
+
+Two more commands worth knowing:
+
+```bash
+screentime-admin leases        # every block: opened, granted, used, left, state
+screentime-admin check         # refuse to let a bad ledger look like a quiet one
+```
+
+`leases` prints `no leases yet` plus the two commands to fix that when no device
+has ever been granted time.  `check` exits non-zero and names the row when a
+reservation does not cover its own window, or when a window starts in the
+future by this boot's clock — the two ways a ledger can lie.
 
 ## 4. A client on a child's machine
 
@@ -340,3 +363,4 @@ while it asks, and none once it sleeps.
 | server says `broker not reachable yet`, client says `no answer to hello` | the same fault seen from both ends: the broker is up, nothing is subscribed. Look at the server first, not the network |
 | `certificate verify failed: Hostname mismatch, certificate is not valid for 'localhost'` | `[broker] host` is missing or still `localhost`. It must be the DNS name in the broker certificate — the name clients dial. Refused at startup since 0.4.3, so this cannot look like a network fault any more |
 | a `warn_minutes` warning every quarter of an hour | a client older than 0.4.3 measured the countdown against the block instead of the balance |
+| `show` says the balance never changes | it used to print free credit only, which moves once per block. Read `left`, or `screentime-admin leases`; then `screentime-admin check` rules out a ledger that contradicts itself |

@@ -227,6 +227,7 @@ class LeaseKeeper:
                 deadline_boottime=now + chunk,
                 opened_at=self.clock.realtime(),
                 chunk_seconds=length,
+                opened_boottime=now,
             )
         except (InsufficientFunds, LeaseConflict):
             # Neither is an error.  No funds is the normal end of a day's

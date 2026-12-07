@@ -38,7 +38,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 # Lease states.  A lease is ``open`` while its seconds are reserved, and
 # ``settled`` once the consumed amount has been booked.  There is no
@@ -123,6 +123,17 @@ MIGRATIONS: list[str] = [
         chunk_seconds  INTEGER NOT NULL CHECK (chunk_seconds > 0)
     );
     """,
+    # 4
+    """
+    -- When the block began, on CLOCK_BOOTTIME.  ``deadline_boottime`` alone
+    -- cannot say how much of a running block is already gone, and without that
+    -- a parent's "available" only moves in 15-minute steps -- it looks frozen.
+    -- Backfilled for existing rows from the invariant that a reservation
+    -- covers its whole window, which is what they were written under.
+    ALTER TABLE leases ADD COLUMN opened_boottime REAL;
+    UPDATE leases SET opened_boottime = deadline_boottime - reserved_seconds
+        WHERE opened_boottime IS NULL;
+    """
 ]
 
 
@@ -164,6 +175,12 @@ class Balance:
 
     @property
     def available(self) -> int:
+        """What may still be reserved -- *not* what the child has left.
+
+        A running block's seconds are reserved, so they are not available any
+        more, even though they have not been used either.  For the figure a
+        parent watches, see :meth:`Store.left`.
+        """
         return self.credited - self.reserved
 
 
@@ -176,9 +193,21 @@ class Lease:
     reserved_seconds: int
     chunk_seconds: int
     deadline_boottime: float
+    #: When the block began, on CLOCK_BOOTTIME; ``None`` only in a row written
+    #: before schema 4 and never since touched.
+    opened_boottime: float | None
     state: str
     opened_at: str
     settled_seconds: int | None
+
+    def elapsed(self, now: float) -> int:
+        """Seconds of this block already gone, clamped to what it reserved."""
+        if self.opened_boottime is None:
+            return 0
+        return int(max(0.0, min(now - self.opened_boottime, self.reserved_seconds)))
+
+    def remaining(self, now: float) -> float:
+        return max(0.0, self.deadline_boottime - now)
 
 
 def _lease(row: sqlite3.Row) -> Lease:
@@ -190,6 +219,7 @@ def _lease(row: sqlite3.Row) -> Lease:
         reserved_seconds=row["reserved_seconds"],
         chunk_seconds=row["chunk_seconds"],
         deadline_boottime=row["deadline_boottime"],
+        opened_boottime=row["opened_boottime"],
         state=row["state"],
         opened_at=row["opened_at"],
         settled_seconds=row["settled_seconds"],
@@ -430,6 +460,7 @@ class Store:
         deadline_boottime: float,
         opened_at: str,
         chunk_seconds: int | None = None,
+        opened_boottime: float | None = None,
     ) -> dict[str, Any]:
         """Reserve ``seconds`` for one session, or refuse.
 
@@ -440,6 +471,10 @@ class Store:
             raise StoreError("a lease must reserve a positive integer of seconds")
         if chunk_seconds is None:
             chunk_seconds = seconds
+        if opened_boottime is None:
+            # A reservation covers its whole window, so the window's start is
+            # the deadline less what it reserves.
+            opened_boottime = deadline_boottime - seconds
         if chunk_seconds < seconds:
             raise StoreError("a lease cannot reserve more than its chunk")
 
@@ -475,7 +510,7 @@ class Store:
             self._conn.execute(
                 "INSERT INTO leases (lease_id, child_id, device_id, session, "
                 "reserved_seconds, chunk_seconds, deadline_boottime, state, "
-                "opened_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "opened_at, opened_boottime) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     lease_id,
                     child_id,
@@ -486,6 +521,7 @@ class Store:
                     deadline_boottime,
                     LEASE_OPEN,
                     opened_at,
+                    opened_boottime,
                 ),
             )
             return {"lease_id": lease_id, "reserved_seconds": seconds}
@@ -624,6 +660,54 @@ class Store:
                 (LEASE_OPEN, child_id),
             ).fetchall()
         return [_lease(r) for r in rows]
+
+    def left(self, child_id: str, now_boottime: float) -> int:
+        """Seconds the child actually has: unreserved credit plus running blocks.
+
+        This is the number that ticks down.  ``balance().available`` cannot:
+        while a block runs, its seconds are reserved, so it only moves when a
+        renewal reserves the next block.
+        """
+        balance = self.balance(child_id)
+        running = sum(
+            lease.remaining(now_boottime) for lease in self.open_leases(child_id)
+        )
+        return int(balance.available + running)
+
+    def in_use(self, child_id: str, now_boottime: float) -> int:
+        """Seconds already gone of the block(s) now running."""
+        return sum(lease.elapsed(now_boottime) for lease in self.open_leases(child_id))
+
+    def lease_problems(self, now_boottime: float) -> list[str]:
+        """Reservations that do not cover their own window, or lie in the future.
+
+        A renewal moves ``deadline_boottime`` and ``reserved_seconds`` by the
+        same amount, so for every row written by this code
+        ``reserved == deadline - opened``.  A row where that does not hold lost
+        track of what it reserved: the time it consumed was never booked, and
+        the child has more left than the ledger says.  Nothing in this class
+        can produce such a row, which is why finding one means either a much
+        older writer or a hand-edited database -- worth knowing either way.
+        """
+        problems: list[str] = []
+        boottime = now_boottime
+        for lease in self.open_leases():
+            where = f"lease {lease.lease_id}"
+            if lease.opened_boottime is None:
+                problems.append(f"{where}: no start recorded, window unknown")
+                continue
+            window = lease.deadline_boottime - lease.opened_boottime
+            if abs(window - lease.reserved_seconds) > 2:
+                problems.append(
+                    f"{where}: reserves {lease.reserved_seconds}s but its window is "
+                    f"{window:.0f}s -- {window - lease.reserved_seconds:+.0f}s unbooked"
+                )
+            if lease.opened_boottime > boottime + 2:
+                problems.append(
+                    f"{where}: starts {lease.opened_boottime - boottime:.0f}s in the "
+                    f"future by this boot's clock (was the machine rebooted?)"
+                )
+        return problems
 
     def expired(self, now_boottime: float) -> list[Lease]:
         """Open leases whose hard deadline has passed.  Caller decides what to do."""

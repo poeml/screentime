@@ -23,6 +23,26 @@ can answer. `Balance` is computed on every read and carries `credited`,
 `reserved` and `available` separately, because §4 requires parents to see the
 difference.
 
+`available` is the reservable figure, and it moves in steps: a running block is
+reserved whole, so free credit drops by a block at its start and then not at all
+until the next renewal. The figure that ticks is `Store.left()`:
+
+```
+left = available + sum(remaining of every open lease)
+```
+
+Both are right, for different questions. `available` answers "may another block
+start?"; `left` answers "how much time does the child have?" — and only `left`
+is worth showing a parent, because a number that is constant for fifteen minutes
+reads as broken.
+
+`opened_boottime` (schema 4) is what makes the second half of that sum possible;
+before it, a running block had a deadline but no start, so nothing could say how
+much of it was gone. The migration backfills it as `deadline - reserved`, the
+invariant every writer has kept. `Store.lease_problems()` states that invariant
+as a check, because a row that breaks it consumed time it never booked, and the
+resulting ledger looks entirely plausible.
+
 ## Integer seconds
 
 `seconds` is `INTEGER NOT NULL CHECK (seconds <> 0)`. Floats are refused at the
