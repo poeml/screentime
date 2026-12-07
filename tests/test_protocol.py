@@ -549,3 +549,39 @@ def test_a_failing_handler_does_not_kill_the_network_thread():
     assert seen == ["screentime/v1/ada/laptop/up"], "the next handler still ran"
     assert records and records[0].levelno >= logging.ERROR
     assert "carrying on" in records[0].getMessage()
+
+
+class RenewalBandTest(unittest.TestCase):
+    """Client and server must agree on when a renewal is due.
+
+    The client renews at a third of the *block*; the server renewed at a third
+    of its *default* block.  They agree until the policy differs from the
+    default, which is the normal case -- the parent sets 15 minutes for a
+    child and the server's default is something else.  Then the client asks
+    while the server answers "continued", every second, for as long as the
+    band lasts.
+    """
+
+    def setUp(self):
+        self.store = Store()
+        self.store.migrate()
+        self.store.add_child("op-child", "ada", "Ada")
+        self.store.add_device("op-device", "laptop", "Laptop")
+        self.store.authorise("op-auth", "laptop", "ada")
+        self.store.credit("op-credit", "ada", 4 * 3600, "start", "2026-12-06T20:00:00Z")
+        self.clock = FakeClock()
+        self.keeper = LeaseKeeper(self.store, self.clock, ttl=CHUNK)
+
+    def tearDown(self):
+        self.store.close()
+
+    def test_the_renewal_point_moves_with_the_lease_not_the_default(self):
+        self.store.set_policy("op-policy", "ada", 10 * 60)
+        first = self.keeper.keep_alive("op-1", "ada", "laptop", "s1")
+        self.assertEqual(first.reserved_seconds, 600)
+        # 200s left of a 600s block is a third: due.  Against the 300s default
+        # it looked like plenty and was continued instead -- the band in which
+        # a client asks every second and never receives more time.
+        self.clock.boot_time += first.remaining_seconds - 200
+        answer = self.keeper.keep_alive("op-2", "ada", "laptop", "s1")
+        self.assertIn(answer.action, ("renewed", "granted"))

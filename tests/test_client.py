@@ -30,10 +30,11 @@ class FakeLink:
 
 
 def lease(action="granted", remaining=900.0, granted=900.0, available=3600.0,
-          lease="ada@laptop/1", op="op"):
+          lease="ada@laptop/1", op="op", chunk=None):
     return wire.message(
         "lease", op, action=action, lease=lease, granted_s=granted,
-        remaining_s=remaining, available_s=available, chunk_s=granted,
+        remaining_s=remaining, available_s=available,
+        chunk_s=granted if chunk is None else chunk,
     )
 
 
@@ -228,3 +229,68 @@ class QuietLogTest(unittest.TestCase):
         self.assertIn("could not send", logs.output[0])
         self.assertNotIn("attempts", logs.output[0])
 
+
+
+class TheBlockLengthTest(unittest.TestCase):
+    """The renew threshold is the *block*, never the whole reservation.
+
+    ``reserved_seconds`` covers the lease's whole window and grows with every
+    renewal, so after a few renewals it is many times the block length.  The
+    client used it as its own block length, which pushed the renew threshold
+    (a third of the block) above the time remaining -- so it asked, the server
+    answered "continued" without extending, and it asked again on the next
+    tick.  One such client wrote a line per second into the journal.
+    """
+
+    def setUp(self):
+        self.link = FakeLink()
+        self.clock = FakeClock()
+        self.client = Client("ada", "laptop", "s1", self.link, self.clock)
+
+    def deliver(self, message):
+        self.client.on_message(wire.topic_down("ada", "laptop"), wire.encode(message))
+
+    def test_a_long_reservation_does_not_move_the_renew_threshold(self):
+        # A lease renewed into a 3.5-hour window, 417s of it left: 900s blocks.
+        self.deliver(lease(action="continued", remaining=417.0, granted=12600.0,
+                           chunk=900.0))
+        self.client.tick()
+        self.assertEqual(self.link.count("beat"), 0, "a third of the block is 300s, not 4200s")
+
+    def test_the_threshold_comes_from_chunk_s(self):
+        self.client.on_message(
+            wire.topic_down("ada", "laptop"), wire.encode(wire.message(
+                wire.LEASE, "op", action="renewed", lease="ada@laptop/1",
+                granted_s=12600.0, remaining_s=300.0, available_s=0.0,
+                chunk_s=900.0,
+            ))
+        )
+        self.client.tick()
+        self.assertEqual(self.link.count("beat"), 1, "300s left of a 900s block is time to renew")
+
+    def test_continued_answers_stop_repeating(self, ):
+        """A renewed client asks once per block, not once per second.
+
+        Reproduces the journal exactly: repeated "continued" replies, each one
+        a second apart, with the remaining time falling by one second each time.
+        """
+        self.clock.boot_time = 1000.0
+        self.deliver(lease(action="granted", remaining=900.0, granted=900.0))
+        self.client._pending_id = None
+        asks = 0
+        for _ in range(650):
+            before = self.link.count("beat")
+            self.client.tick()
+            asks += self.link.count("beat") - before
+            if self.link.count("beat") > before:
+                # The server hears it and says nothing has changed, every time.
+                remaining = max(0.0, self.client.deadline - self.clock.boot_time)
+                self.deliver(lease(action="continued", remaining=remaining,
+                                   granted=12600.0, chunk=900.0))
+                self.client._pending_id = None
+            self.clock.boot_time += 1
+        # It asks at 300s, and after a reply that extends nothing it waits half
+        # a minute before asking again -- a handful of asks in seven minutes,
+        # not one per second.
+        self.assertGreaterEqual(asks, 1, "it never asked at all")
+        self.assertLessEqual(asks, 5, f"{asks} asks in 650 seconds")

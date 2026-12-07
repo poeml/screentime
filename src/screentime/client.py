@@ -45,6 +45,8 @@ log = logging.getLogger("screentime.client")
 #: keeps the session alive meanwhile, so this only bounds how stale the client's
 #: picture of its budget can get.
 RETRY_SECONDS = 30.0
+#: How long to wait before asking again after a reply that extended nothing.
+RENEW_BACKOFF_SECONDS = 30.0
 #: Retries before saying out loud that the request goes unanswered (90 s).
 UNANSWERED_TRIES = 3
 #: How often a failing send may be reported.  The transport is retried every
@@ -95,8 +97,15 @@ class Client:
         #: Absolute local deadline (boottime seconds), or ``None`` before the
         #: first grant.
         self.deadline: float | None = None
-        #: Seconds the current lease was granted for; renew when a third is left.
+        #: One block, as the server sends it; renew when a third is left.
         self.chunk = 0.0
+        #: When "continued" was last written to the journal, for rate limiting.
+        self._last_continued_log = 0.0
+        #: Do not ask again before this much is left.  Set when a reply said
+        #: "continued" without moving the deadline: asking once a second for
+        #: the rest of the block is what a client does when it has no other way
+        #: to say "I heard you, and I am still waiting".
+        self._renew_after: float | None = None
         #: Begin of the current lease on the local clock, for the usage report.
         self.lease_id: str | None = None
         self.lease_started = 0.0
@@ -188,6 +197,8 @@ class Client:
         if self.deadline is None:
             self._ask(wire.HELLO, now)
         elif self.remaining() <= self.chunk * RENEW_FRACTION:
+            if self._renew_after is not None and self.remaining() > self._renew_after:
+                return  # asked already, and told nothing had changed
             self._ask(wire.BEAT, now)
 
     def _check_notifications(self, now: float) -> None:
@@ -344,7 +355,14 @@ class Client:
             return
 
         remaining = wire.seconds(message.get("remaining_s"), "remaining_s")
+        # ``granted_s`` is the lease's whole reservation, which grows with
+        # every renewal; ``chunk_s`` is one block.  The renew threshold is a
+        # fraction of the block, so using the reservation meant a lease a few
+        # renewals old asked for more time every single second -- the server
+        # answered "continued" without extending, and the next tick asked
+        # again.  One line per second in the journal, forever.
         granted = wire.seconds(message.get("granted_s"), "granted_s")
+        block = wire.seconds(message.get("chunk_s", 0), "chunk_s") or granted or remaining
         self.available = wire.seconds(message.get("available_s", 0), "available_s")
         lease_id = message.get("lease")
         if not isinstance(lease_id, str):
@@ -358,18 +376,34 @@ class Client:
             # the child was never above the renewed remaining time.
             self._fired = set()
         self.lease_id = lease_id
-        self.chunk = granted or remaining
+        self.chunk = block
         self.deadline = now + remaining
+        if action == wire.CONTINUED:
+            # No extension came back.  Wait half a minute before asking again:
+            # if the server is going to keep saying "continued", a request per
+            # second changes nothing except the size of the journal.
+            self._renew_after = remaining - RENEW_BACKOFF_SECONDS
+        else:
+            self._renew_after = None
         # The peak is the child's whole balance, so a renewal -- which trades
         # balance for lease at a constant total -- does not move it.
         self._peak = max(self._peak, self.total_remaining())
-        log.info(
-            "lease %s: %s, %.0fs left, %.0fs available",
-            lease_id,
-            action,
-            remaining,
-            self.available,
-        )
+        # A "continued" reply says nothing changed, and the client only asks
+        # when it is due a renewal -- which normally happens once per block.
+        # If it ever asks more often than that, one line a minute is enough to
+        # see it; every one of them would bury the rest of the journal.
+        if action == wire.CONTINUED and now - self._last_continued_log < 60:
+            log.debug("lease %s: continued, %.0fs left", lease_id, remaining)
+        else:
+            if action == wire.CONTINUED:
+                self._last_continued_log = now
+            log.info(
+                "lease %s: %s, %.0fs left, %.0fs available",
+                lease_id,
+                action,
+                remaining,
+                self.available,
+            )
 
     # -- ending ------------------------------------------------------------
 

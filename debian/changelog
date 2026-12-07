@@ -1,19 +1,16 @@
-screentime (0.4.10-1) unstable; urgency=medium
+screentime (0.4.11-1) unstable; urgency=medium
 
-  * client: --notify-test sends one notification immediately and reports
-    whether it arrived.  Waiting two hours to find out whether the countdown
-    works is not a way to set something up.
-  * notify: the delivery is checked instead of assumed.  notify-send exits
-    non-zero when no notification daemon is on the bus, and the exit status
-    was dropped, so the journal said "notification for ..." while nothing
-    appeared and the two cases were indistinguishable afterwards.  A failed
-    delivery is now a warning naming the reason, a successful one a line
-    saying so.
-  * notify: the channel is looked up on every send rather than once at
-    start-up.  A client that began before the user's session bus existed
-    stayed log-only for the whole session, which is exactly the moment it
-    does (a fresh login, a boot).
-  * notify: notify-send is given a PATH and XDG_RUNTIME_DIR alongside the bus
-    address.  It is run as the user, from a root service, with an environment
-    that otherwise held only DBUS_SESSION_BUS_ADDRESS.
+  * client: the renew threshold is a third of one block, not of the lease's
+    reservation.  reserved_seconds covers the whole window and grows with
+    every renewal, so after a few renewals the threshold sat far above the
+    time remaining: the client asked for more every second, the server
+    answered "continued" without extending, and the next tick asked again.
+    One line per second in the journal, indefinitely.
+  * client: a reply that extends nothing delays the next request by 30
+    seconds.  Without the band above, a server that keeps saying "continued"
+    still gets one request per second for the rest of the block.
+  * client: repeated "continued" lines are logged once a minute.
+  * protocol: the server compares the remaining time against the lease's own
+    block rather than the current default.  A grant renews as what it was
+    granted as, and the client's threshold is a fraction of that same number.
 

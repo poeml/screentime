@@ -191,7 +191,13 @@ class LeaseKeeper:
                 f"lease {lease.lease_id} lapsed {-remaining:.0f}s ago; "
                 f"settle it and start a new session"
             )
-        if remaining > self.ttl * self.renew_fraction:
+        # The lease's own block, not the current default: a two-hour grant
+        # renews as two hours even if the policy changed meanwhile, and the
+        # client's own threshold is a fraction of the same number.  Comparing
+        # against different lengths leaves a band where the client asks and
+        # the server answers "continued" forever.
+        block = lease.chunk_seconds or self.ttl
+        if remaining > block * self.renew_fraction:
             return KeepAlive(
                 action="continued",
                 lease_id=lease.lease_id,

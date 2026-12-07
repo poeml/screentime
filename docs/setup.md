@@ -407,6 +407,15 @@ failure is reported once, then only every minute with a count.  The unit also
 carries `LogRateLimitBurst`, so a bug that logs in a loop costs the journal a
 bounded amount instead of the disk.
 
+A line per second was also what a lease renewed enough times produced: the
+client took the lease's whole *reservation* (which grows with every renewal)
+for the length of one *block*, and waited to renew at a third of it — a
+threshold that climbs out of reach.  It asked, the server answered
+`continued` without extending, and the next tick asked again.  Since 0.4.11 the
+threshold is a third of the block the server names in `chunk_s`, a `continued`
+that extends nothing delays the next ask by 30 seconds, and repeated
+`continued` lines are written once a minute rather than once a second.
+
 journald rotates on its own (`SystemMaxUse`, usually 10 % of `/var`).  To see
 where you stand, and to cap it if you want to:
 
