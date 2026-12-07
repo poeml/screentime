@@ -93,6 +93,13 @@ followed by a fresh grant a second later, because the budget is untouched.
  "updated_at":"2026-12-07T08:00:00Z"}
 ```
 
+`credited_s` is everything ever given to this child, not what is left: it does
+not fall when a block is spent.  `reserved_s` is bound by open leases and
+`available_s = credited_s - spent - reserved_s`, where the spent part is the
+ledger's negative rows.  Until 0.4.7 `credited_s` was the net figure; a
+dashboard that subtracted a block from it double-counted, and one that labelled
+it "total given" showed a number that shrank all evening.
+
 Retained so a restarted dashboard learns the current state without waiting for
 something to happen.  `updated_at` is for humans; it decides nothing.
 

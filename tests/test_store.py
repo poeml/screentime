@@ -52,13 +52,18 @@ class StoreTest(unittest.TestCase):
     def test_credit_increases_available(self):
         self.credit(600)
         balance = self.store.balance("ada")
-        self.assertEqual((balance.credited, balance.reserved, balance.available), (600, 0, 600))
+        self.assertEqual(
+            (balance.credited, balance.spent, balance.reserved, balance.available),
+            (600, 0, 0, 600),
+        )
 
     def test_grant_reserves_without_spending(self):
         self.credit(600)
         self.grant(60)
         balance = self.store.balance("ada")
-        self.assertEqual(balance.credited, 600, "reservation must not debit")
+        self.assertEqual(
+            (balance.credited, balance.spent), (600, 0), "reservation must not debit"
+        )
         self.assertEqual(balance.reserved, 60)
         self.assertEqual(balance.available, 540)
 
@@ -67,7 +72,7 @@ class StoreTest(unittest.TestCase):
         self.grant(60)
         self.store.settle_lease("op-settle", "lease-1", 42, NOW)
         balance = self.store.balance("ada")
-        self.assertEqual(balance.credited, 558)
+        self.assertEqual((balance.credited, balance.spent), (600, 42))
         self.assertEqual(balance.reserved, 0)
         self.assertEqual(balance.available, 558)
         self.assertEqual(self.store.lease("lease-1").settled_seconds, 42)
@@ -76,13 +81,13 @@ class StoreTest(unittest.TestCase):
         self.credit(600)
         self.grant(60)
         self.store.settle_lease("op-settle", "lease-1", 99_999, NOW)
-        self.assertEqual(self.store.balance("ada").credited, 540)
+        self.assertEqual(self.store.balance("ada").spent, 60)
 
     def test_settlement_clamps_negative_to_zero(self):
         self.credit(600)
         self.grant(60)
         self.store.settle_lease("op-settle", "lease-1", -5, NOW)
-        self.assertEqual(self.store.balance("ada").credited, 600)
+        self.assertEqual(self.store.balance("ada").spent, 0)
 
     def test_credit_rejects_floats_and_zero(self):
         with self.assertRaises(StoreError):
@@ -201,21 +206,21 @@ class StoreTest(unittest.TestCase):
         self.store.settle_lease("op-s1", "lease-1", 10, NOW)
         with self.assertRaises(LeaseConflict):
             self.store.settle_lease("op-s2", "lease-1", 10, NOW)
-        self.assertEqual(self.store.balance("ada").credited, 590)
+        self.assertEqual(self.store.balance("ada").spent, 10)
 
     # -- idempotency -------------------------------------------------------
 
     def test_repeated_credit_applies_once(self):
         self.credit(600)
         self.credit(600)  # same operation id
-        self.assertEqual(self.store.balance("ada").credited, 600)
+        self.assertEqual(self.store.balance("ada").spent, 0)
 
     def test_repeated_settlement_applies_once(self):
         self.credit(600)
         self.grant(60)
         self.store.settle_lease("op-settle", "lease-1", 42, NOW)
         self.store.settle_lease("op-settle", "lease-1", 42, NOW)
-        self.assertEqual(self.store.balance("ada").credited, 558)
+        self.assertEqual(self.store.balance("ada").spent, 42)
 
     def test_reused_operation_id_with_other_arguments_is_an_error(self):
         self.credit(600)
@@ -237,6 +242,59 @@ class StoreTest(unittest.TestCase):
         self.grant(60)
         self.assertEqual(self.store.balance("ada").reserved, 60)
 
+    # -- what "given" and "used" mean --------------------------------------
+
+    def test_given_does_not_shrink_when_time_is_spent(self):
+        """The balance carries totals, so "given" stays put.  It used to be a
+        net figure, which made ``show`` print a total that fell with every
+        block and a "used" of always zero."""
+        self.credit(600)
+        self.grant(60)
+        self.store.settle_lease("op-s", "lease-1", 42, NOW)
+        balance = self.store.balance("ada")
+        self.assertEqual((balance.credited, balance.spent), (600, 42))
+        self.assertEqual(balance.available, 558)
+        self.assertEqual(self.store.left("ada", BOOT), 558)
+
+    def test_check_notices_a_booking_without_a_lease(self):
+        self.credit(600)
+        self.grant(60)
+        self.store.settle_lease("op-s", "lease-1", 42, NOW)
+        # A lease row can be lost while the ledger row cannot: this is the
+        # shape of a balance that is quietly too high.
+        self.store._conn.execute("DELETE FROM leases WHERE lease_id = 'lease-1'")
+        problems = self.store.booking_problems()
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("no such lease", problems[0])
+
+    def test_check_notices_a_settlement_nothing_was_booked_for(self):
+        self.credit(600)
+        self.grant(60)
+        self.store.settle_lease("op-s", "lease-1", 0, NOW)
+        self.store._conn.execute(
+            "UPDATE leases SET settled_seconds = 42 WHERE lease_id = 'lease-1'"
+        )
+        problems = self.store.booking_problems()
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("too high", problems[0])
+
+    def test_check_notices_a_booking_larger_than_the_settlement(self):
+        self.credit(600)
+        self.grant(60)
+        self.store.settle_lease("op-s", "lease-1", 42, NOW)
+        self.store._conn.execute(
+            "UPDATE leases SET settled_seconds = 41 WHERE lease_id = 'lease-1'"
+        )
+        problems = self.store.booking_problems()
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("+1s", problems[0])
+
+    def test_a_clean_ledger_has_no_complaints(self):
+        self.credit(600)
+        self.grant(60)
+        self.store.settle_lease("op-s", "lease-1", 42, NOW)
+        self.assertEqual(self.store.booking_problems(), [])
+
     # -- unclear consumption -----------------------------------------------
 
     def test_unclear_charges_the_whole_reservation(self):
@@ -244,7 +302,7 @@ class StoreTest(unittest.TestCase):
         self.grant(60)
         self.store.charge_unclear("op-unclear", "lease-1", NOW)
         balance = self.store.balance("ada")
-        self.assertEqual(balance.credited, 540)
+        self.assertEqual((balance.credited, balance.spent), (600, 60))
         self.assertEqual(balance.reserved, 0)
 
     def test_unclear_after_settlement_is_refused(self):
@@ -253,7 +311,7 @@ class StoreTest(unittest.TestCase):
         self.store.settle_lease("op-s", "lease-1", 5, NOW)
         with self.assertRaises(LeaseConflict):
             self.store.charge_unclear("op-u", "lease-1", NOW)
-        self.assertEqual(self.store.balance("ada").credited, 595)
+        self.assertEqual(self.store.balance("ada").spent, 5)
 
     # -- deadlines ---------------------------------------------------------
 

@@ -13,15 +13,26 @@ have that, and `tests/test_store.py` has the behaviour in executable form.
 ## Balance is derived, never stored
 
 ```
-available = sum(ledger.seconds for child) - sum(leases.reserved_seconds where open)
+credited  = sum of the ledger's positive rows          (everything ever given)
+spent     = minus the sum of its negative rows         (everything ever booked)
+balance   = credited - spent
+available = balance - sum(leases.reserved_seconds where open)
 ```
 
 A stored balance would be a second source of truth for the same number. Two
 copies of a number eventually disagree, and the disagreement surfaces at the
 worst moment — after a crash, during a migration, in a support question nobody
-can answer. `Balance` is computed on every read and carries `credited`,
+can answer. `Balance` is computed on every read and carries `credited`, `spent`,
 `reserved` and `available` separately, because §4 requires parents to see the
 difference.
+
+`credited` and `spent` are **totals, not net figures.** A single net number
+answers none of the questions a parent asks: it cannot say how much was given
+(it shrinks with every block) and it cannot say how much was used (it is zero
+whenever nothing is reserved). Both were read as if they were net, and the
+result was ``show`` printing a "given" that fell by a quarter of an hour every
+quarter of an hour, and a "used" that stayed at zero through a whole evening of
+gaming. Totals cannot drift like that.
 
 `available` is the reservable figure, and it moves in steps: a running block is
 reserved whole, so free credit drops by a block at its start and then not at all

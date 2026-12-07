@@ -1,7 +1,15 @@
-screentime (0.4.6-1) unstable; urgency=medium
+screentime (0.4.7-1) unstable; urgency=medium
 
-  * client: the repeat line of a lasting outage counts attempts from the start
-    of the outage, not since the previous line.  "still cannot send hello after
-    60 attempts" every minute for an hour read like a stuck counter; it now
-    climbs 60, 120, 180 and shows how long the link has been down.
+  * admin: `show` printed a "used" of zero and a "given" that fell with every
+    block.  The balance carried a single net figure and it was read as if it
+    were two totals: "given" shrank as time was spent, and "used", computed as
+    given minus left, was zero whenever no block was running -- which is most
+    of the time.  `Balance` now carries `credited` and `spent` as separate
+    totals; `left` is unchanged, the numbers behind it now add up.
+  * store: `check` also reconciles the ledger against the leases table: a
+    booking no lease explains, or a settled lease that disagrees with what was
+    booked against it, now fails the check instead of vanishing into a balance
+    that looks plausible.
+  * wire: `credited_s` is documented as the gross total.  It had already been
+    the net one; no dashboard shipped against the old reading.
 

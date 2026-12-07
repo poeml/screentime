@@ -237,6 +237,9 @@ ada  Ada
     devices    ada-laptop (Ada's laptop)
 ```
 
+`given` is everything ever credited and does not fall as time is used; `used`
+is everything ever booked.  `left = given - used`, rounded to the second.
+
 `grant` is the block length one request receives; the client renews by itself.
 `left` is the number a parent watches: unreserved credit **plus** the block
 now running, so it ticks down every second.  The second line says how much of
@@ -259,9 +262,19 @@ screentime-admin check         # refuse to let a bad ledger look like a quiet on
 ```
 
 `leases` prints `no leases yet` plus the two commands to fix that when no device
-has ever been granted time.  `check` exits non-zero and names the row when a
-reservation does not cover its own window, or when a window starts in the
-future by this boot's clock — the two ways a ledger can lie.
+has ever been granted time.
+
+`check` exits non-zero and names the row when the ledger cannot be right:
+
+- a reservation that does not cover its own window, or a window that starts in
+  the future by this boot's clock;
+- a booking that no lease accounts for — time gone from the balance with
+  nothing to explain it, which is the only failure mode that looks entirely
+  healthy from the outside;
+- a settled lease that says it used a different number of seconds than was
+  booked against it.
+
+Run it after an upgrade, after a repair, and whenever a balance surprises you.
 
 ## 4. A client on a child's machine
 

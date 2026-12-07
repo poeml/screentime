@@ -165,13 +165,24 @@ class ReusedOperationId(StoreError):
 class Balance:
     """What a child has, in seconds.
 
+    ``credited`` is everything ever given, ``spent`` everything ever booked
+    against it.  Both are totals, not net figures -- a single net number cannot
+    answer "how much was given?", and reading one as if it were the other made
+    ``screentime-admin show`` print a total that shrank with every block.
+
     ``available`` is what may still be reserved; ``reserved`` is bound by open
     leases and will either be spent or released when they settle.
     """
 
     child_id: str
     credited: int
+    spent: int
     reserved: int
+
+    @property
+    def balance(self) -> int:
+        """Given minus spent: what is left, ignoring running blocks."""
+        return self.credited - self.spent
 
     @property
     def available(self) -> int:
@@ -181,7 +192,7 @@ class Balance:
         more, even though they have not been used either.  For the figure a
         parent watches, see :meth:`Store.left`.
         """
-        return self.credited - self.reserved
+        return self.balance - self.reserved
 
 
 @dataclass(frozen=True)
@@ -402,17 +413,22 @@ class Store:
 
     def balance(self, child_id: str) -> Balance:
         row = self._conn.execute(
-            "SELECT COALESCE(SUM(seconds), 0) FROM ledger WHERE child_id = ?",
+            "SELECT COALESCE(SUM(CASE WHEN seconds > 0 THEN seconds END), 0),"
+            "       COALESCE(SUM(CASE WHEN seconds < 0 THEN -seconds END), 0)"
+            "  FROM ledger WHERE child_id = ?",
             (child_id,),
         ).fetchone()
         credited = int(row[0])
+        spent = int(row[1])
         row = self._conn.execute(
             "SELECT COALESCE(SUM(reserved_seconds), 0) FROM leases "
             "WHERE child_id = ? AND state = ?",
             (child_id, LEASE_OPEN),
         ).fetchone()
         reserved = int(row[0])
-        return Balance(child_id=child_id, credited=credited, reserved=reserved)
+        return Balance(
+            child_id=child_id, credited=credited, spent=spent, reserved=reserved
+        )
 
     # -- policy ------------------------------------------------------------
 
@@ -753,6 +769,56 @@ class Store:
         ).fetchall()
         for row in rows:
             problems.append(f"lease {row['lease_id']}: booked more than once")
+        problems.extend(self.booking_problems())
+        return problems
+
+    def booking_problems(self) -> list[str]:
+        """Ledger bookings that the leases table does not account for.
+
+        Every second spent is booked once, against the lease that spent it, and
+        a settled lease records the same number.  The two can drift apart in one
+        direction only -- the ledger is append-only and cannot be edited, while a
+        lease row can be lost by a migration or a hand-run repair.  When they
+        disagree, the balance is wrong and nothing else looks broken: ``check``
+        is how that gets noticed.
+        """
+        problems: list[str] = []
+        rows = self._conn.execute(
+            "SELECT l.lease_id AS lease_id, -SUM(l.seconds) AS booked,"
+            "       (SELECT s.settled_seconds FROM leases s"
+            "         WHERE s.lease_id = l.lease_id) AS settled"
+            "  FROM ledger l"
+            " WHERE l.seconds < 0 AND l.lease_id IS NOT NULL"
+            " GROUP BY l.lease_id"
+        ).fetchall()
+        seen: set[str] = set()
+        for row in rows:
+            lease_id = row["lease_id"]
+            seen.add(lease_id)
+            booked = int(row["booked"])
+            settled = row["settled"]
+            if settled is None:
+                problems.append(
+                    f"lease {lease_id}: {booked}s booked against it, but there is "
+                    f"no such lease -- that time is gone from the balance and "
+                    f"nothing explains it"
+                )
+            elif int(settled) != booked:
+                problems.append(
+                    f"lease {lease_id}: used {int(settled)}s but "
+                    f"{booked}s was booked ({booked - int(settled):+d}s)"
+                )
+        for row in self._conn.execute(
+            "SELECT lease_id, settled_seconds FROM leases WHERE state = ? "
+            "AND settled_seconds > 0",
+            (LEASE_SETTLED,),
+        ).fetchall():
+            if row["lease_id"] not in seen:
+                problems.append(
+                    f"lease {row['lease_id']}: says it used "
+                    f"{int(row['settled_seconds'])}s, but nothing was booked -- "
+                    f"the balance is too high by that much"
+                )
         return problems
 
     # -- internals ---------------------------------------------------------

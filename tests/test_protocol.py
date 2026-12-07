@@ -163,7 +163,7 @@ class KeeperTest(unittest.TestCase):
         self.assertEqual(len(settled), 1)
         self.assertEqual(settled[0]["used_seconds"], CHUNK)
         balance = self.store.balance("ada")
-        self.assertEqual(balance.credited, BUDGET - CHUNK)
+        self.assertEqual(balance.spent, CHUNK)
         self.assertEqual(balance.reserved, 0)
 
     def test_a_monotonic_deadline_would_have_given_the_suspend_away_for_free(self):
@@ -183,7 +183,7 @@ class KeeperTest(unittest.TestCase):
         self.clock.advance(23)
         self.keeper.report_used(lease_id, 23)
         balance = self.store.balance("ada")
-        self.assertEqual(balance.credited, BUDGET - 23)
+        self.assertEqual(balance.spent, 23)
         self.assertEqual(balance.reserved, 0)
         self.assertEqual(self.store.lease(lease_id).state, "settled")
 
@@ -207,7 +207,7 @@ class KeeperTest(unittest.TestCase):
         self.beat("op-2")  # two chunks reserved
         self.clock.suspend(600)
         self.keeper.sweep()
-        self.assertEqual(self.store.balance("ada").credited, BUDGET - 2 * CHUNK)
+        self.assertEqual(self.store.balance("ada").spent, 2 * CHUNK)
 
     # -- restarts ----------------------------------------------------------
 
@@ -265,7 +265,7 @@ class KeeperTest(unittest.TestCase):
         clock.suspend(CHUNK + 60)
         store2 = Store(path)
         self.assertEqual(len(LeaseKeeper(store2, clock, ttl=CHUNK).recover()), 1)
-        self.assertEqual(store2.balance("ada").credited, BUDGET - CHUNK)
+        self.assertEqual(store2.balance("ada").spent, CHUNK)
         store2.close()
 
     # -- revocation --------------------------------------------------------
@@ -287,7 +287,7 @@ class KeeperTest(unittest.TestCase):
         self.clock.suspend(CHUNK + 60)
         self.assertEqual(len(self.keeper.sweep()), 1)
         self.assertEqual(self.keeper.sweep(), [])
-        self.assertEqual(self.store.balance("ada").credited, BUDGET - CHUNK)
+        self.assertEqual(self.store.balance("ada").spent, CHUNK)
 
     def test_invariants_hold_after_every_scenario(self):
         self.beat()

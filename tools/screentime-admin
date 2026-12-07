@@ -239,7 +239,7 @@ def cmd_check(args) -> int:
     """Look for a ledger that cannot be right.  Reads only."""
     store = open_store(args)
     now = clock.sample().boottime
-    problems = store.lease_problems(now)
+    problems = store.lease_problems(now) + store.check_invariants()
     for row in store._conn.execute(
         "SELECT child_id, SUM(seconds) AS total FROM ledger GROUP BY child_id"
     ):
@@ -250,7 +250,7 @@ def cmd_check(args) -> int:
                 f"-- the account is overdrawn"
             )
     if not problems:
-        print(f"ok  schema {store.schema_version}, no lease contradicts its window")
+        print(f"ok  schema {store.schema_version}, every booking matches its lease")
         return 0
     for problem in problems:
         print(f"BAD {problem}")
