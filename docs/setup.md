@@ -342,6 +342,39 @@ A suspended laptop that wakes up past several marks does not get a burst of
 them: it gets one honest line with the time that is actually left, and the
 skipped marks count as said.
 
+**When the first one comes.** With the defaults and four hours of credit, the
+first popup is at **two hours** left (`status_from_minutes`), then every
+fifteen minutes, and from fifteen minutes on the warnings take over: 15, 5 and
+1. Nothing appears before that, however long the child has been at the screen.
+That is why "I have seen no notification" is the expected answer for the first
+two hours of a fresh account.
+
+**Test it now, not in two hours:**
+
+```bash
+sudo screentime-client --notify-test
+```
+
+```
+ok  delivered as ada over unix:path=/run/user/1000/bus
+```
+
+or the reason, for example:
+
+```
+FAILED  not delivered: notify-send exited 1: Cannot autolaunch D-Bus without X11 $DISPLAY
+```
+
+The same call, with the outcome kept instead of swallowed, so a countdown that
+cannot be delivered says so once instead of pretending. In the journal, a
+warning that did not arrive reads `notification not delivered (…)` and one that
+did reads `notification delivered to ada` — the two are distinguishable
+afterwards, which they were not before 0.4.10.
+
+The channel is looked up at every send, not once at start-up: a client that
+begins before the user's session bus exists would otherwise stay silent for the
+whole session.
+
 ## 5. Home Assistant
 
 Follow **[home-assistant.md](home-assistant.md)**: one certificate, one MQTT
@@ -396,6 +429,8 @@ sudo journalctl -u screentime-client -u screentime-server --since "1 hour ago" |
 | server says `active (running)` but answers no client; `ss` shows CLOSE-WAIT with unread bytes | before 0.4.8: a restarted client re-sent `<device>/hello/1`, the store refused the reused id, and the exception killed paho's network thread. The socket stayed open, the process looked healthy. Upgrade |
 | `journalctl --since "23:20"` says *No entries* although the log has them | a bare time means today. Use a full date: `--since "2026-12-07 23:20"` |
 | `cannot read logind: loginctl list-sessions was killed by SIGTERM` | the stop killed the child along with the service. Harmless when it appears at the same second as `Stopping`; before 0.4.9 it also made the client say `session ended`, which was not true |
+| no notification ever, and `journalctl \| grep notification` is empty | nothing is due yet: the first popup comes at `status_from_minutes` before the end, not at start-up. Test with `screentime-client --notify-test` |
+| `notification not delivered: notify-send exited 1` | no notification daemon on the session bus, or the message reached the wrong bus. `notify-send` must run as the user, with `DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/<uid>/bus` |
 | `cannot read logind (attempt 31)` in a run | logind is not answering. Time keeps being charged and a lock still happens, from the last session id that was seen |
 | `session ended, client stopped` while someone is logged in | only logged when logind *answered* that no session is left. If the logind read failed, the loop says so instead |
 | client says *connected*, ledger stays at the credited balance | the server is not running. The broker accepts the request and nobody answers it; `screentime-admin leases` is the fastest way to see this |

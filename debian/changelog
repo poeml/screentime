@@ -1,18 +1,19 @@
-screentime (0.4.9-1) unstable; urgency=medium
+screentime (0.4.10-1) unstable; urgency=medium
 
-  * client: an unreadable logind no longer ends the session.  The lookup
-    folded every failure into "no session", and the loop concluded the child
-    had logged out: it said goodbye -- which settles the block and stops the
-    clock -- and reported "session ended" for an event that had not happened.
-    A logind that is slow, busy or killed by a shutdown is now its own case:
-    the client is kept, time keeps being charged, and the journal says what
-    actually went wrong.  This is also the shortest way out of being measured,
-    so it is not left to chance.
-  * client: the lock still happens when logind cannot be read at that moment.
-    The session id last seen is used instead of giving up, since failing to
-    look a session up is no reason to leave it unlocked.
-  * logind: a loginctl killed by a signal is named, not numbered.  On a stop
-    the message was "loginctl list-sessions failed (-15):" -- an empty reason
-    after a colon, which reads as a fault of logind rather than an artefact of
-    shutting down.
+  * client: --notify-test sends one notification immediately and reports
+    whether it arrived.  Waiting two hours to find out whether the countdown
+    works is not a way to set something up.
+  * notify: the delivery is checked instead of assumed.  notify-send exits
+    non-zero when no notification daemon is on the bus, and the exit status
+    was dropped, so the journal said "notification for ..." while nothing
+    appeared and the two cases were indistinguishable afterwards.  A failed
+    delivery is now a warning naming the reason, a successful one a line
+    saying so.
+  * notify: the channel is looked up on every send rather than once at
+    start-up.  A client that began before the user's session bus existed
+    stayed log-only for the whole session, which is exactly the moment it
+    does (a fresh login, a boot).
+  * notify: notify-send is given a PATH and XDG_RUNTIME_DIR alongside the bus
+    address.  It is run as the user, from a root service, with an environment
+    that otherwise held only DBUS_SESSION_BUS_ADDRESS.
 

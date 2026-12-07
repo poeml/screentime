@@ -268,3 +268,92 @@ def test_says_so_when_the_request_goes_unanswered(caplog):
             client.tick()
             clock.t += 30
     assert len([r for r in caplog.records]) == 1
+
+
+# -- delivery, as opposed to the decision to notify ------------------------
+
+
+def test_a_notification_that_was_not_delivered_is_not_reported_as_one(monkeypatch, caplog):
+    """notify-send exits non-zero when no notification daemon is on the bus.
+
+    The client logged "notification for ..." and the exit status was dropped,
+    so the journal said a warning had been shown while nothing appeared on the
+    screen -- and there was no way to tell the two apart afterwards.
+    """
+    from screentime import notify
+
+    class Result:
+        returncode = 1
+        stderr = "Cannot autolaunch D-Bus without X11 $DISPLAY"
+
+    monkeypatch.setattr(notify.shutil, "which", lambda name: "/usr/bin/notify-send")
+    monkeypatch.setattr(notify.pwd, "getpwnam", lambda user: type("P", (), {"pw_uid": 1000}))
+    monkeypatch.setattr(notify.os.path, "exists", lambda path: True)
+    monkeypatch.setattr(notify.subprocess, "run", lambda *a, **k: Result())
+
+    send = notify.desktop_notifier("ada")
+    with caplog.at_level("WARNING", logger="screentime.notify"):
+        send("Screen time", "Only 5 minutes of screen time left.")
+    failed = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert failed and "not delivered" in failed[0]
+    assert "D-Bus" in failed[0]
+
+
+def test_the_channel_is_looked_up_on_every_send(monkeypatch):
+    """A session bus that appears after start-up must still be used.
+
+    Deciding once, at client start, meant a client that began before the
+    user's bus existed stayed log-only for the whole session.
+    """
+    from screentime import notify
+
+    calls = []
+    monkeypatch.setattr(notify.shutil, "which", lambda name: "/usr/bin/notify-send")
+    monkeypatch.setattr(notify.pwd, "getpwnam", lambda user: type("P", (), {"pw_uid": 1000}))
+    present = {"value": False}
+    monkeypatch.setattr(notify.os.path, "exists", lambda path: present["value"])
+
+    class Result:
+        returncode = 0
+        stderr = ""
+
+    def run(*args, **kwargs):
+        calls.append(args[0])
+        return Result()
+
+    monkeypatch.setattr(notify.subprocess, "run", run)
+    send = notify.desktop_notifier("ada")
+    send("Screen time", "one")
+    assert calls == [], "no bus yet, nothing sent"
+    present["value"] = True
+    send("Screen time", "two")
+    assert len(calls) == 1, "the bus appeared, so the next send went out"
+
+
+def test_notify_test_reports_failure_and_succeeds_only_when_delivered(tmp_path):
+    """``screentime-client --notify-test`` must not claim success it lacks."""
+    import contextlib
+    import io
+
+    from screentime import daemon, notify
+
+    config = tmp_path / "client.toml"
+    config.write_text(
+        '[client]\nchild="ada"\ndevice="laptop"\nuser="ada"\n'
+        '[broker]\nhost="broker.example.org"\n'
+    )
+    saved = notify.deliver
+    try:
+        out = io.StringIO()
+        notify.deliver = lambda user, summary, body: (True, "delivered as ada")
+        with contextlib.redirect_stdout(out):
+            code = daemon.client_main(["--notify-test", "--config", str(config)])
+        assert code == 0 and "ok " in out.getvalue()
+
+        notify.deliver = lambda user, summary, body: (False, "notify-send exited 1")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = daemon.client_main(["--notify-test", "--config", str(config)])
+        assert code == 1 and "FAILED" in out.getvalue()
+    finally:
+        notify.deliver = saved

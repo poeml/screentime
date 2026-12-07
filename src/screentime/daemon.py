@@ -25,6 +25,7 @@ import time
 
 from . import config as configuration
 from . import enforce, logind
+from . import notify
 from .notify import desktop_notifier
 from .client import Client
 from .clock import sample
@@ -123,6 +124,11 @@ def client_main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="report what would happen, lock nothing",
     )
+    parser.add_argument(
+        "--notify-test",
+        action="store_true",
+        help="send one notification now and exit; says whether it arrived",
+    )
     args = parser.parse_args(argv)
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
@@ -130,6 +136,19 @@ def client_main(argv: list[str] | None = None) -> int:
     )
 
     config = configuration.load_client(configuration.Path(args.config))
+
+    if args.notify_test:
+        # A countdown that only shows itself an hour before the end is one you
+        # cannot test when you set it up.  This is the same call the client
+        # makes, with the outcome reported instead of swallowed.
+        ok, detail = notify.deliver(
+            config.user,
+            config.notifications.title,
+            "This is a test. Screen time warnings will look like this.",
+        )
+        print(("ok  " if ok else "FAILED  ") + detail)
+        return 0 if ok else 1
+
     clock = SystemClock()
 
     #: The session the loop last saw.  Needed when the lock has to happen at a
