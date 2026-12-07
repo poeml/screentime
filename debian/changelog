@@ -1,3 +1,17 @@
+screentime (0.3.3-1) unstable; urgency=medium
+
+  * tmpfiles: drop /var/lib/screentime.  The server unit has DynamicUser plus
+    StateDirectory=screentime, so systemd owns that path and makes it a symlink
+    to private/screentime; the tmpfiles rule tried to create a plain directory
+    over it and made systemd-tmpfiles warn on every upgrade.
+  * client unit: drop ReadWritePaths=/var/lib/screentime.  The client writes
+    nothing there, and on a child's machine -- where no server ever ran -- the
+    missing path would have kept the unit from starting.
+  * deployment.md: say that /var/lib/screentime is systemd's symlink and where
+    the ledger really is.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Mon, 07 Dec 2026 13:05:00 +0100
+
 screentime (0.3.2-1) unstable; urgency=medium
 
   * broker-setup: explain the three names (certificate id, --child account,

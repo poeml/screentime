@@ -223,6 +223,18 @@ machines, where the server is not wanted.
 The unit runs under `DynamicUser=yes` with `StateDirectory=screentime`, so the
 ledger lives in `/var/lib/screentime/` and nothing outside it is writable.
 
+That is a symlink systemd creates: `DynamicUser` puts the real directory in
+`/var/lib/private/screentime/` and points `/var/lib/screentime` at it, so the
+service's throwaway UID cannot reach anything next to it.  Do not create
+`/var/lib/screentime` yourself with `mkdir` or a tmpfiles rule -- systemd owns
+that path, and a plain directory in its place would be both a surprise and a
+harmless-looking warning in `systemd-tmpfiles` every upgrade.  To read the
+ledger, use the private path:
+
+```bash
+sudo sqlite3 /var/lib/private/screentime/ledger.db '.tables'
+```
+
 ## A client on a child's machine
 
 ```bash

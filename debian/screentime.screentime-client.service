@@ -29,7 +29,6 @@ LockPersonality=yes
 # loginctl talks over the system bus, and the broker connection needs TCP.
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 SystemCallArchitectures=native
-ReadWritePaths=/var/lib/screentime
 
 [Install]
 WantedBy=multi-user.target
