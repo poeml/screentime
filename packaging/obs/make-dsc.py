@@ -54,6 +54,14 @@ def parse_changelog(text: str) -> tuple[str, str, str]:
     m = re.match(r"^(\S+) \(([^)]+)\) (\S+);", first)
     if not m:
         raise SystemExit(f"cannot parse debian/changelog: {first!r}")
+    if "\n -- " not in text:
+        # A changelog without a trailer builds, installs and runs, and every
+        # tool that reads it (apt-listchanges, reportbug, the archive) treats
+        # the entry as malformed.  Cheap to check here, invisible later.
+        raise SystemExit(
+            "debian/changelog has no ' -- Name <mail>  Date' trailer; "
+            "the last entry is unterminated"
+        )
     return m.group(1), m.group(2), m.group(3)
 
 
