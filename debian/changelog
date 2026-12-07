@@ -1,6 +1,8 @@
-screentime (0.3.0-2) unstable; urgency=medium
+screentime (0.3.2-1) unstable; urgency=medium
 
-  * broker-setup: the broker runs as user "mosquitto" but the key file and the
+  * broker-setup: explain the three names (certificate id, --child account,
+    --device) in a --help text, and print the topics a new certificate is
+    pinned to.  No behaviour change.
     ACL were 600/700 root-only, so mosquitto could not read them and exited
     with status 13 (EACCES).  Both are now 640 root:mosquitto, as Debian's own
     broker packaging does.

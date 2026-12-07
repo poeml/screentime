@@ -12,6 +12,8 @@ set -euo pipefail
 
 DIR=/etc/mosquitto/screentime
 STATE=/var/lib/mosquitto-screentime
+TOPIC_ROOT=screentime
+PROTOCOL=1
 HOST=
 CHILD=
 DEVICE=
@@ -114,6 +116,14 @@ cmd_client() {
       printf '%s %s %s\n' "$CHILD" "$DEVICE" "$id" >>"$DIR/devices"
       write_acl
       reload_if_running
+    fi
+    if [ "$principal" = no ]; then
+        # Show what this certificate is pinned to.  --child and --device are not
+        # labels: they are the topic path the server reads the account by, and
+        # reissuing under a different name is the only way to change them.
+        say "this certificate may only use:"
+        say "  $TOPIC_ROOT/v$PROTOCOL/$CHILD/$DEVICE/up"
+        say "  $TOPIC_ROOT/v$PROTOCOL/$CHILD/$DEVICE/down"
     fi
     say "copy $DIR/$id.crt and $DIR/$id.key to the device, plus $DIR/ca.crt"
 }
@@ -307,7 +317,34 @@ cmd_check() {
 
 # ---------------------------------------------------------------- args
 
-[ $# -gt 0 ] || { sed -n '3,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() {
+    cat <<'EOF'
+broker-setup.sh init   --host <dns-name> [--install]
+    Create the CA, the broker certificate and the mosquitto configuration.
+    <dns-name> is the name clients dial (bramble.poeml.de).
+
+broker-setup.sh client <id> [--child <account> --device <name>]
+    Issue one certificate.  Three different names are involved:
+
+    <id>        certificate name and MQTT username.  Free choice, only has to
+                be unique and use A-Za-z0-9._- .  Never appears in the ledger.
+    --child     the account the time is booked on.  Goes literally into the
+                topic screentime/v1/<child>/<device>/... -- it must match the
+                account name the server and the parents use.
+    --device    which device of that child this is; appears in the parents'
+                view (laptop, desktop, tablet).
+
+    The fixed identities "server" and "homeassistant" take no --child/--device:
+    their rights come from fixed blocks in the ACL.  Those two names are not
+    free.
+
+broker-setup.sh revoke <id>     Remove a certificate and its ACL block.
+broker-setup.sh check           Verify what was written, as the broker user.
+EOF
+}
+
+[ $# -gt 0 ] || { usage; exit 2; }
+case "$1" in -h|--help|help) usage; exit 0;; esac
 CMD=$1; shift
 while [ $# -gt 0 ]; do
     case "$1" in
