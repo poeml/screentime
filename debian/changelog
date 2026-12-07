@@ -1,3 +1,13 @@
+screentime (0.3.7-1) unstable; urgency=medium
+
+  * README: rewritten as a first page -- what it is in three sentences, how to
+    install, and where to read on; the probe and packaging detail moved to
+    where it belongs.
+  * docs/README.md: an index, so landing in docs/ points somewhere.  Both
+    ship in the package.
+
+ -- Peter Poeml <peter@poeml.de>  Mon, 07 Dec 2026 15:20:00 +0100
+
 screentime (0.3.6-1) unstable; urgency=medium
 
   * docs/setup.md: the whole setup as an ordered checklist -- adding the
