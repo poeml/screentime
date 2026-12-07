@@ -44,6 +44,8 @@ log = logging.getLogger("screentime.client")
 #: keeps the session alive meanwhile, so this only bounds how stale the client's
 #: picture of its budget can get.
 RETRY_SECONDS = 30.0
+#: Retries before saying out loud that the request goes unanswered (90 s).
+UNANSWERED_TRIES = 3
 
 
 class Link(Protocol):
@@ -97,6 +99,9 @@ class Client:
 
         self._pending_id: str | None = None
         self._pending_at: float = 0.0
+        self._pending_since: float = 0.0
+        self._pending_tries = 0
+        self._warned_unanswered = False
         self._counter = 0
 
         # Warnings are the courtesy of the meter: they say what the deadline
@@ -201,13 +206,19 @@ class Client:
 
     def _fire(self, mark: float | None, remaining: float) -> None:
         if mark in self._warn_seconds:
-            body = f"Only {self._minutes(mark)} minutes of screen time left."
+            body = f"Only {self._quantity(mark)} of screen time left."
         elif mark is not None:
-            body = f"Screen time remaining: {self._minutes(mark)} minutes."
+            body = f"Screen time remaining: {self._quantity(mark)}."
         else:
-            body = f"Screen time remaining: {self._minutes(remaining)} minutes."
+            body = f"Screen time remaining: {self._quantity(remaining)}."
         log.info("notifying: %s", body)
         self._notify_hook(self._notice_title, body)
+
+    @classmethod
+    def _quantity(cls, seconds: float) -> str:
+        """Minutes, in words a child reads without noticing the wrong plural."""
+        minutes = cls._minutes(seconds)
+        return "1 minute" if minutes == 1 else f"{minutes} minutes"
 
     @staticmethod
     def _minutes(seconds: float) -> int:
@@ -219,6 +230,22 @@ class Client:
         if self._pending_id is None:
             self._counter += 1
             self._pending_id = f"{self.device_id}/{kind}/{self._counter}"
+            self._pending_since = now
+            self._pending_tries = 0
+            self._warned_unanswered = False
+        else:
+            self._pending_tries += 1
+            # Publishing into a broker that nobody listens on is silent: the
+            # transport is up, the request leaves, no answer comes back.  One
+            # sentence after a minute and a half names the likely culprit
+            # instead of leaving a client that looks connected and does nothing.
+            if self._pending_tries == UNANSWERED_TRIES and not self._warned_unanswered:
+                self._warned_unanswered = True
+                log.warning(
+                    "no answer to %s after %.0fs - is screentime-server running "
+                    "and connected to this broker?",
+                    kind, now - self._pending_since,
+                )
         self._pending_at = now
         request = wire.message(
             kind,
@@ -253,6 +280,8 @@ class Client:
 
     def on_lease(self, message: dict[str, Any]) -> None:
         self._pending_id = None  # whatever it was, it has been answered
+        self._pending_tries = 0
+        self._warned_unanswered = False
         now = self.clock.boottime()
         action = message.get("action")
 

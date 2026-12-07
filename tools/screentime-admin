@@ -43,6 +43,24 @@ def seconds(text: str) -> int:
     return total
 
 
+def human(seconds_value: float) -> str:
+    """Say a duration the way a parent reads it: 4h 00m, 15m, 1m 30s.
+
+    Seconds are exact and unreadable.  Two units are enough for any balance a
+    person looks at; the ledger keeps the count, this only renders it.
+    """
+    total = int(round(seconds_value))
+    if total <= 0:
+        return "0m"
+    hours, rest = divmod(total, 3600)
+    minutes, secs = divmod(rest, 60)
+    if hours:
+        return f"{hours}h {minutes:02d}m"
+    if secs and minutes < 10:
+        return f"{minutes}m {secs:02d}s"
+    return f"{minutes}m"
+
+
 def op() -> str:
     return uuid.uuid4().hex
 
@@ -84,9 +102,10 @@ def cmd_show(args) -> int:
         ]
         print(f"{child_id}  {row['display_name']}"
               f"{'  [blocked]' if row['blocked'] else ''}")
-        print(f"    available  {balance.available}s"
-              f"  (credited {balance.credited}s, reserved {balance.reserved}s)")
-        print(f"    grant      {chunk}s per block" if chunk else
+        print(f"    available  {human(balance.available)}"
+              f"  (credited {human(balance.credited)},"
+              f" reserved {human(balance.reserved)})")
+        print(f"    grant      {human(chunk)} per block" if chunk else
               "    grant      server default")
         print(f"    devices    {', '.join(devices) if devices else '-'}")
     unpaired = store._conn.execute(
@@ -97,6 +116,37 @@ def cmd_show(args) -> int:
         print("\ndevices not allowed for any child (no certificate will work):")
         for d in unpaired:
             print(f"  {d['device_id']}  {d['display_name']}")
+    return 0
+
+
+def cmd_leases(args) -> int:
+    """The recent past, in minutes: what was granted, what it cost."""
+    store = open_store(args)
+    query = (
+        "SELECT child_id, device_id, reserved_seconds, settled_seconds, state, opened_at "
+        "FROM leases"
+    )
+    params: list[object] = []
+    if args.child:
+        query += " WHERE child_id = ?"
+        params.append(args.child)
+    query += " ORDER BY opened_at DESC LIMIT ?"
+    params.append(args.limit)
+    rows = store._conn.execute(query, params).fetchall()
+    if not rows:
+        print("no leases yet: no device has ever been granted time.")
+        print("If a client is connected, the server is not answering it:")
+        print("  systemctl status screentime-server")
+        print("  journalctl -u screentime-server -n 30 --no-pager")
+        return 0
+    print(f"{'opened':16}  {'child':8}  {'device':12}  {'granted':>8}  "
+          f"{'used':>8}  state")
+    for row in rows:
+        opened = str(row["opened_at"]).replace("T", " ")[:16]
+        used = row["settled_seconds"]
+        print(f"{opened:16}  {row['child_id']:8.8}  {row['device_id']:12.12}  "
+              f"{human(row['reserved_seconds']):>8}  "
+              f"{human(used) if used is not None else '-':>8}  {row['state']}")
     return 0
 
 
@@ -139,7 +189,8 @@ def cmd_credit(args) -> int:
     except StoreError as exc:
         raise SystemExit(f"screentime-admin: {exc}")
     balance = store.balance(args.child)
-    print(f"credited {args.seconds}s to {args.child}; available {balance.available}s")
+    print(f"credited {human(args.seconds)} to {args.child};"
+          f" available {human(balance.available)}")
     return 0
 
 
@@ -149,7 +200,7 @@ def cmd_policy(args) -> int:
         store.set_policy(op(), args.child, args.seconds)
     except StoreError as exc:
         raise SystemExit(f"screentime-admin: {exc}")
-    print(f"{args.child} receives time in blocks of {args.seconds}s")
+    print(f"{args.child} receives time in blocks of {human(args.seconds)}")
     return 0
 
 
@@ -169,6 +220,11 @@ def main(argv=None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("show", help="accounts, balances, pairings").set_defaults(func=cmd_show)
+
+    p = sub.add_parser("leases", help="recent grants and what they cost")
+    p.add_argument("child", nargs="?")
+    p.add_argument("--limit", type=int, default=10)
+    p.set_defaults(func=cmd_leases)
 
     child = sub.add_parser("child", help="child accounts")
     child_sub = child.add_subparsers(dest="action", required=True)

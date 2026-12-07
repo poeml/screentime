@@ -290,3 +290,6 @@ stay with `screentime-admin` on the server.
 | certificate rejected | `--hostname` at issue time is not the name in `client.toml` |
 | every upgrade warns `already exists and is not a directory` | a plain `/var/lib/screentime` was created by hand; remove it and let systemd own the path |
 | `screentime-admin` says *no such account* but the client still connects | the client talks to the broker; the account lives on the server. Two different machines, two different failures |
+| client says *connected*, ledger stays at the credited balance | the server is not running. The broker accepts the request and nobody answers it; `screentime-admin leases` is the fastest way to see this |
+| `no answer to hello after 90s - is screentime-server running?` | exactly that. `systemctl status screentime-server`, then `journalctl -u screentime-server -n 30` |
+| client keeps the old version after `apt upgrade` | fixed in 0.4.1; before that, `systemctl restart screentime-client` by hand |

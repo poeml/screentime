@@ -93,7 +93,7 @@ def test_status_reports_then_warnings_in_order():
     client.tick()
     assert len(notices) == 4
     assert "5 minutes" in notices[2][1]
-    assert "1 minutes" in notices[3][1]
+    assert "Only 1 minute of screen time left." in notices[3][1]
 
 
 def test_each_mark_fires_once():
@@ -166,3 +166,27 @@ def test_custom_thresholds_and_off_status():
     clock.t = client.deadline - 120 + 0.5
     client.tick()
     assert len(notices) == 1
+
+
+def test_says_so_when_the_request_goes_unanswered(caplog):
+    """A connected client publishing into a broker nobody listens on is silent.
+
+    Treating "no answer" as normal would leave the child's machine looking
+    connected while nothing is ever granted; after three retries the client
+    names the likely culprit -- once, not on every retry.
+    """
+    notices = []
+    client, clock = make_client(notices)
+    with caplog.at_level("WARNING", logger="screentime.client"):
+        for _ in range(4):
+            client.tick()
+            clock.t += 30
+        warned = [r.getMessage() for r in caplog.records]
+        assert len(warned) == 1
+        assert "no answer to hello" in warned[0]
+        assert "screentime-server" in warned[0]
+        # Still retrying, but no longer complaining.
+        for _ in range(4):
+            client.tick()
+            clock.t += 30
+    assert len([r for r in caplog.records]) == 1

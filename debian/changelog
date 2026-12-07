@@ -1,3 +1,21 @@
+screentime (0.4.1-1) unstable; urgency=medium
+
+  * admin: durations in hours and minutes, not seconds.  "available 4h 00m"
+    instead of "14400s"; credit, policy and show all speak the same way.
+  * admin: new `leases` - the recent grants with what each one cost, in
+    minutes.  When it prints "no leases yet" it says what that means: the
+    server is not answering the client.
+  * client: says so when a request goes unanswered.  A client publishing into
+    a broker whose server is down looked connected and did nothing; after
+    90 seconds it names the likely culprit, once per request.
+  * client: "Only 1 minute", not "1 minutes".
+  * packaging: restart screentime-client and screentime-server on upgrade.
+    dh_installsystemd only restarts units its own statefile calls enabled, so
+    a unit enabled by hand with systemctl kept running the old binary.
+  * docs: the two new failure signatures in setup.md.
+
+ -- Peter Poeml <peter@poeml.de>  Mon, 07 Dec 2026 23:40:00 +0100
+
 screentime (0.4.0-1) unstable; urgency=medium
 
   * client: a countdown the child can see.  Warnings at 15, 5 and 1 minute
