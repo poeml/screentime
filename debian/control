@@ -10,7 +10,6 @@ Homepage: https://github.com/poeml/screentime
 Package: screentime
 Architecture: all
 Depends: ${misc:Depends}, ${python3:Depends}, python3-paho-mqtt
-Recommends: libnotify-bin
 # libnotify-bin (notify-send) puts the countdown on the child's screen;
 # without it the warnings only go to the journal.
 # Until 0.2.0 the probe carried its own copy of the module; this package now
@@ -19,7 +18,7 @@ Recommends: libnotify-bin
 # exactly what happened on the first machine that tried the upgrade.
 Replaces: screentime-probe (<< 0.2.0)
 Breaks: screentime-probe (<< 0.2.0)
-Recommends: systemd
+Recommends: systemd, libnotify-bin
 Description: device-spanning screen time credits
  Part of the ScreenTime project: a child's screen time is one budget that
  follows the child from machine to machine.
