@@ -78,7 +78,7 @@ crash-looping.
 | ledger, leases, transport | **done**, tested |
 | one package, all roles | **done**, published from OBS |
 | locking on Debian 13 / GNOME | **in progress** (`docs/testplan-0.1.md`) |
-| Home Assistant discovery | not started |
+| Home Assistant dashboard | `docs/home-assistant.md` — sensors, template, automations |
 | desktop warnings and release requests | not started |
 
 Nothing here enforces anything by default. The gate order matters: if GNOME and

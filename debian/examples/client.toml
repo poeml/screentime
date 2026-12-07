@@ -13,6 +13,15 @@ user = "ada"
 # false only reports what it would do.  Start here.
 enforce = false
 
+# The countdown the child sees.  Warnings fire once at these minutes before
+# the deadline; status reports repeat on the wider rhythm while time runs.
+# Both only say what the deadline does anyway -- they never change it.
+# status_minutes = 0 turns the standing reports off.
+[client.notifications]
+warn_minutes = [15, 5, 1]
+status_minutes = 15
+title = "Screen time"
+
 [broker]
 host = "broker.example.org"
 port = 8883

@@ -32,17 +32,41 @@ class ConfigError(ValueError):
 
 
 @dataclass
+class NotificationsConfig:
+    """How much of a countdown the child gets to see.
+
+    Warnings fire once, at fixed minutes before the deadline.  Status reports
+    repeat on a wider rhythm while a lease runs.  Neither changes what the
+    deadline does; they only say it in advance.
+    """
+
+    warn_minutes: list[float] = field(default_factory=lambda: [15.0, 5.0, 1.0])
+    status_minutes: float = 15.0
+    title: str = "Screen time"
+
+    def validate(self) -> "NotificationsConfig":
+        bad = [m for m in self.warn_minutes if m <= 0]
+        if bad:
+            raise ConfigError(f"warn_minutes must be positive, got {bad}")
+        if self.status_minutes < 0:
+            raise ConfigError("status_minutes must be 0 (off) or positive")
+        return self
+
+
+@dataclass
 class ClientConfig:
     child: str = ""
     device: str = ""
     user: str = ""
     enforce: bool = False
+    notifications: NotificationsConfig = field(default_factory=NotificationsConfig)
     broker: dict = field(default_factory=dict)
 
     def validate(self) -> "ClientConfig":
         missing = [name for name in ("child", "device") if not getattr(self, name)]
         if missing:
             raise ConfigError(f"missing in client config: {', '.join(missing)}")
+        self.notifications.validate()
         if self.enforce and not self.user:
             raise ConfigError(
                 "enforce = true needs user = : without knowing which login to "
@@ -93,7 +117,19 @@ def _split(path: Path, section: str) -> tuple[dict, dict]:
 
 def load_client(path: Path = CLIENT_CONFIG) -> ClientConfig:
     data, broker = _split(path, "client")
-    config = ClientConfig(broker=broker, **{k: v for k, v in data.items() if k in ClientConfig.__dataclass_fields__})
+    # Notification keys are pulled out and grouped: one table in the file,
+    # one object in the code.  Unknown keys stay rejected, so a typo in
+    # warn_minutes is an error and not a silent default.
+    notice_keys = set(NotificationsConfig.__dataclass_fields__)
+    unknown = set(data) - set(ClientConfig.__dataclass_fields__) - notice_keys
+    if unknown:
+        raise ConfigError(f"{path}: unknown keys in [client]: {', '.join(sorted(unknown))}")
+    notice = NotificationsConfig(**{k: v for k, v in data.items() if k in notice_keys})
+    config = ClientConfig(
+        broker=broker,
+        notifications=notice,
+        **{k: v for k, v in data.items() if k in ClientConfig.__dataclass_fields__},
+    )
     return config.validate()
 
 

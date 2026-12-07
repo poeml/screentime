@@ -25,6 +25,7 @@ import time
 
 from . import config as configuration
 from . import enforce, logind
+from .notify import desktop_notifier
 from .client import Client
 from .clock import sample
 from .mqtt import BrokerSettings, MqttBroker, MqttLink, MqttUnavailable
@@ -177,7 +178,18 @@ def client_main(argv: list[str] | None = None) -> int:
                 time.sleep(10)
                 continue
             client = Client(
-                config.child, config.device, session.id, link, clock, lock=lock
+                config.child,
+                config.device,
+                session.id,
+                link,
+                clock,
+                lock=lock,
+                notify=desktop_notifier(config.user),
+                warn_seconds=[
+                    m * 60.0 for m in config.notifications.warn_minutes
+                ],
+                status_seconds=config.notifications.status_minutes * 60.0,
+                notice_title=config.notifications.title,
             )
             link.subscribe(
                 f"screentime/v1/{config.child}/{config.device}/down", client.on_message

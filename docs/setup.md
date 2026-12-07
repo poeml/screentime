@@ -272,20 +272,13 @@ become `true` — and then `user` must be set, because that is whose session end
 
 ## 5. Home Assistant
 
-Point the MQTT integration at a **second** connection to the broker: same host,
-port 8883, its own certificate (`homeassistant`).
+Follow **[home-assistant.md](home-assistant.md)**: one certificate, one MQTT
+integration, sensors, a ready-made dashboard and automations.
 
-Publish to `screentime/v1/<child>/cmd`:
-
-```json
-{"v":1,"type":"policy/set","id":"ha/1","chunk_s":7200}
-{"v":1,"type":"revoke","id":"ha/2","reason":"dinner"}
-{"v":1,"type":"unblock","id":"ha/3"}
-```
-
-Subscribe to `screentime/v1/<child>/state` — retained, so a restarted dashboard
-knows the balance immediately.  Every command is answered on `.../ack` with the
-same `id`.
+The dashboard reads.  It subscribes to `screentime/v1/state/<child>`
+(retained, so a restarted dashboard knows the balance at once); it has no
+permission to publish to the children's topics, so granting and blocking
+stay with `screentime-admin` on the server.
 
 ## Where it usually breaks
 

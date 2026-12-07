@@ -1,3 +1,14 @@
+screentime (0.4.0-1) unstable; urgency=medium
+
+  * client: a countdown the child can see.  Warnings at 15, 5 and 1 minute
+    before the lease ends, status reports every 15 minutes before that.
+    Both via notify-send in the child's session; configurable or off under
+    [client.notifications].  New module screentime.notify.
+  * docs: home-assistant.md, a setup guide with a ready-made dashboard
+    template for the parents' view.
+
+ -- Peter Poeml <peter@poeml.de>  Mon, 07 Dec 2026 23:10:00 +0100
+
 screentime (0.3.11-1) unstable; urgency=medium
 
   * broker-setup: "install" is not a command and never was; the server

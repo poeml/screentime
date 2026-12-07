@@ -72,6 +72,10 @@ class Client:
         link: Link,
         clock: Clock,
         lock: Callable[[str], None] | None = None,
+        notify: Callable[[str, str], None] | None = None,
+        warn_seconds: list[float] | None = None,
+        status_seconds: float = 900.0,
+        notice_title: str = "Screen time",
     ) -> None:
         self.child_id = child_id
         self.device_id = device_id
@@ -94,6 +98,25 @@ class Client:
         self._pending_id: str | None = None
         self._pending_at: float = 0.0
         self._counter = 0
+
+        # Warnings are the courtesy of the meter: they say what the deadline
+        # will do anyway.  They are fired once per lease, in descending order
+        # of urgency as the clock runs down.  ``status_seconds`` is the wider
+        # rhythm ("30 minutes left"); the 15-minute warning replaces the
+        # status message at the same mark, so the two never double up.
+        self._notify_hook = notify or (lambda title, body: log.info("%s: %s", title, body))
+        self._warn_seconds = sorted(
+            {float(s) for s in (warn_seconds or (15 * 60, 5 * 60, 1 * 60)) if s > 0},
+            reverse=True,
+        )
+        self._status_seconds = float(status_seconds)
+        self._notice_title = notice_title
+        self._fired: set[float] = set()
+        #: Highest remaining time seen since the last fresh grant.  A mark
+        #: fires when the remaining time crosses it downward -- that is,
+        #: ``remaining <= mark < peak``.  Without the peak, a mark far above
+        #: the remaining time would count as "reached" and fire at once.
+        self._peak = 0.0
 
     # -- what the state machine reports ------------------------------------
 
@@ -122,10 +145,73 @@ class Client:
             self._lock_hook("grant expired")
             return
 
+        self._check_notifications(now)
+
         if self.deadline is None:
             self._ask(wire.HELLO, now)
         elif self.remaining() <= self.chunk * RENEW_FRACTION:
             self._ask(wire.BEAT, now)
+
+    def _check_notifications(self, now: float) -> None:
+        """Fire each warning once as the remaining time crosses its mark."""
+        if self.deadline is None or self.locked:
+            return
+        remaining = self.remaining()
+        if remaining <= 0:
+            return
+        top_warn = self._warn_seconds[0] if self._warn_seconds else 0.0
+        marks = list(self._warn_seconds)
+        # Status reports sit one interval above the first warning and repeat
+        # every interval below it -- "30 minutes left", "45", and so on,
+        # downwards.  At the 15-minute mark the warning takes over.
+        if self._status_seconds > 0:
+            marks.extend(
+                m for m in self._status_marks()
+                if m > top_warn
+            )
+        crossed = [
+            mark for mark in sorted(marks, reverse=True)
+            if mark not in self._fired and remaining <= mark < self._peak
+        ]
+        if not crossed:
+            return
+        # Ticks normally arrive a second apart, so exactly one mark is crossed
+        # and it is announced.  When a whole stretch is skipped -- the client
+        # was suspended, the lease renewed in one step -- announcing the marks
+        # would be a burst of stale news, none of them true.  One plain
+        # report of the actual remaining time says it honestly instead.
+        for mark in crossed:
+            self._fired.add(mark)
+        if len(crossed) == 1:
+            self._fire(crossed[0], remaining)
+        else:
+            self._fire(None, remaining)
+
+    def _status_marks(self) -> list[float]:
+        """Status marks at multiples of the interval, lowest first."""
+        marks = []
+        step = self._status_seconds
+        if step <= 0:
+            return marks
+        mark = 2 * step
+        while mark < 24 * 3600:
+            marks.append(mark)
+            mark += step
+        return marks
+
+    def _fire(self, mark: float | None, remaining: float) -> None:
+        if mark in self._warn_seconds:
+            body = f"Only {self._minutes(mark)} minutes of screen time left."
+        elif mark is not None:
+            body = f"Screen time remaining: {self._minutes(mark)} minutes."
+        else:
+            body = f"Screen time remaining: {self._minutes(remaining)} minutes."
+        log.info("notifying: %s", body)
+        self._notify_hook(self._notice_title, body)
+
+    @staticmethod
+    def _minutes(seconds: float) -> int:
+        return max(1, int(round(seconds / 60)))
 
     def _ask(self, kind: str, now: float) -> None:
         if self._pending_id is not None and now - self._pending_at < RETRY_SECONDS:
@@ -185,6 +271,11 @@ class Client:
 
         if action == wire.GRANTED or lease_id != self.lease_id:
             self.lease_started = now
+            # A fresh grant means a fresh story to tell.  A renewal of the
+            # same lease keeps what was already said, and keeps the peak:
+            # the child was never above the renewed remaining time.
+            self._fired = set()
+        self._peak = max(self._peak, remaining)
         self.lease_id = lease_id
         self.chunk = granted or remaining
         self.deadline = now + remaining

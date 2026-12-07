@@ -7,7 +7,9 @@ you.
 ## Setting up
 
 - [setup.md](setup.md) — repository, broker, certificates, server, first
-  account, client, Home Assistant, and what usually breaks.
+  account, client, and what usually breaks.
+- [home-assistant.md](home-assistant.md) — the parents' dashboard: sensors
+  from the retained state topic, a ready-made dashboard, automations.
 
 ## How it works
 
