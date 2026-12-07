@@ -5,9 +5,46 @@ withdraw time in Home Assistant; each child has their own account; several
 children can use the same machine. There is no default allowance, no daily
 credit and no midnight reset — a balance stays until it is spent.
 
-This repository is at **stage 0.2**: the ledger, the lease protocol and the
-transport exist and are tested; the probe still gathers the evidence that
-enforcement depends on. Nothing here enforces anything by default.
+This repository is at **stage 0.3**: the ledger, the lease protocol and the
+transport exist and are tested; nothing here enforces anything by default.
+
+**Setting it up?** Start with [docs/setup.md](docs/setup.md) — the ordered
+checklist, from adding the repository to the first granted minute.
+
+## Install from the package repository
+
+The packages are built and published by the openSUSE Build Service as
+`home:poeml`.  Debian 13 (trixie):
+
+```bash
+# the repository
+echo 'deb http://download.opensuse.org/repositories/home:/poeml/Debian_13/ /' \
+  | sudo tee /etc/apt/sources.list.d/home:poeml.list
+
+# its signing key
+curl -fsSL https://download.opensuse.org/repositories/home:/poeml/Debian_13/Release.key \
+  | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/home_poeml.gpg > /dev/null
+
+sudo apt update
+sudo apt install screentime
+```
+
+`Debian_12` and `Debian_Unstable` are published as well; substitute the name in
+**both** lines.  If they disagree, `apt` stops with `NO_PUBKEY` — the key is
+then looked up in a repository that was never added.
+
+This installs `screentime`, which carries all three programs.  Which one runs
+is decided by configuration, not by package choice:
+
+| command | runs on | configured by |
+| --- | --- | --- |
+| `screentime-broker-setup` | the internet-facing host | `--hostname` |
+| `screentime-server` | the house server | `/etc/screentime/server.toml` |
+| `screentime-admin` | the house server, by hand | `--config`, default above |
+| `screentime-client` | each child's machine | `/etc/screentime/client.toml` |
+
+Each unit carries `ConditionPathExists` for its configuration file, so a
+service without one stays inactive instead of crash-looping.
 
 ## Status
 
@@ -17,8 +54,7 @@ enforcement depends on. Nothing here enforces anything by default.
 | 0.2 | SQLite invariants, idempotency, crash and migration tests | **done** |
 | 0.3 | Lease handshake, MQTT transport | **done** (client, server, wire) |
 | 0.4 | Home Assistant discovery and confirmed actions | not started |
-| 0.4 | Home Assistant discovery and confirmed actions | not started |
-| 0.5 | Three Debian packages | OBS builds work; sources still one package |
+| 0.5 | One Debian package for all three roles | done, published from OBS |
 | 0.6 | Desktop warnings and release requests | not started |
 
 The gate order matters. If GNOME and PAM cannot reliably refuse a locked-out
@@ -29,6 +65,8 @@ architecture is pointless. See `docs/testplan-0.1.md`.
 ## What is here
 
 - `DESIGN.md` — the technical specification (German, draft 0.1).
+- `docs/setup.md` — the setup checklist: repository, broker, server, accounts,
+  clients, Home Assistant, and a table of what usually breaks.
 - `src/screentime/` — the ledger (`store`), the lease state machine
   (`protocol`), the message format (`wire`), the server and the client, plus
   the probe and the clock and logind helpers.
@@ -114,3 +152,16 @@ sudo apt install screentime-probe   # with the home:poeml repository added
 builds, taking version, maintainer and build dependencies out of
 `debian/control` and `debian/changelog` so the two cannot drift apart. See
 `packaging/obs/README.md`.
+
+```bash
+osc checkout home:poeml && cd home:poeml/screentime
+/path/to/screentime/packaging/obs/make-dsc.py --out .
+osc add *.dsc *.tar.gz *.tar.xz
+osc commit -m "screentime <version>"
+osc results home:poeml screentime        # wait for "succeeded" on all repositories
+```
+
+A version number that stays the same while the tarball changes leaves the
+mirrors serving a stale file under a matching name, which later fails as a
+checksum mismatch.  Bump `debian/changelog` instead — and note that OBS expects
+a Debian revision, so `0.3.0` is invalid where `0.3.0-1` is right.

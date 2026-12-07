@@ -1,0 +1,283 @@
+# Setup, step by step
+
+This is the checklist: what to type, in which order, and what the output
+should look like.  The *why* is in `docs/deployment.md`; the message format in
+`docs/wire.md`; the reasons for each decision in `docs/adr/`.
+
+The order matters in one respect: **accounts come before certificates.**
+A certificate issued for an account that does not exist connects fine and then
+receives `lock` forever, which looks like a broker problem and is not.
+
+Throughout, three names appear and mean different things:
+
+| name | meaning | free choice? |
+| --- | --- | --- |
+| `<id>` | certificate name and MQTT username, e.g. `ada-laptop` | yes, unique, `A-Za-z0-9._-` |
+| `<child>` | the account the time is booked on | must match the ledger |
+| `<device>` | which machine of that child it is | must match the ledger |
+
+## 0. Add the package repository
+
+On every machine — broker, server, and each child's machine — the same package
+is installed; only the configuration differs.  Debian 13 (trixie):
+
+```bash
+echo 'deb http://download.opensuse.org/repositories/home:/poeml/Debian_13/ /' \
+  | sudo tee /etc/apt/sources.list.d/home:poeml.list
+
+curl -fsSL https://download.opensuse.org/repositories/home:/poeml/Debian_13/Release.key \
+  | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/home_poeml.gpg > /dev/null
+
+sudo apt update
+sudo apt install screentime
+```
+
+For Debian 12 or testing, replace `Debian_13` with `Debian_12` or
+`Debian_Unstable` in both lines.
+
+Install **without** the key first and `apt` refuses with `NO_PUBKEY`; that is
+the sign the two lines disagree — the `Release.key` path must contain the same
+repository name as the `deb` line.
+
+Check what arrived:
+
+```bash
+screentime-admin --help
+screentime-broker-setup --help
+```
+
+## 1. The broker, on the internet-facing host
+
+Do not reuse the Mosquitto that Home Assistant already talks to.  A broker the
+internet can reach should not also be the bus for the flat.
+
+```bash
+sudo apt install mosquitto
+sudo systemctl disable --now mosquitto        # if it was already running
+```
+
+The setup script creates its own CA, the broker certificate, the config, the
+ACL and a separate unit:
+
+```bash
+screentime-broker-setup broker --hostname broker.example.org
+```
+
+`--hostname` becomes the certificate's DNS name and **must** be the name the
+clients use in `client.toml`.  A certificate for `broker.example.org` does not
+match `192.0.2.10` or `example.org`.
+
+It writes:
+
+```
+/etc/mosquitto/screentime/ca.crt
+/etc/mosquitto/screentime/private/ca.key      keep this off every other host
+/etc/mosquitto/screentime/broker.crt
+/etc/mosquitto/screentime/private/broker.key
+/etc/mosquitto/screentime/mosquitto.conf
+/etc/mosquitto/screentime/acl
+/etc/systemd/system/screentime-broker.service
+```
+
+Then:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now screentime-broker
+sudo systemctl status screentime-broker
+```
+
+`active (running)` is the expected state.  If it restarts in a loop, the reason
+is in `journalctl -u screentime-broker -n 30` — and the most common one is a
+file mode the `mosquitto` user cannot read.  `check` catches that:
+
+```bash
+screentime-broker-setup check
+```
+
+which should end with
+
+```
+  mosquitto accepted the configuration
+```
+
+`check` runs as root, so it cannot prove that the service user may read
+everything.  It checks permissions explicitly for that reason; trust its
+verdict only if that section is present and green.
+
+### 1b. Certificates for the other machines
+
+One certificate per client machine, plus one for Home Assistant:
+
+```bash
+screentime-broker-setup client homeassistant
+screentime-broker-setup client <id> --child <child> --device <device>
+```
+
+The script prints what the certificate is pinned to:
+
+```
+  this certificate may only use:
+    screentime/v1/ada/laptop/up
+    screentime/v1/ada/laptop/down
+```
+
+Read that output.  A typo in `--child` or `--device` is only repairable by
+reissuing the certificate.
+
+A certificate for `server` is not needed if the server runs on the same host as
+the broker; if it runs elsewhere, `screentime-broker-setup client server` and
+copy the three files.
+
+To reissue, delete the old pair and run the command again:
+
+```bash
+sudo rm /etc/mosquitto/screentime/private/<id>.* /etc/mosquitto/screentime/<id>.crt
+```
+
+### 1c. Firewall
+
+Only port 8883, and only where clients connect from the internet:
+
+```bash
+sudo ss -tlnp | grep 8883          # must show mosquitto listening
+```
+
+If the host is directly reachable, forwarding is not involved — open the port
+in the firewall.  From outside, check with
+`nmap -p 8883 broker.example.org`.
+
+## 2. The server
+
+On the house server, with the three files copied from the broker
+(`ca.crt`, `server.crt`, `server.key`; never `ca.key`):
+
+```bash
+sudo install -d -m 755 /etc/screentime
+sudo install -m 644 ca.crt server.crt /etc/screentime/
+sudo install -m 600 server.key /etc/screentime/
+sudoedit /etc/screentime/server.toml
+```
+
+```toml
+[broker]
+host = "broker.example.org"
+port = 8883
+ca_file = "/etc/screentime/ca.crt"
+cert_file = "/etc/screentime/server.crt"
+key_file = "/etc/screentime/server.key"
+
+[server]
+# the default, shown here because everything else depends on it
+database = "/var/lib/screentime/ledger.db"
+```
+
+```bash
+sudo systemctl enable --now screentime-server
+journalctl -u screentime-server -n 20
+```
+
+The ledger appears on first start.  It is written by a service running under a
+throwaway UID, so systemd keeps the real directory in `/var/lib/private/` and
+symlinks `/var/lib/screentime` to it.  **Do not create that path yourself.**
+To read the database, use the private one:
+
+```bash
+sudo sqlite3 /var/lib/private/screentime/ledger.db '.tables'
+```
+
+Expected tables: `children`, `devices`, `device_children`, `ledger`, `leases`,
+`commands`, `policy`.  All empty at first — that is step 3.
+
+## 3. Accounts and time
+
+A fresh ledger has no accounts.  Without one, a client connects, publishes, and
+receives `lock` forever.
+
+```bash
+screentime-admin child add ada "Ada"
+screentime-admin device add ada-laptop "Ada's laptop"
+screentime-admin allow ada-laptop ada
+screentime-admin credit ada 2h --reason "initial"
+screentime-admin policy ada 15m
+```
+
+Then check that it looks right:
+
+```bash
+screentime-admin show
+```
+
+```
+ada  Ada
+    available  7200s  (credited 7200s, reserved 0s)
+    grant      900s per block
+    devices    ada-laptop (Ada's laptop)
+```
+
+`grant` is the block length one request receives; the client renews by itself.
+`available` is what is left.  The IDs here are the ones the certificates must
+carry.
+
+## 4. A client on a child's machine
+
+Copy three files from the broker: `ca.crt`, `<id>.crt` and `<id>.key`.  Never
+`ca.key`.
+
+```bash
+sudo install -d -m 755 /etc/screentime
+sudo install -m 644 ca.crt <id>.crt /etc/screentime/
+sudo install -m 600 <id>.key /etc/screentime/
+```
+
+```bash
+sudo tee /etc/screentime/client.toml >/dev/null <<'EOF'
+[client]
+child = "ada"
+device = "ada-laptop"
+user = "ada"
+enforce = false
+
+[broker]
+host = "broker.example.org"
+port = 8883
+ca_file = "/etc/screentime/ca.crt"
+cert_file = "/etc/screentime/ada-laptop.crt"
+key_file = "/etc/screentime/ada-laptop.key"
+EOF
+
+sudo systemctl enable --now screentime-client
+journalctl -u screentime-client -n 30
+```
+
+Start with `enforce = false`: the client meters and logs, and ends no session.
+Only when `screentime-admin show` on the server agrees with reality should it
+become `true` — and then `user` must be set, because that is whose session ends.
+
+## 5. Home Assistant
+
+Point the MQTT integration at a **second** connection to the broker: same host,
+port 8883, its own certificate (`homeassistant`).
+
+Publish to `screentime/v1/<child>/cmd`:
+
+```json
+{"v":1,"type":"policy/set","id":"ha/1","chunk_s":7200}
+{"v":1,"type":"revoke","id":"ha/2","reason":"dinner"}
+{"v":1,"type":"unblock","id":"ha/3"}
+```
+
+Subscribe to `screentime/v1/<child>/state` — retained, so a restarted dashboard
+knows the balance immediately.  Every command is answered on `.../ack` with the
+same `id`.
+
+## Where it usually breaks
+
+| symptom | cause |
+| --- | --- |
+| client connects, always `lock` | no account, or `--child`/`--device` do not match the ledger |
+| broker restarts in a loop | a file the `mosquitto` user cannot read; run `check` |
+| `NO_PUBKEY` from `apt` | `deb` line and `Release.key` name different repositories |
+| certificate rejected | `--hostname` at issue time is not the name in `client.toml` |
+| every upgrade warns `already exists and is not a directory` | a plain `/var/lib/screentime` was created by hand; remove it and let systemd own the path |
+| `screentime-admin` says *no such account* but the client still connects | the client talks to the broker; the account lives on the server. Two different machines, two different failures |

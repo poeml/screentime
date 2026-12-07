@@ -1,3 +1,16 @@
+screentime (0.3.6-1) unstable; urgency=medium
+
+  * docs/setup.md: the whole setup as an ordered checklist -- adding the
+    repository, the broker, certificates, the server, the first account, a
+    client, Home Assistant, and a table of the failure modes that look like
+    something else.  Linked from the README.
+  * README: how to add the OBS package repository, and which of the four
+    programs runs where.
+  * docs ship in /usr/share/doc/screentime/docs/ so they are on the machine
+    that is being configured.
+
+ -- Peter Poeml <peter@poeml.de>  Mon, 07 Dec 2026 15:05:00 +0100
+
 screentime (0.3.5-1) unstable; urgency=medium
 
   * New screentime-admin: accounts, devices, pairings, credits and policy,
