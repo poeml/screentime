@@ -46,6 +46,10 @@ is decided by configuration, not by package choice:
 Each unit carries `ConditionPathExists` for its configuration file, so a
 service without one stays inactive instead of crash-looping.
 
+The setup checklist also ships with the package, so it is on the machine being
+configured: `/usr/share/doc/screentime/docs/setup.md.gz` (`zcat` it, the Debian
+packaging compresses longer documents).
+
 ## Status
 
 | Phase | What it needs | State |
