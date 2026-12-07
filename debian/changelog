@@ -1,4 +1,4 @@
-screentime (0.3.0) unstable; urgency=medium
+screentime (0.3.0-1) unstable; urgency=medium
 
   * Remove real machine and child names from the source, tests and examples;
     the examples now use neutral names (ada, sam, anna).  Upstream version
