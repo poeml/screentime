@@ -311,6 +311,22 @@ cmd_check() {
         fi
     fi
 
+    # The server runs as an unprivileged user and reads its key through
+    # systemd's LoadCredential; without those lines in the unit it dies on
+    # "Permission denied", which reads like a network fault and costs an
+    # evening.  A stale unit from an older package is the usual cause.
+    if [ -f /etc/screentime/server.key ]; then
+        if grep -q '^LoadCredential=server.key:' \
+             /usr/lib/systemd/system/screentime-server.service 2>/dev/null; then
+            say "ok    server key is handed to the service by the unit"
+        else
+            say "STALE   screentime-server.service has no LoadCredential= for server.key;"
+            say "        the server runs as an unprivileged user and cannot read it."
+            say "        Install a package from 0.4.2 on, or add the three lines by hand."
+            bad=1
+        fi
+    fi
+
     if [ -f "$DIR/broker.crt" ]; then
         local exp
         exp=$(openssl x509 -in "$DIR/broker.crt" -noout -enddate | cut -d= -f2)

@@ -474,3 +474,37 @@ class ParentChosenLengthTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_a_credential_copy_wins_over_the_configured_path(tmp_path, monkeypatch):
+    """systemd hands the service a copy; the file on disk may be root-only.
+
+    That is the difference between a server that connects and one that reports
+    errno 13 for a whole evening, so it is worth pinning down.
+    """
+    from screentime import mqtt
+
+    configured = "/etc/screentime/server.key"
+    monkeypatch.delenv("CREDENTIALS_DIRECTORY", raising=False)
+    assert mqtt._credential(configured) == configured
+    assert mqtt._credential(None) is None
+
+    monkeypatch.setenv("CREDENTIALS_DIRECTORY", str(tmp_path))
+    # Nothing there yet: the configured path is still the answer.
+    assert mqtt._credential(configured) == configured
+
+    (tmp_path / "server.key").write_text("x")
+    assert mqtt._credential(configured) == str(tmp_path / "server.key")
+    # A file that was not handed in keeps its path.
+    assert mqtt._credential("/etc/screentime/ca.crt") == "/etc/screentime/ca.crt"
+
+
+def test_an_unreadable_key_names_the_file_and_the_uid():
+    """errno 13 on connect reads as a network fault; say what it really is."""
+    from screentime import mqtt
+
+    text = mqtt._unreadable("/etc/screentime/server.key", PermissionError(13, "Permission denied"))
+    assert "/etc/screentime/server.key" in text
+    assert "Permission denied" in text
+    assert "uid" in text
+    assert "LoadCredential" in text

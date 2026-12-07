@@ -6,14 +6,21 @@ set -e
 #DEBHELPER#
 
 # Why this is not redundant: dh_installsystemd asks deb-systemd-helper whether
-# a unit is enabled, and only restarts the ones it says yes to.  A unit that
-# was enabled by hand with systemctl enable --now is not in that statefile --
-# so after an upgrade it kept running the old binary, while the probe (enabled
-# by the package) was restarted as expected.  try-restart asks systemd itself
-# and does nothing when the unit is not running, which is what an upgrade means.
+# a unit is enabled, and starts or restarts only the ones it says yes to.  A
+# unit enabled by hand with "systemctl enable --now" is not in that statefile,
+# so an upgrade stopped it in prerm and never started it again -- the probe
+# (enabled by the package) came back, the server did not.
+#
+# dh also stops the units before unpacking, so by the time this runs they are
+# down either way.  try-restart therefore does nothing at all here; ask systemd
+# what it thinks instead: enabled means it must be running afterwards.
 if [ "$1" = configure ] && [ -n "$2" ] && [ -d /run/systemd/system ]; then
 	for unit in screentime-client.service screentime-server.service; do
-		systemctl try-restart "$unit" >/dev/null 2>&1 || true
+		if systemctl is-enabled --quiet "$unit" 2>/dev/null; then
+			systemctl restart "$unit" >/dev/null 2>&1 || true
+		else
+			systemctl try-restart "$unit" >/dev/null 2>&1 || true
+		fi
 	done
 fi
 

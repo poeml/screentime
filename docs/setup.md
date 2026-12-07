@@ -280,6 +280,18 @@ The dashboard reads.  It subscribes to `screentime/v1/state/<child>`
 permission to publish to the children's topics, so granting and blocking
 stay with `screentime-admin` on the server.
 
+## How often the client talks
+
+Less than it looks. The client wakes once a second, but it only speaks when
+there is something to ask: a `hello` when it holds no lease, and a `beat` when
+the lease is two thirds gone, which for the default 15-minute block is every
+ten minutes. Each question is retried every 30 seconds with the *same* message
+id, so a lost answer cannot be applied twice; nothing is sent in between.
+
+That is a few hundred bytes per minute at worst, and nothing at all while a
+lease is running comfortably. A suspended laptop costs one message per minute
+while it asks, and none once it sleeps.
+
 ## Where it usually breaks
 
 | symptom | cause |
@@ -292,4 +304,6 @@ stay with `screentime-admin` on the server.
 | `screentime-admin` says *no such account* but the client still connects | the client talks to the broker; the account lives on the server. Two different machines, two different failures |
 | client says *connected*, ledger stays at the credited balance | the server is not running. The broker accepts the request and nobody answers it; `screentime-admin leases` is the fastest way to see this |
 | `no answer to hello after 90s - is screentime-server running?` | exactly that. `systemctl status screentime-server`, then `journalctl -u screentime-server -n 30` |
-| client keeps the old version after `apt upgrade` | fixed in 0.4.1; before that, `systemctl restart screentime-client` by hand |
+| client keeps the old version after `apt upgrade` | fixed in 0.4.2; before that, `systemctl restart` both units by hand |
+| server: `broker not reachable yet ... [Errno 13] Permission denied`, forever, while `mosquitto` is up | the key is `0600 root:root` and the server runs as an unprivileged user. It never reaches the network; `LoadCredential=` in the unit is what fixes it. `check` now says `STALE` if the unit lacks it |
+| server says `broker not reachable yet`, client says `no answer to hello` | the same fault seen from both ends: the broker is up, nothing is subscribed. Look at the server first, not the network |

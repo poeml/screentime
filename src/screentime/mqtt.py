@@ -24,6 +24,7 @@ broker maps that certificate to the topic tree it may use.
 from __future__ import annotations
 
 import logging
+import os
 import ssl
 from dataclasses import dataclass, field
 from typing import Callable
@@ -58,12 +59,47 @@ class BrokerSettings:
                 "server certificate"
             )
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        context.load_verify_locations(self.ca_file)
+        ca_file = _credential(self.ca_file)
+        try:
+            context.load_verify_locations(ca_file)
+        except OSError as exc:
+            raise MqttUnavailable(_unreadable(ca_file, exc)) from exc
         context.verify_mode = ssl.CERT_REQUIRED
         context.check_hostname = True
         if self.cert_file:
-            context.load_cert_chain(self.cert_file, self.key_file)
+            cert_file = _credential(self.cert_file)
+            key_file = _credential(self.key_file)
+            try:
+                context.load_cert_chain(cert_file, key_file)
+            except OSError as exc:
+                raise MqttUnavailable(_unreadable(key_file or cert_file, exc)) from exc
         return context
+
+
+def _credential(path: str | None) -> str | None:
+    """The copy systemd handed the service, when there is one.
+
+    ``LoadCredential=`` lets a unit run as an unprivileged user -- here a
+    DynamicUser -- while the key on disk stays 0600 root:root: systemd reads it
+    and passes a copy the service alone can open.  The configured path is used
+    unchanged outside systemd, so running a daemon by hand still works.
+    """
+    if not path:
+        return path
+    directory = os.environ.get("CREDENTIALS_DIRECTORY")
+    if not directory:
+        return path
+    candidate = os.path.join(directory, os.path.basename(path))
+    return candidate if os.path.exists(candidate) else path
+
+
+def _unreadable(path: str | None, exc: OSError) -> str:
+    """Name the file, because errno 13 alone sends people looking for a broker."""
+    return (
+        f"cannot use {path}: {exc} (running as uid {os.getuid()}).  "
+        f"Permissions, not the network: check the owner and mode of that file, "
+        f"and whether the unit passes it in with LoadCredential="
+    )
 
 
 def _paho():

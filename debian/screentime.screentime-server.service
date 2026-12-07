@@ -18,6 +18,14 @@ Group=screentime
 Restart=on-failure
 RestartSec=10
 
+# The key is 0600 root:root and this user is dynamic, so /etc/screentime could
+# not be read by it: the service died on "Permission denied" before it ever
+# reached the broker, and looked like a network fault.  systemd reads the files
+# and hands over copies only this service can open.
+LoadCredential=ca.crt:/etc/screentime/ca.crt
+LoadCredential=server.crt:/etc/screentime/server.crt
+LoadCredential=server.key:/etc/screentime/server.key
+
 DynamicUser=yes
 StateDirectory=screentime
 # The default for a StateDirectory is 0755, and the ledger inside it was

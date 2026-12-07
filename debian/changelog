@@ -1,3 +1,25 @@
+screentime (0.4.2-1) unstable; urgency=high
+
+  * server: the key is 0600 root:root and the unit runs as a DynamicUser, so
+    the server never got past loading its certificate.  It reported
+    "[Errno 13] Permission denied" every 10s for as long as it ran, which
+    reads like a network fault; the ledger stayed empty and clients asking for
+    time were never answered.  The unit now passes ca.crt, server.crt and
+    server.key in with LoadCredential=, and the paths are resolved to those
+    copies when systemd provides them.  Running a daemon by hand is unchanged.
+  * mqtt: an unreadable certificate file is named, with the uid and a hint at
+    LoadCredential=, instead of surfacing as "Permission denied".
+  * packaging: an upgrade stopped both units in prerm and started only the
+    ones deb-systemd-helper's own statefile called enabled -- so a unit enabled
+    by hand with "systemctl enable --now" stayed down.  postinst now asks
+    systemd itself (is-enabled) and restarts those.
+  * broker-setup: check says STALE when the installed unit has no
+    LoadCredential= for the server key.
+  * docs: the two faces of that fault in setup.md, and a section on how often
+    the client actually talks.
+
+ -- Peter Poeml <peter@poeml.de>  Mon, 07 Dec 2026 23:59:00 +0100
+
 screentime (0.4.1-1) unstable; urgency=medium
 
   * admin: durations in hours and minutes, not seconds.  "available 4h 00m"
