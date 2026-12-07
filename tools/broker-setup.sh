@@ -49,7 +49,10 @@ cmd_init() {
     say "creating broker certificate for $HOST"
     _issue broker "$HOST" serverAuth
     install -m 644 "$DIR/private/broker.crt" "$DIR/broker.crt"
-    install -m 600 "$DIR/private/broker.key" "$DIR/broker.key"
+    # The broker runs as user "mosquitto" and reads these after dropping
+    # privileges, so group read is required.  600 root-only is the failure
+    # that shows up as "status=13" (EACCES) and nothing else in the log.
+    install -m 640 "$DIR/private/broker.key" "$DIR/broker.key"
 
     write_conf
     write_acl
@@ -192,8 +195,9 @@ ACL
             done <"$DIR/devices"
         fi
     } >"$DIR/acl"
-    # mosquitto 2.0 warns about a world-readable ACL and will refuse it later.
-    chmod 700 "$DIR/acl"
+    # Not world-readable, but the broker user must still be able to read it:
+    # 640 root:mosquitto, the same rule as the key file.
+    chmod 640 "$DIR/acl"
     say "wrote $DIR/acl"
 }
 
@@ -225,6 +229,8 @@ WantedBy=multi-user.target
 UNIT
     chown -R root:mosquitto "$DIR"
     chmod 750 "$DIR"
+    # Belt and braces: exactly what the broker user must read.
+    chmod 640 "$DIR/broker.key" "$DIR/acl" 2>/dev/null || true
     systemctl daemon-reload
     say "installed /etc/systemd/system/screentime-broker.service"
     say "next: systemctl enable --now screentime-broker"
@@ -238,6 +244,24 @@ cmd_check() {
         if [ -f "$DIR/$f" ]; then say "ok    $f"; else say "MISSING  $f"; bad=1; fi
     done
     [ -f "$DIR/private/ca.key" ] && say "ok    private/ca.key" || { say "MISSING  private/ca.key"; bad=1; }
+
+    # The check runs as root, the service does not.  Anything root can read,
+    # mosquitto may still not -- so test as the service user, or this check
+    # certifies a broker that cannot start.
+    if id mosquitto >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1; then
+        for f in broker.crt broker.key ca.crt acl; do
+            if [ -f "$DIR/$f" ] && runuser -u mosquitto -- test -r "$DIR/$f" 2>/dev/null; then
+                say "ok    mosquitto can read $f"
+            else
+                say "DENIED  mosquitto cannot read $f -- the broker will not start"; bad=1
+            fi
+        done
+        if runuser -u mosquitto -- test -w "$STATE" 2>/dev/null; then
+            say "ok    mosquitto can write $STATE"
+        else
+            say "DENIED  mosquitto cannot write $STATE"; bad=1
+        fi
+    fi
 
     if [ -f "$DIR/broker.crt" ]; then
         local exp

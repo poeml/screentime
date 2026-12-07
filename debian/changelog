@@ -1,3 +1,15 @@
+screentime (0.3.0-2) unstable; urgency=medium
+
+  * broker-setup: the broker runs as user "mosquitto" but the key file and the
+    ACL were 600/700 root-only, so mosquitto could not read them and exited
+    with status 13 (EACCES).  Both are now 640 root:mosquitto, as Debian's own
+    broker packaging does.
+  * broker-setup check: test readability as the service user with runuser,
+    not as root.  The old check certified a broker that could not start,
+    because root can read everything.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Mon, 07 Dec 2026 11:40:00 +0100
+
 screentime (0.3.0-1) unstable; urgency=medium
 
   * Remove real machine and child names from the source, tests and examples;
