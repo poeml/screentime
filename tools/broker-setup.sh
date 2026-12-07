@@ -243,7 +243,45 @@ UNIT
     chmod 640 "$DIR/broker.key" "$DIR/acl" 2>/dev/null || true
     systemctl daemon-reload
     say "installed /etc/systemd/system/screentime-broker.service"
+
+    # The server on this host is a client of its own broker, and this listener
+    # demands a certificate from every connection -- so "no certificate needed
+    # on localhost" was wrong.  Issuing it here removes a copy step that used
+    # to leave a server that could not start: FileNotFoundError on ca.crt, and
+    # nothing in the message saying which file it wanted where.
+    local name
+    name=$(openssl x509 -in "$DIR/broker.crt" -noout -ext subjectAltName 2>/dev/null \
+        | sed -n 's/.*DNS:\([^,[:space:]]*\).*/\1/p' | head -1)
+    [ -n "$name" ] || name=$(hostname -f 2>/dev/null || hostname)
+    if [ ! -f /etc/screentime/server.crt ]; then
+        say "issuing certificate for server"
+        _issue server "" clientAuth
+        install -d -m 755 /etc/screentime
+        install -m 644 "$DIR/private/server.crt" /etc/screentime/server.crt
+        install -m 600 "$DIR/private/server.key" /etc/screentime/server.key
+        install -m 644 "$DIR/ca.crt" /etc/screentime/ca.crt
+    fi
+    if [ ! -f /etc/screentime/server.toml ]; then
+        cat >/etc/screentime/server.toml <<TOML
+# Written by screentime-broker-setup install.  The server talks to the broker
+# on this host, which is why host = $name and not localhost: the broker
+# certificate names $name, and a client verifies that name.
+[screentime]
+database = "/var/lib/screentime/ledger.db"
+chunk_seconds = 900
+
+[broker]
+host = "$name"
+port = $PORT
+ca_file = "/etc/screentime/ca.crt"
+cert_file = "/etc/screentime/server.crt"
+key_file = "/etc/screentime/server.key"
+TOML
+        chmod 644 /etc/screentime/server.toml
+        say "wrote /etc/screentime/server.toml (broker $name:$PORT)"
+    fi
     say "next: systemctl enable --now screentime-broker"
+    say "then: systemctl enable --now screentime-server"
 }
 
 # ---------------------------------------------------------------- check

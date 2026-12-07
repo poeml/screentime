@@ -7,9 +7,10 @@ database = "/var/lib/screentime/ledger.db"
 chunk_seconds = 900
 
 [broker]
-# The server may talk to a broker on localhost; the *clients* need the
-# externally reachable hostname, and that is their own configuration.
-host = "localhost"
+# The name in the broker certificate, not "localhost": a client verifies the
+# name it dialled, and the certificate carries the DNS name clients use.
+# screentime-broker-setup install writes this file with the right value.
+host = "broker.example.org"
 port = 8883
 ca_file = "/etc/screentime/ca.crt"
 cert_file = "/etc/screentime/server.crt"

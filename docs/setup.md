@@ -125,9 +125,18 @@ The script prints what the certificate is pinned to:
 Read that output.  A typo in `--child` or `--device` is only repairable by
 reissuing the certificate.
 
-A certificate for `server` is not needed if the server runs on the same host as
-the broker; if it runs elsewhere, `screentime-broker-setup client server` and
-copy the three files.
+The server needs a certificate too, and `--install` issues it: the listener
+asks for a certificate from every connection, and the server connects to it
+like any other client.  If the server runs on the same host, `install` also
+writes `/etc/screentime/{ca.crt,server.crt,server.key}` and a
+`server.toml` that points at the **name in the broker certificate**, not
+`localhost` — a client checks that name.
+
+If the server runs on another machine, issue one and copy the three files:
+
+```bash
+screentime-broker-setup client server
+```
 
 To reissue, delete the old pair and run the command again:
 
@@ -149,8 +158,15 @@ in the firewall.  From outside, check with
 
 ## 2. The server
 
-On the house server, with the three files copied from the broker
-(`ca.crt`, `server.crt`, `server.key`; never `ca.key`):
+On the house server.  If it is the broker host and `--install` ran there, the
+certificates and `server.toml` are already in place — check and carry on:
+
+```bash
+sudo ls -l /etc/screentime/
+```
+
+Otherwise copy the three files from the broker (`ca.crt`, `server.crt`,
+`server.key`; never `ca.key`) and write the configuration:
 
 ```bash
 sudo install -d -m 755 /etc/screentime
@@ -167,7 +183,7 @@ ca_file = "/etc/screentime/ca.crt"
 cert_file = "/etc/screentime/server.crt"
 key_file = "/etc/screentime/server.key"
 
-[server]
+[screentime]
 # the default, shown here because everything else depends on it
 database = "/var/lib/screentime/ledger.db"
 ```
