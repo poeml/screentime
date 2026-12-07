@@ -296,12 +296,14 @@ class Client:
                 self._send_warned_at = now
                 log.info("could not send %s: %s", kind, exc)
             elif now - self._send_warned_at >= SEND_WARNING_SECONDS:
+                # The total, not the last minute's worth: during a long outage
+                # a number that keeps reading the same looks like a stuck
+                # counter, and the trend is the useful part.
                 log.info(
-                    "still cannot send %s (%d attempts): %s",
+                    "still cannot send %s after %d attempts: %s",
                     kind, self._send_failures, exc,
                 )
                 self._send_warned_at = now
-                self._send_failures = 0
 
     # -- answers -----------------------------------------------------------
 

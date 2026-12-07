@@ -179,6 +179,18 @@ class QuietLogTest(unittest.TestCase):
         self.assertIn("could not send", logs.output[0])
         self.assertTrue(any("attempts" in line for line in logs.output), logs.output)
 
+    def test_the_attempt_count_keeps_climbing(self):
+        """Two warnings an hour apart must not both say "60"."""
+        with self.assertLogs("screentime.client", level="INFO") as logs:
+            self.run_ticks(200)
+        counts = [
+            int(line.split("after ")[1].split(" attempts")[0])
+            for line in logs.output if "attempts" in line
+        ]
+        self.assertGreaterEqual(len(counts), 2, logs.output)
+        self.assertEqual(counts, sorted(counts))
+        self.assertLess(counts[0], counts[-1])
+
     def test_the_first_failure_is_reported_immediately(self):
         with self.assertLogs("screentime.client", level="INFO") as logs:
             self.client.tick()
