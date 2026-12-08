@@ -1,3 +1,12 @@
+screentime (0.5.3-2) unstable; urgency=medium
+
+  * Add python3-psycopg2 to Build-Depends.  The web tests start manage.py as a
+    subprocess with the real settings module, which names the PostgreSQL
+    backend; the build failed on that import even though the module is a
+    runtime dependency of the web package.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Tue, 08 Dec 2026 18:50:00 +0100
+
 screentime (0.5.3-1) unstable; urgency=medium
 
   * web: prefer Apache mod_wsgi daemon mode, with a shared TOML configuration

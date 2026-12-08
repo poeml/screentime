@@ -2,7 +2,10 @@ Source: screentime
 Section: admin
 Priority: optional
 Maintainer: Dr. Peter Pöml <peter@poeml.de>
-Build-Depends: debhelper-compat (= 13), dh-python, python3-all, python3-django (>= 3:4.2)
+# python3-psycopg2 is a runtime dependency of the web package, but the
+# build-time tests start manage.py with the real settings module, which names
+# the PostgreSQL backend; without the module that import fails the build.
+Build-Depends: debhelper-compat (= 13), dh-python, python3-all, python3-django (>= 3:4.2), python3-psycopg2
 Standards-Version: 4.7.0
 Rules-Requires-Root: no
 Homepage: https://github.com/poeml/screentime
