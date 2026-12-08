@@ -92,7 +92,7 @@ class ParentDashboardTests(TestCase):
 class ManagementHelpTests(TestCase):
     """An installed, unconfigured package must be able to explain itself."""
 
-    def run_manage(self, *args):
+    def run_manage(self, *args, config=""):
         import os
         import subprocess
         import sys
@@ -100,7 +100,7 @@ class ManagementHelpTests(TestCase):
         env = os.environ.copy()
         env.pop("SCREENTIME_WEB_SECRET", None)
         env.pop("DJANGO_SETTINGS_MODULE", None)
-        env["SCREENTIME_WEB_CONFIG"] = ""
+        env["SCREENTIME_WEB_CONFIG"] = config
         manage = Path(__file__).resolve().parents[1] / "manage.py"
         return subprocess.run(
             [sys.executable, str(manage), *args],
@@ -114,6 +114,12 @@ class ManagementHelpTests(TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 if args != ("--version",):
                     self.assertIn("seed_demo", result.stdout)
+
+    def test_help_does_not_read_config_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = self.run_manage("--help", config=directory + "/missing")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("seed_demo", result.stdout)
 
     def test_real_command_still_requires_secret(self):
         result = self.run_manage("check")
