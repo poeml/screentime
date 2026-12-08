@@ -1,3 +1,12 @@
+screentime (0.4.12-1) unstable; urgency=medium
+
+  * docs: the test command in the README now sets PYTHONPATH itself.  The
+    plain "python3 -m unittest discover -s tests" shown before failed with
+    five import errors, and the claimed test count had been stale for five
+    releases.
+
+ -- Peter Poeml <poeml@poeml.de>  Tue, 08 Dec 2026 01:12:00 +0000
+
 screentime (0.4.11-1) unstable; urgency=medium
 
   * client: the renew threshold is a third of one block, not of the lease's
