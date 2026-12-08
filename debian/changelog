@@ -1,3 +1,13 @@
+screentime (0.5.1-1) unstable; urgency=medium
+
+  * web: allow help and version queries on an unconfigured installation.
+    Django loads settings even for --help; supply a temporary secret for
+    information-only invocations, never for a real management command.
+  * Test unconfigured help and ensure that real commands still require
+    a configured secret.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Tue, 08 Dec 2026 17:54:00 +0100
+
 screentime (0.5.0-1) unstable; urgency=medium
 
   * Add the optional screentime-web package: a standalone Django parent

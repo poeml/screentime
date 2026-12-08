@@ -70,3 +70,34 @@ class ParentDashboardTests(TestCase):
                                {"operation": uuid.uuid4(), "minutes": 15})
         self.assertEqual(response.status_code, 403)
         self.assertEqual(self.balance(), 0)
+
+
+class ManagementHelpTests(TestCase):
+    """An installed, unconfigured package must be able to explain itself."""
+
+    def run_manage(self, *args):
+        import os
+        import subprocess
+        import sys
+
+        env = os.environ.copy()
+        env.pop("SCREENTIME_WEB_SECRET", None)
+        env.pop("DJANGO_SETTINGS_MODULE", None)
+        manage = Path(__file__).resolve().parents[1] / "manage.py"
+        return subprocess.run(
+            [sys.executable, str(manage), *args],
+            env=env, capture_output=True, text=True, timeout=30,
+        )
+
+    def test_help_before_configuration(self):
+        for args in (("--help",), ("-h",), ("help",), ("help", "seed_demo"), ("--version",)):
+            with self.subTest(args=args):
+                result = self.run_manage(*args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                if args != ("--version",):
+                    self.assertIn("seed_demo", result.stdout)
+
+    def test_real_command_still_requires_secret(self):
+        result = self.run_manage("check")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SCREENTIME_WEB_SECRET", result.stderr)

@@ -16,6 +16,9 @@ Install the optional package from the same package repository as the core:
 sudo apt install screentime-web
 ```
 
+Run `screentime-web --help` to see the available commands, even before
+configuring a secret or database.
+
 This uses Debian's python3-django (4.2 series) and python3-psycopg2.
 No pip or virtual environment is needed. The web package does not start
 a service, change Apache or create databases on installation. Existing
