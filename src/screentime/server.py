@@ -152,7 +152,11 @@ class Server:
             lease=answer.lease_id,
             granted_s=float(answer.reserved_seconds),
             remaining_s=max(0.0, float(answer.remaining_seconds)),
-            chunk_s=float(self.store.policy(child_id, self.keeper.ttl)),
+            # The lease's own block, not the current policy: the client's
+            # renew threshold is a fraction of this number, and comparing it
+            # against a different length on either side leaves a band where
+            # the client asks and the server answers "continued" forever.
+            chunk_s=float(answer.chunk_seconds),
             available_s=float(self.store.balance(child_id).available),
         )
         self.broker.publish(wire.topic_down(child_id, device_id), wire.encode(reply))

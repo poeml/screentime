@@ -99,6 +99,21 @@ class Client:
         self.deadline: float | None = None
         #: One block, as the server sends it; renew when a third is left.
         self.chunk = 0.0
+        #: The lease's whole reservation, which grows with every renewal.
+        #: The renew threshold is a fraction of a block, but what a session
+        #: may report as used is bounded by the whole reservation: a lease
+        #: three blocks old has consumed up to three blocks, and settling it
+        #: as one would give the rest back for free.
+        self.reserved = 0.0
+        #: The operation id of the last lease reply, to ignore duplicates:
+        #: QoS 1 delivers a reply at least once, and a repeated "renewed"
+        #: replayed onto a fresh deadline would hand out another block.
+        self._last_reply_id: str | None = None
+        #: True when the server said there is no further time for this lease.
+        #: The block that is running keeps running to its deadline -- refusing
+        #: a renewal is not a revocation of time already granted -- but no
+        #: further request goes out.
+        self.no_more_time = False
         #: When "continued" was last written to the journal, for rate limiting.
         self._last_continued_log = 0.0
         #: Do not ask again before this much is left.  Set when a reply said
@@ -196,7 +211,7 @@ class Client:
 
         if self.deadline is None:
             self._ask(wire.HELLO, now)
-        elif self.remaining() <= self.chunk * RENEW_FRACTION:
+        elif not self.no_more_time and self.remaining() <= self.chunk * RENEW_FRACTION:
             if self._renew_after is not None and self.remaining() > self._renew_after:
                 return  # asked already, and told nothing had changed
             self._ask(wire.BEAT, now)
@@ -343,18 +358,37 @@ class Client:
             self.on_lease(message)
 
     def on_lease(self, message: dict[str, Any]) -> None:
+        # A duplicate of the reply already applied: QoS 1 may deliver it
+        # twice, and applying "renewed" twice would move the deadline again.
+        reply_id = message.get("id")
+        if isinstance(reply_id, str) and reply_id == self._last_reply_id:
+            log.info("duplicate reply for %s ignored", reply_id)
+            return
         self._pending_id = None  # whatever it was, it has been answered
         self._pending_tries = 0
         self._warned_unanswered = False
         now = self.clock.boottime()
         action = message.get("action")
+        remaining = wire.seconds(message.get("remaining_s"), "remaining_s")
 
-        if action == wire.LOCK:
+        if action == wire.LOCK and remaining <= 0:
             self.locked = True
             self._lock_hook("no time left" if not message.get("available_s") else "refused")
             return
+        if action == wire.LOCK:
+            # The server refused a renewal but named a deadline in the
+            # future.  What is granted keeps running to that deadline; the
+            # child gets the normal warnings and the session ends when the
+            # block ends.  Locking at once would revoke granted time.
+            self.no_more_time = True
+            self._last_reply_id = reply_id if isinstance(reply_id, str) else None
+            self._pending_id = None
+            log.info(
+                "no further time for %s; the block runs to its deadline in %.0fs",
+                message.get("lease"), remaining,
+            )
+            return
 
-        remaining = wire.seconds(message.get("remaining_s"), "remaining_s")
         # ``granted_s`` is the lease's whole reservation, which grows with
         # every renewal; ``chunk_s`` is one block.  The renew threshold is a
         # fraction of the block, so using the reservation meant a lease a few
@@ -377,7 +411,9 @@ class Client:
             self._fired = set()
         self.lease_id = lease_id
         self.chunk = block
+        self.reserved = granted
         self.deadline = now + remaining
+        self._last_reply_id = reply_id if isinstance(reply_id, str) else None
         if action == wire.CONTINUED:
             # No extension came back.  Wait half a minute before asking again:
             # if the server is going to keep saying "continued", a request per
@@ -408,11 +444,16 @@ class Client:
     # -- ending ------------------------------------------------------------
 
     def used_seconds(self) -> int:
-        """How much of the current lease this session actually consumed."""
+        """How much of the current lease this session actually consumed.
+
+        Bounded by the whole reservation, not by one block: a lease that was
+        renewed twice has consumed up to three blocks, and reporting only the
+        last one would hand the other two back to the balance on settle.
+        """
         if self.deadline is None:
             return 0
         spent = self.clock.boottime() - self.lease_started
-        return max(0, min(int(spent), int(self.chunk)))
+        return max(0, min(int(spent), int(self.reserved)))
 
     def goodbye(self) -> None:
         """Report what was used, then stop.  Safe to call when nothing ran."""

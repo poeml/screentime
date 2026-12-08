@@ -605,12 +605,21 @@ class Store:
         lease_id: str,
         used_seconds: int,
         recorded_at: str,
+        remaining_seconds: float | None = None,
     ) -> dict[str, Any]:
         """Book what was actually used and release the rest.
 
         ``used_seconds`` is clamped to ``[0, reserved]``: the client cannot be
         trusted to report a number that makes the ledger grow, and a negative
-        report is nonsense.  Booked amount is always the smaller of the two.
+        report is nonsense.
+
+        When ``remaining_seconds`` is given -- the caller's view of the lease's
+        deadline -- the booked amount is also at least ``reserved - remaining``.
+        A client that restarts mid-lease, or that reports only its last block
+        after several renewals, cannot talk its session cheaper than the lease
+        itself says it was: the deadline is the server's own clock, and every
+        second between opening and settling that is not still granted was
+        spent.
         """
         if not isinstance(used_seconds, int) or isinstance(used_seconds, bool):
             raise StoreError("used_seconds must be an integer")
@@ -618,6 +627,9 @@ class Store:
         def body() -> dict[str, Any]:
             lease = self._require_open_lease(lease_id)
             used = max(0, min(used_seconds, lease.reserved_seconds))
+            if remaining_seconds is not None:
+                spent_here = lease.reserved_seconds - max(0.0, float(remaining_seconds))
+                used = min(lease.reserved_seconds, max(used, int(spent_here)))
             if used:
                 self._append_ledger(
                     operation_id, lease.child_id, -used, f"lease {lease_id}",

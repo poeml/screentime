@@ -29,8 +29,15 @@ class FakeLink:
         return sum(1 for _, m in self.sent if m["type"] == kind)
 
 
+_ops = iter(range(1, 10 ** 6))
+
+
 def lease(action="granted", remaining=900.0, granted=900.0, available=3600.0,
-          lease="ada@laptop/1", op="op", chunk=None):
+          lease="ada@laptop/1", op=None, chunk=None):
+    if op is None:
+        # Real replies carry the operation id of the request they answer, so
+        # no two replies share one.  A counter here keeps that property.
+        op = f"op-{next(_ops)}"
     return wire.message(
         "lease", op, action=action, lease=lease, granted_s=granted,
         remaining_s=remaining, available_s=available,
@@ -172,6 +179,63 @@ class ClientTest(unittest.TestCase):
         self.client.tick()
         self.deliver(lease(action="renewed", remaining=900.0, granted=900.0))
         self.assertEqual(self.client.used_seconds(), 700)
+
+    def test_goodbye_after_renewals_reports_the_whole_lease_not_one_block(self):
+        # The regression the second review caught: used_seconds was bounded
+        # by one block, so a lease three blocks old settled as one block and
+        # gave the other two back to the balance.
+        self.client.tick()
+        self.deliver(lease())                      # block 1: 900s
+        self.clock.advance(880)
+        self.client.tick()
+        self.deliver(lease(action="renewed", remaining=900.0, granted=1800.0,
+                           chunk=900.0))           # block 2
+        self.clock.advance(880)
+        self.client.tick()
+        self.deliver(lease(action="renewed", remaining=900.0, granted=2700.0,
+                           chunk=900.0))           # block 3
+        self.clock.advance(500)
+        self.assertEqual(self.client.used_seconds(), 2260)
+        self.client.goodbye()
+        self.assertEqual(self.link.last("bye")["used_s"], 2260)
+
+    def test_a_duplicate_reply_does_not_extend_the_deadline(self):
+        # QoS 1 delivers at least once.  A repeated "renewed" replayed onto
+        # the fresh deadline would grant another block for free.
+        self.client.tick()
+        self.deliver(lease())
+        first_deadline = self.client.deadline
+        # A real renewal answers with the new window: more time left than
+        # before, and that is what moves the deadline.
+        self.deliver(lease(action="renewed", remaining=1800.0, granted=1800.0,
+                           op="renew-1"))
+        self.assertEqual(self.client.deadline, first_deadline + 900.0)
+        # The same reply, delivered a second time under the same id.
+        self.deliver(lease(action="renewed", remaining=1800.0, granted=1800.0,
+                           op="renew-1"))
+        self.assertEqual(self.client.deadline, first_deadline + 900.0,
+                         "the duplicate must not move the deadline again")
+
+    def test_a_refused_renewal_lets_the_granted_block_run_out(self):
+        # The server says lock while the block still has time on it.  The
+        # granted time keeps running to its deadline; locking at once would
+        # revoke time the child already owns.  And no further request goes
+        # out: there is nothing left to ask for.
+        self.client.tick()
+        self.deliver(lease())
+        self.clock.advance(700)
+        self.client.tick()
+        before = self.link.count("beat")
+        self.deliver(lease(action="lock", remaining=200.0, granted=900.0,
+                           available=0.0, lease="ada@laptop/1"))
+        self.assertFalse(self.client.locked, "granted time was revoked")
+        self.clock.advance(30)
+        self.client.tick()
+        self.assertEqual(self.link.count("beat"), before, "no renewal is asked for")
+        self.clock.advance(170)
+        self.client.tick()
+        self.assertTrue(self.client.locked, "the deadline still ends the session")
+        self.assertEqual(self.locked, ["grant expired"])
 
 
 if __name__ == "__main__":

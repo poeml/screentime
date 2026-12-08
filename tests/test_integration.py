@@ -4,6 +4,8 @@ import json
 import unittest
 
 from screentime import wire
+
+_ops = iter(range(1, 10 ** 6))
 from screentime.client import Client
 from screentime.server import Server
 from screentime.store import Store

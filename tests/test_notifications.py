@@ -15,6 +15,8 @@ import time
 import pytest
 
 from screentime import wire
+
+_ops = iter(range(1, 10 ** 6))
 from screentime.client import Client
 
 
@@ -53,7 +55,7 @@ def make_client(notices, warn_seconds=(15 * 60, 5 * 60, 1 * 60), status_seconds=
 def grant(client, clock, seconds, action=wire.GRANTED, lease="l1"):
     client.on_message(
         wire.topic_down("ada", "laptop"), wire.encode(wire.message(
-            wire.LEASE, "op/1", action=action,
+            wire.LEASE, f"op/{next(_ops)}", action=action,
             lease=lease, granted_s=float(seconds),
             remaining_s=float(seconds), chunk_s=float(seconds),
             available_s=3600.0,
@@ -66,7 +68,7 @@ def grant(client, clock, seconds, action=wire.GRANTED, lease="l1", available=0.0
     """Hand the client a lease.  The child's time is ``available + seconds``."""
     client.on_message(
         wire.topic_down("ada", "laptop"), wire.encode(wire.message(
-            wire.LEASE, "op/1", action=action,
+            wire.LEASE, f"op/{next(_ops)}", action=action,
             lease=lease, granted_s=float(seconds),
             remaining_s=float(seconds), chunk_s=float(seconds),
             available_s=float(available),

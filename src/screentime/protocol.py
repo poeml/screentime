@@ -115,6 +115,11 @@ class KeepAlive:
     reserved_seconds: int
     deadline_boottime: float
     remaining_seconds: float
+    #: One block, as this lease knows it.  The client's renew threshold is a
+    #: fraction of this number, so it must come from the lease, not from the
+    #: policy as it stands now -- a changed policy mid-session would leave
+    #: client and server renewing on different schedules.
+    chunk_seconds: float = 0.0
 
     @property
     def should_lock(self) -> bool:
@@ -204,6 +209,7 @@ class LeaseKeeper:
                 reserved_seconds=lease.reserved_seconds,
                 deadline_boottime=lease.deadline_boottime,
                 remaining_seconds=remaining,
+                chunk_seconds=block,
             )
         return self._renew(lease, now)
 
@@ -247,6 +253,7 @@ class LeaseKeeper:
             reserved_seconds=chunk,
             deadline_boottime=now + chunk,
             remaining_seconds=float(chunk),
+            chunk_seconds=float(chunk),
         )
 
     def _length_for(self, child_id: str) -> int:
@@ -286,6 +293,7 @@ class LeaseKeeper:
     def _renew(self, lease: Lease, now: float) -> KeepAlive:
         # The lease's own length, not the current default: a grant that was two
         # hours long renews as two hours even if the policy changed meanwhile.
+        block = lease.chunk_seconds or self.ttl
         chunk = self._chunk(lease.child_id, lease.chunk_seconds)
         if chunk == 0:
             # Nothing left to authorise.  The current chunk runs out on its own;
@@ -296,6 +304,7 @@ class LeaseKeeper:
                 reserved_seconds=lease.reserved_seconds,
                 deadline_boottime=lease.deadline_boottime,
                 remaining_seconds=lease.deadline_boottime - now,
+                chunk_seconds=block,
             )
         deadline = lease.deadline_boottime + chunk
         operation_id = f"{lease.lease_id}/renew/{deadline:.0f}"
@@ -313,6 +322,7 @@ class LeaseKeeper:
                 reserved_seconds=lease.reserved_seconds,
                 deadline_boottime=lease.deadline_boottime,
                 remaining_seconds=lease.deadline_boottime - now,
+                chunk_seconds=block,
             )
         return KeepAlive(
             action="renewed",
@@ -320,6 +330,7 @@ class LeaseKeeper:
             reserved_seconds=result["reserved_seconds"],
             deadline_boottime=deadline,
             remaining_seconds=deadline - now,
+            chunk_seconds=float(block),
         )
 
     # -- ending a session --------------------------------------------------
@@ -332,11 +343,21 @@ class LeaseKeeper:
         time than it holds.
         """
         used = max(0, int(used_seconds))
+        # The lease's own remaining time is the server-side floor on what was
+        # spent: everything granted that is not still granted was used.  This
+        # is what makes a clean goodbye after several renewals settle honestly
+        # even if the client's counter was lost on the way.
+        try:
+            lease = self.store.lease(lease_id)
+            remaining = max(0.0, lease.deadline_boottime - self.clock.boottime())
+        except NotFound:
+            remaining = None
         return self.store.settle_lease(
             operation_id=f"{lease_id}/settle/{used}",
             lease_id=lease_id,
             used_seconds=used,
             recorded_at=self.clock.realtime(),
+            remaining_seconds=remaining,
         )
 
     def give_up(self, lease_id: str) -> dict[str, Any]:

@@ -209,6 +209,30 @@ class KeeperTest(unittest.TestCase):
         self.keeper.sweep()
         self.assertEqual(self.store.balance("ada").spent, 2 * CHUNK)
 
+    def test_a_report_below_the_deadline_is_brought_up_to_it(self):
+        # What the lease granted and no longer holds was spent, whatever the
+        # client says.  A client that restarts mid-lease loses its counter and
+        # would otherwise talk its session cheaper than it was.
+        lease_id = self.beat().lease_id
+        self.clock.advance(200)
+        self.beat("op-2")                       # renewed: deadline 1000+200+300
+        self.clock.advance(100)
+        result = self.keeper.report_used(lease_id, 100)
+        # granted 600, of which 300 are still granted at report time -- those
+        # cannot count as spent, whatever the client claims.
+        self.assertEqual(result["used_seconds"], 300)
+
+    def test_a_renewal_reply_carries_the_lease_s_own_block(self):
+        # The client sets its renew threshold from chunk_s.  If that came
+        # from the current policy instead of the lease, a policy change
+        # mid-session would put client and server on different schedules.
+        lease_id = self.beat().lease_id
+        self.clock.advance(200)
+        renewed = self.beat("op-2")
+        self.assertEqual(renewed.chunk_seconds, CHUNK)
+        self.assertEqual(renewed.action, "renewed")
+        self.assertEqual(renewed.lease_id, lease_id)
+
     # -- restarts ----------------------------------------------------------
 
     def test_a_client_restart_cannot_spend_the_same_time_twice(self):

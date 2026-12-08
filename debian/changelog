@@ -1,3 +1,17 @@
+screentime (0.4.13-1) unstable; urgency=medium
+
+  * server: a renewal now answers with the lease's own block length, not the
+    current policy default.  A policy change mid-session left client and
+    server on different renew schedules -- the client asked every tick, the
+    server answered "continued" without extending.
+  * server: settle books at least what the lease's deadline says was spent,
+    whatever the client reports.  A client that restarts mid-lease loses its
+    counter and could otherwise talk its session cheaper than it was.
+  * tests: shared reply ids in test helpers would collide with the server's
+    duplicate detection; helpers now count like real replies do.
+
+ -- Peter Poeml <poeml@poeml.de>  Tue, 08 Dec 2026 01:40:00 +0000
+
 screentime (0.4.12-1) unstable; urgency=medium
 
   * docs: the test command in the README now sets PYTHONPATH itself.  The
