@@ -101,3 +101,45 @@ class ManagementHelpTests(TestCase):
         result = self.run_manage("check")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("SCREENTIME_WEB_SECRET", result.stderr)
+
+
+class ProxySettingsTests(TestCase):
+    def read_settings(self, hosts, https):
+        import os
+        import subprocess
+        import sys
+
+        env = os.environ.copy()
+        env.update(SCREENTIME_WEB_SECRET="test-only",
+                   SCREENTIME_WEB_ALLOWED_HOSTS=hosts,
+                   SCREENTIME_WEB_HTTPS=https)
+        return subprocess.run(
+            [sys.executable, "-c",
+             "from screentime_web import settings as s; "
+             "print(s.ALLOWED_HOSTS); "
+             "print(getattr(s, 'SECURE_PROXY_SSL_HEADER', None)); "
+             "print(getattr(s, 'SESSION_COOKIE_SECURE', False)); "
+             "print(getattr(s, 'CSRF_COOKIE_SECURE', False))"],
+            cwd=Path(__file__).resolve().parents[1],
+            env=env, capture_output=True, text=True, timeout=30,
+        )
+
+    def test_https_is_explicit(self):
+        result = self.read_settings("time.example.org", "1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            "['time.example.org']", "('HTTP_X_FORWARDED_PROTO', 'https')",
+            "True", "True",
+        ])
+        result = self.read_settings("localhost", "0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            "['localhost']", "None", "False", "False",
+        ])
+
+    def test_invalid_host_configuration_is_rejected(self):
+        for hosts in ("*", ".example.org", ""):
+            with self.subTest(hosts=hosts):
+                result = self.read_settings(hosts, "1")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("SCREENTIME_WEB_ALLOWED_HOSTS", result.stderr)

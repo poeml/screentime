@@ -1,14 +1,29 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Local development settings only; do not expose this preview publicly."""
+"""Development and access-restricted HTTPS preview settings."""
 import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ.get("SCREENTIME_WEB_SECRET", "")
-if not SECRET_KEY:
+if not SECRET_KEY or SECRET_KEY == "REPLACE_WITH_RANDOM_SECRET":
     raise RuntimeError("Set SCREENTIME_WEB_SECRET to a private random value")
 DEBUG = False
-ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
+ALLOWED_HOSTS = os.environ.get(
+    "SCREENTIME_WEB_ALLOWED_HOSTS", "localhost,127.0.0.1,[::1]"
+).split(",")
+ALLOWED_HOSTS = [host.strip() for host in ALLOWED_HOSTS if host.strip()]
+if not ALLOWED_HOSTS or any(host == "*" or host.startswith(".") for host in ALLOWED_HOSTS):
+    raise RuntimeError("SCREENTIME_WEB_ALLOWED_HOSTS must name explicit hosts")
+HTTPS_PREVIEW = os.environ.get("SCREENTIME_WEB_HTTPS", "0")
+if HTTPS_PREVIEW not in ("0", "1"):
+    raise RuntimeError("SCREENTIME_WEB_HTTPS must be 0 or 1")
+if HTTPS_PREVIEW == "1":
+    # Only enable behind a trusted proxy that overwrites this header and
+    # restricts direct access to the WSGI server.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 ROOT_URLCONF = "screentime_web.urls"
 WSGI_APPLICATION = "screentime_web.wsgi.application"
 INSTALLED_APPS = [
@@ -52,14 +67,14 @@ TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
 STATIC_URL = "/static/"
-STATIC_ROOT = BASE_DIR / "staticfiles"
+STATIC_ROOT = Path(os.environ.get("SCREENTIME_WEB_STATIC_ROOT", str(BASE_DIR / "staticfiles")))
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "dashboard"
 LOGOUT_REDIRECT_URL = "login"
 SCREENTIME_LEDGER = os.environ.get("SCREENTIME_WEB_LEDGER", "")
 # This development adapter is deliberately limited to an explicitly named
-# disposable local ledger. There is no production settings module yet.
+# disposable local ledger. HTTPS does not make this a production service.
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = True
 X_FRAME_OPTIONS = "DENY"

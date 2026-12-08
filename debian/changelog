@@ -1,3 +1,15 @@
+screentime (0.5.2-1) unstable; urgency=medium
+
+  * web: configure explicit allowed hosts, collected static files and
+    opt-in HTTPS proxy handling with secure cookies.
+  * Ship manual systemd/Gunicorn and Apache examples for an access-restricted
+    preview. No service is enabled, no vhost is changed and no live ledger
+    is accessed automatically.
+  * Add regression tests for proxy settings and document initialization,
+    database peer authentication and upgrades.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Tue, 08 Dec 2026 18:00:00 +0100
+
 screentime (0.5.1-1) unstable; urgency=medium
 
   * web: allow help and version queries on an unconfigured installation.

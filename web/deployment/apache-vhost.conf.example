@@ -1,0 +1,21 @@
+# Example fragment for an EXISTING TLS-enabled vhost.
+# Set ServerName and certificate directives in your own vhost.
+# Replace the example network with your trusted VPN / admin IP range.
+# Never enable this example as an unrestricted public preview.
+ProxyRequests Off
+ProxyPreserveHost On
+RequestHeader set X-Forwarded-Proto "https"
+RequestHeader unset X-Forwarded-Protocol
+RequestHeader unset X-Forwarded-Ssl
+ProxyPass /static/ !
+Alias /static/ /var/cache/screentime-web/static/
+<Directory /var/cache/screentime-web/static/>
+    Options -Indexes -ExecCGI
+    AllowOverride None
+    Require all granted
+</Directory>
+ProxyPass / http://127.0.0.1:8765/
+ProxyPassReverse / http://127.0.0.1:8765/
+<Location />
+    Require ip 127.0.0.1 ::1 192.0.2.0/24
+</Location>

@@ -49,7 +49,7 @@ Description: observe logind session state for the ScreenTime project
 Package: screentime-web
 Architecture: all
 Depends: ${misc:Depends}, ${python3:Depends}, python3, python3-django (>= 3:4.2), python3-psycopg2, screentime (= ${binary:Version})
-Suggests: postgresql
+Suggests: postgresql, gunicorn, apache2
 Description: parent web interface for ScreenTime (development preview)
  An optional Django web interface for device-spanning time credits.
  It provides family-scoped parent accounts and manual time grants.

@@ -1,0 +1,22 @@
+[Unit]
+Description=ScreenTime parent web interface (restricted preview)
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=screentime-web
+Group=screentime-web
+WorkingDirectory=/usr/share/screentime-web
+EnvironmentFile=/etc/screentime-web/preview.env
+ExecStart=/usr/bin/gunicorn --bind 127.0.0.1:8765 --workers 2 --forwarded-allow-ips 127.0.0.1 screentime_web.wsgi:application
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/screentime-web
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

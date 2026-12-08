@@ -78,6 +78,12 @@ production enrollment, public signup, child login, pause/revoke, live status
 stream, API, or offline authorization yet. The manifest is a starting point
 for PWA installation; authenticated pages are not cached for offline use.
 
+## Persistent HTTPS preview
+
+For an access-restricted Gunicorn deployment behind Apache, see
+[deployment.md](deployment.md) (installed in /usr/share/doc/screentime-web/).
+The unit and vhost examples are opt-in. The ledger remains a demo ledger.
+
 ## Source development and tests
 
 Use system Python on Debian 13, with python3-django and python3-psycopg2
