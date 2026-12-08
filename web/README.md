@@ -80,9 +80,12 @@ for PWA installation; authenticated pages are not cached for offline use.
 
 ## Persistent HTTPS preview
 
-For an access-restricted Gunicorn deployment behind Apache, see
+For an access-restricted Apache/mod_wsgi deployment (or optional Gunicorn), see
 [deployment.md](deployment.md) (installed in /usr/share/doc/screentime-web/).
-The unit and vhost examples are opt-in. The ledger remains a demo ledger.
+The vhost and optional unit examples are opt-in. The ledger remains a demo ledger.
+The shared TOML configuration is /etc/screentime-web/settings.toml.
+For an independent source/development session, set SCREENTIME_WEB_CONFIG to
+an empty string to ignore that file. Explicit environment variables override it.
 
 ## Source development and tests
 

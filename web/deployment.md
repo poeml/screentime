@@ -9,13 +9,14 @@ rather than a URL subpath. No pip or virtualenv is required.
 
 ## Prepare the host
 
-As root, install the packages and check that port 8765 is free. Reuse an
+As root, install the packages. Apache/mod_wsgi is the preferred deployment.
+Reuse an
 existing PostgreSQL cluster and Apache instance; don't start a second cluster.
 
 ```sh
-apt install screentime-web gunicorn
-ss -ltnp 'sport = :8765'
-adduser --system --group --home /var/lib/screentime-web screentime-web
+apt install screentime-web libapache2-mod-wsgi-py3
+id screentime-web >/dev/null 2>&1 || \
+  adduser --system --group --home /var/lib/screentime-web screentime-web
 install -d -o screentime-web -g screentime-web -m 0700 /var/lib/screentime-web
 install -d -o root -g screentime-web -m 0750 /etc/screentime-web
 install -d -o root -g root -m 0755 /var/cache/screentime-web
@@ -42,61 +43,48 @@ cluster's authentication globally.
 
 ## Configure and initialize
 
-Copy the examples, without overwriting existing configuration:
+Copy the TOML example only on initial setup (do not overwrite existing
+settings). Both mod_wsgi and management commands read the same file.
+No shell sourcing or Apache SetEnv is required.
 
 ```sh
-install -o root -g screentime-web -m 0640 \
-  /usr/share/doc/screentime-web/examples/preview.env.example \
-  /etc/screentime-web/preview.env
+test -e /etc/screentime-web/settings.toml || \
+  install -o root -g screentime-web -m 0640 \
+    /usr/share/doc/screentime-web/examples/settings.toml.example \
+    /etc/screentime-web/settings.toml
 python3 -c 'import secrets; print(secrets.token_urlsafe(48))'
 ```
 
-Edit /etc/screentime-web/preview.env: set the generated secret and the actual
-HTTPS hostname. Never use the example secret. Keep this file unchanged on
-ordinary upgrades. The service and management commands share it.
+Edit /etc/screentime-web/settings.toml: insert the generated secret and
+actual hostname. Leave HTTPS="1" and TRUST_PROXY="0" for direct TLS at
+Apache. The default database connection uses peer authentication. If
+necessary set DB_PASSWORD in the protected TOML file. All values are strings.
+Keep the secret stable on upgrades.
 
 ```sh
-runuser -u screentime-web -- /bin/bash
-set -a
-. /etc/screentime-web/preview.env
-set +a
-umask 022
-screentime-web migrate
-screentime-web createsuperuser
-screentime-web seed_demo
-screentime-web collectstatic --noinput
-exit
+runuser -u screentime-web -- screentime-web check
+runuser -u screentime-web -- screentime-web migrate
+runuser -u screentime-web -- screentime-web createsuperuser
+runuser -u screentime-web -- screentime-web seed_demo
+runuser -u screentime-web -- screentime-web collectstatic --noinput
 ```
 
 The seed refuses to overwrite an existing ledger. On upgrades run migrate
 and collectstatic again, but not seed_demo or createsuperuser. The collected
 static assets (not the database or credentials) must be readable by Apache.
 
-## Run with systemd and Apache
+## Apache/mod_wsgi (preferred)
 
-Install the example unit manually and start it. It is not enabled by package
-installation. If the example port is occupied, edit both unit and vhost.
-
-```sh
-install -m 0644 /usr/share/doc/screentime-web/examples/screentime-web.service \
-  /etc/systemd/system/screentime-web.service
-systemctl daemon-reload
-systemctl start screentime-web
-systemctl status screentime-web --no-pager
-```
-
-Enable Apache's proxy, proxy_http and headers modules if not already enabled.
-Use the apache-vhost.conf.example fragment in your own TLS vhost; it is not
-a complete vhost. Replace its documentation-only network 192.0.2.0/24
-with your trusted administrator/VPN addresses. Configure DNS, certificate,
-ServerName and the HTTP-to-HTTPS redirect as appropriate to your host.
-Apache must overwrite X-Forwarded-Proto, preserve Host, and not forward
-/static/ to Gunicorn. Keep Gunicorn bound to loopback and inaccessible to
-untrusted local users. If another proxy precedes Apache, verify the IP
-allowlist against that topology rather than trusting client-supplied headers.
+Use the apache-mod-wsgi.conf.example fragment in your dedicated TLS
+VirtualHost. Set ServerName and certificate as appropriate to your host.
+Replace 192.0.2.0/24 with your trusted admin/VPN network. The daemon process
+has its own OS user and Python interpreter group. No separate Gunicorn
+process, systemd service or TCP listener is needed. Do not mount the WSGI
+application in an embedded process or share its daemon group with another
+Django app. Apache reports HTTPS directly to WSGI.
 
 ```sh
-a2enmod proxy proxy_http headers
+a2enmod wsgi
 apache2ctl configtest && systemctl reload apache2
 ```
 
@@ -104,17 +92,25 @@ Visit the actual HTTPS hostname and follow the admin setup in README.md:
 create a family, ordinary parent account, ParentMembership and ChildAccount
 mapping demo-child to that family. Sign in as the ordinary parent and
 test a grant. Confirm a disallowed source cannot reach the vhost, and
-verify the CSS, login, credit POST and logout in a browser. Once satisfied:
+verify the CSS, login, credit POST and logout in a browser.
 
-```sh
-systemctl enable screentime-web
-```
+After a package update, perform migrations and collectstatic as the same
+service user and reload Apache after a configtest. Check the vhost error
+log for startup or application errors; do not paste secret values.
 
-After a package update, perform the migrations and collectstatic with the
-same environment, then explicitly restart screentime-web. This preview
-does not automatically restart the separately installed web unit.
+## Optional Gunicorn / reverse proxy deployment
 
-For problems inspect `journalctl -u screentime-web -n 100 --no-pager`
-and Apache's vhost error log; never paste secret values into bug reports.
+The 0.5.2 example unit and reverse-proxy fragment are still shipped. Install
+gunicorn only if using that topology. Its EnvironmentFile
+/etc/screentime-web/preview.env must be configured using preview.env.example;
+set SCREENTIME_WEB_TRUST_PROXY=1 explicitly (new since 0.5.3).
+Environment variables override TOML. For this variant keep Gunicorn on
+127.0.0.1:8765, accessible only to trusted local processes, and have Apache
+overwrite X-Forwarded-Proto. Use apache-vhost.conf.example inside the
+restricted TLS vhost instead of the mod_wsgi fragment. Install the example
+unit manually, daemon-reload, start it, and reload Apache after configtest.
+After package upgrades restart the manually installed unit explicitly.
+Do not enable both deployment variants at once.
+
 Production ledger integration, full security review and a public rollout
 remain separate milestones.

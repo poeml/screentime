@@ -25,11 +25,34 @@ def snapshot(child_id):
         try:
             now = sample().boottime
             balance = store.balance(child_id)
+            left = max(0, store.left(child_id, now))
+            minutes = left // 60
+            # This is lifetime credit, not a daily quota. The ring is the
+            # remaining share of all credited time, not an arbitrary capacity.
+            percent = min(100, (100 * left // balance.credited) if balance.credited else 0)
+            devices = store._conn.execute(
+                "SELECT d.device_id, d.display_name FROM devices d "
+                "JOIN device_children dc ON dc.device_id = d.device_id "
+                "WHERE dc.child_id = ? ORDER BY d.display_name", (child_id,)
+            ).fetchall()
+            active = {lease.device_id for lease in store.open_leases(child_id)
+                      if lease.remaining(now) > 0}
+            entries = store._conn.execute(
+                "SELECT seconds, reason, recorded_at FROM ledger "
+                "WHERE child_id = ? ORDER BY recorded_at DESC, rowid DESC LIMIT 10",
+                (child_id,)
+            ).fetchall()
             return {
-                "left_minutes": max(0, store.left(child_id, now)) // 60,
+                "left_minutes": minutes,
+                "hours": minutes // 60,
+                "minutes": minutes % 60,
+                "percent": percent,
                 "available_minutes": max(0, balance.available) // 60,
+                "credited_minutes": balance.credited // 60,
                 "blocked": store.is_blocked(child_id),
-                "devices": [lease.device_id for lease in store.open_leases(child_id)],
+                "devices": [{"name": d["display_name"], "reserved": d["device_id"] in active}
+                            for d in devices],
+                "entries": [dict(row) for row in entries],
             }
         finally:
             store._conn.execute("ROLLBACK")

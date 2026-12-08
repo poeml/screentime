@@ -1,26 +1,31 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Development and access-restricted HTTPS preview settings."""
-import os
 from pathlib import Path
+from .configuration import load
+
+CONFIG = load()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-SECRET_KEY = os.environ.get("SCREENTIME_WEB_SECRET", "")
+SECRET_KEY = CONFIG.get("SECRET", "")
 if not SECRET_KEY or SECRET_KEY == "REPLACE_WITH_RANDOM_SECRET":
     raise RuntimeError("Set SCREENTIME_WEB_SECRET to a private random value")
 DEBUG = False
-ALLOWED_HOSTS = os.environ.get(
-    "SCREENTIME_WEB_ALLOWED_HOSTS", "localhost,127.0.0.1,[::1]"
+ALLOWED_HOSTS = CONFIG.get(
+    "ALLOWED_HOSTS", "localhost,127.0.0.1,[::1]"
 ).split(",")
 ALLOWED_HOSTS = [host.strip() for host in ALLOWED_HOSTS if host.strip()]
 if not ALLOWED_HOSTS or any(host == "*" or host.startswith(".") for host in ALLOWED_HOSTS):
     raise RuntimeError("SCREENTIME_WEB_ALLOWED_HOSTS must name explicit hosts")
-HTTPS_PREVIEW = os.environ.get("SCREENTIME_WEB_HTTPS", "0")
+HTTPS_PREVIEW = CONFIG.get("HTTPS", "0")
 if HTTPS_PREVIEW not in ("0", "1"):
     raise RuntimeError("SCREENTIME_WEB_HTTPS must be 0 or 1")
-if HTTPS_PREVIEW == "1":
-    # Only enable behind a trusted proxy that overwrites this header and
-    # restricts direct access to the WSGI server.
+TRUST_PROXY = CONFIG.get("TRUST_PROXY", "0")
+if TRUST_PROXY not in ("0", "1") or (TRUST_PROXY == "1" and HTTPS_PREVIEW != "1"):
+    raise RuntimeError("SCREENTIME_WEB_TRUST_PROXY requires HTTPS=1 and must be 0 or 1")
+if TRUST_PROXY == "1":
+    # Direct mod_wsgi never trusts client-supplied forwarding headers.
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+if HTTPS_PREVIEW == "1":
     SECURE_SSL_REDIRECT = True
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
@@ -52,11 +57,11 @@ TEMPLATES = [{
 }]
 DATABASES = {"default": {
     "ENGINE": "django.db.backends.postgresql",
-    "NAME": os.environ.get("SCREENTIME_WEB_DB_NAME", "screentime_web_dev"),
-    "USER": os.environ.get("SCREENTIME_WEB_DB_USER", "screentime_web_dev"),
-    "PASSWORD": os.environ.get("SCREENTIME_WEB_DB_PASSWORD", ""),
-    "HOST": os.environ.get("SCREENTIME_WEB_DB_HOST", "127.0.0.1"),
-    "PORT": os.environ.get("SCREENTIME_WEB_DB_PORT", "5432"),
+    "NAME": CONFIG.get("DB_NAME", "screentime_web_dev"),
+    "USER": CONFIG.get("DB_USER", "screentime_web_dev"),
+    "PASSWORD": CONFIG.get("DB_PASSWORD", ""),
+    "HOST": CONFIG.get("DB_HOST", "127.0.0.1"),
+    "PORT": CONFIG.get("DB_PORT", "5432"),
 }}
 AUTH_PASSWORD_VALIDATORS = [{"NAME": "django.contrib.auth.password_validation." + name}
     for name in ("UserAttributeSimilarityValidator", "MinimumLengthValidator",
@@ -67,12 +72,14 @@ TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
 STATIC_URL = "/static/"
-STATIC_ROOT = Path(os.environ.get("SCREENTIME_WEB_STATIC_ROOT", str(BASE_DIR / "staticfiles")))
+STATIC_ROOT = Path(CONFIG.get("STATIC_ROOT", str(BASE_DIR / "staticfiles")))
+FILE_UPLOAD_PERMISSIONS = 0o644
+FILE_UPLOAD_DIRECTORY_PERMISSIONS = 0o755
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "dashboard"
 LOGOUT_REDIRECT_URL = "login"
-SCREENTIME_LEDGER = os.environ.get("SCREENTIME_WEB_LEDGER", "")
+SCREENTIME_LEDGER = CONFIG.get("LEDGER", "")
 # This development adapter is deliberately limited to an explicitly named
 # disposable local ledger. HTTPS does not make this a production service.
 SESSION_COOKIE_HTTPONLY = True

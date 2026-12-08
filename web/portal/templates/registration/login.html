@@ -1,10 +1,12 @@
-{% extends "portal/base.html" %}{% load i18n %}
+{% extends "portal/base.html" %}{% load i18n static %}
 {% block content %}
-<section class="account">
+<section class="account login">
+<img src="{% static 'portal/icon.svg' %}" alt="" width="64" height="64">
+<p class="eyebrow">{% trans "One child. One balance." %}</p>
 <h1>{% trans "Parent sign in" %}</h1>
 <form method="post">{% csrf_token %}{{ form.as_p }}
 <input type="hidden" name="next" value="{{ next }}">
-<button>{% trans "Sign in" %}</button>
+<button class="primary">{% trans "Sign in" %}</button>
 </form>
 </section>
 {% endblock %}

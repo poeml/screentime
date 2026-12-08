@@ -48,6 +48,23 @@ class ParentDashboardTests(TestCase):
         self.assertEqual(self.post_credit(self.other, uuid.uuid4()).status_code, 404)
         self.assertEqual(self.balance("two"), 0)
 
+    def test_dashboard_shows_only_own_devices_and_history(self):
+        with Store(str(self.path)) as store:
+            store.add_device("d1", "laptop", "My laptop")
+            store.add_device("d2", "other-laptop", "Other laptop")
+            store.authorise("a1", "laptop", "one")
+            store.authorise("a2", "other-laptop", "two")
+            store.credit("g1", "one", 5400, "My grant", "2026-12-08T12:00:00Z")
+            store.credit("g2", "two", 3600, "Other grant", "2026-12-08T12:00:00Z")
+        self.client.force_login(self.parent)
+        response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, "My laptop")
+        self.assertContains(response, "My grant")
+        self.assertNotContains(response, "Other laptop")
+        self.assertNotContains(response, "Other grant")
+        self.assertEqual(response.context["cards"][0]["state"]["hours"], 1)
+        self.assertEqual(response.context["cards"][0]["state"]["minutes"], 30)
+
     def test_retry_credits_once_and_conflict_does_not_change_balance(self):
         self.client.force_login(self.parent)
         op = uuid.uuid4()
@@ -83,6 +100,7 @@ class ManagementHelpTests(TestCase):
         env = os.environ.copy()
         env.pop("SCREENTIME_WEB_SECRET", None)
         env.pop("DJANGO_SETTINGS_MODULE", None)
+        env["SCREENTIME_WEB_CONFIG"] = ""
         manage = Path(__file__).resolve().parents[1] / "manage.py"
         return subprocess.run(
             [sys.executable, str(manage), *args],
@@ -104,7 +122,7 @@ class ManagementHelpTests(TestCase):
 
 
 class ProxySettingsTests(TestCase):
-    def read_settings(self, hosts, https):
+    def read_settings(self, hosts, https, trust="0"):
         import os
         import subprocess
         import sys
@@ -112,7 +130,8 @@ class ProxySettingsTests(TestCase):
         env = os.environ.copy()
         env.update(SCREENTIME_WEB_SECRET="test-only",
                    SCREENTIME_WEB_ALLOWED_HOSTS=hosts,
-                   SCREENTIME_WEB_HTTPS=https)
+                   SCREENTIME_WEB_HTTPS=https, SCREENTIME_WEB_TRUST_PROXY=trust,
+                   SCREENTIME_WEB_CONFIG="")
         return subprocess.run(
             [sys.executable, "-c",
              "from screentime_web import settings as s; "
@@ -125,7 +144,7 @@ class ProxySettingsTests(TestCase):
         )
 
     def test_https_is_explicit(self):
-        result = self.read_settings("time.example.org", "1")
+        result = self.read_settings("time.example.org", "1", "1")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines(), [
             "['time.example.org']", "('HTTP_X_FORWARDED_PROTO', 'https')",
@@ -137,9 +156,38 @@ class ProxySettingsTests(TestCase):
             "['localhost']", "None", "False", "False",
         ])
 
+    def test_direct_apache_tls_does_not_trust_forwarded_proto(self):
+        result = self.read_settings("time.example.org", "1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            "['time.example.org']", "None", "True", "True",
+        ])
+
     def test_invalid_host_configuration_is_rejected(self):
         for hosts in ("*", ".example.org", ""):
             with self.subTest(hosts=hosts):
                 result = self.read_settings(hosts, "1")
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("SCREENTIME_WEB_ALLOWED_HOSTS", result.stderr)
+
+
+class FileSettingsTests(TestCase):
+    def test_toml_and_environment_override(self):
+        from unittest.mock import patch
+        from screentime_web.configuration import load
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "settings.toml"
+            path.write_text('SECRET = "file-secret"\nHTTPS = "1"\n')
+            with patch.dict("os.environ", {"SCREENTIME_WEB_CONFIG": str(path),
+                                           "SCREENTIME_WEB_SECRET": "env-secret"}, clear=True):
+                values = load()
+                self.assertEqual(values["SECRET"], "env-secret")
+                self.assertEqual(values["HTTPS"], "1")
+
+    def test_explicit_missing_file_fails(self):
+        from unittest.mock import patch
+        from screentime_web.configuration import load
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict("os.environ", {"SCREENTIME_WEB_CONFIG": directory + "/missing"}, clear=True):
+                with self.assertRaises(RuntimeError):
+                    load()

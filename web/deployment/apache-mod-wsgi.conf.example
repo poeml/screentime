@@ -1,0 +1,24 @@
+# Include inside your dedicated, existing TLS VirtualHost.
+# Replace 192.0.2.0/24 with your trusted VPN/admin network before enabling.
+WSGIDaemonProcess screentime-web user=screentime-web group=screentime-web python-path=/usr/share/screentime-web processes=2 threads=5
+WSGIProcessGroup screentime-web
+WSGIApplicationGroup %{GLOBAL}
+
+Alias /static/ /var/cache/screentime-web/static/
+<Directory /var/cache/screentime-web/static/>
+    Options -Indexes -ExecCGI
+    AllowOverride None
+    Require all granted
+</Directory>
+
+WSGIScriptAlias / /usr/share/screentime-web/screentime_web/wsgi.py
+<Directory /usr/share/screentime-web/screentime_web/>
+    AllowOverride None
+    <Files wsgi.py>
+        Require all granted
+    </Files>
+</Directory>
+
+<Location />
+    Require ip 127.0.0.1 ::1 192.0.2.0/24
+</Location>
