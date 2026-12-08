@@ -24,8 +24,11 @@ export SCREENTIME_WEB_LEDGER="$PWD/.web-dev-ledger.db"
 python web/manage.py migrate
 python web/manage.py createsuperuser
 python web/manage.py seed_demo
-python web/manage.py runserver 127.0.0.1:8000
+python web/manage.py runserver --insecure 127.0.0.1:8000
 ```
+
+The local-only `--insecure` option serves static assets with DEBUG disabled.
+Keep the development secret stable between restarts; never reuse it in production.
 
 Open http://127.0.0.1:8000/admin/ as the superuser. Add a Family, a regular
 Django user, a ParentMembership linking that user to the family, and a
