@@ -187,6 +187,7 @@ def client_main(argv: list[str] | None = None) -> int:
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
 
+    broker_failures = 0
     logind_failures = 0
     while not stopping:
         try:
@@ -233,16 +234,16 @@ def client_main(argv: list[str] | None = None) -> int:
                 # Retried every ten seconds; reported like the client's failing
                 # sends, so an outage that lasts an evening is a handful of
                 # lines rather than one every ten seconds.
-                failures += 1
-                if failures == 1 or (failures - 1) % 6 == 0:
+                broker_failures += 1
+                if broker_failures == 1 or (broker_failures - 1) % 6 == 0:
                     log.warning(
                         "cannot reach the broker%s: %s",
-                        "" if failures == 1 else f" (attempt {failures})",
+                        "" if broker_failures == 1 else f" (attempt {broker_failures})",
                         exc,
                     )
                 time.sleep(10)
                 continue
-            failures = 0
+            broker_failures = 0
             client = Client(
                 config.child,
                 config.device,

@@ -1,3 +1,17 @@
+screentime (0.4.14-1) unstable; urgency=medium
+
+  * client: the local failures counter is initialised before the send loop
+    reads it -- a NameError path that could not occur in the reviewed flow,
+    but was one refactor away from it.
+  * client: a granted lease is expected within 30 seconds of the first
+    hello; without one the client locks.  Fail-closed also for the first
+    block, not only for renewals.
+  * packaging: the changelog is read by dpkg-parsechangelog on build hosts,
+    with a stricter fallback elsewhere -- the trailer rule lives in one
+    place again, and the fallback requires the trailer in the top entry.
+
+ -- Peter Poeml <poeml@poeml.de>  Tue, 08 Dec 2026 06:05:00 +0100
+
 screentime (0.4.13-1) unstable; urgency=medium
 
   * server: a renewal now answers with the lease's own block length, not the

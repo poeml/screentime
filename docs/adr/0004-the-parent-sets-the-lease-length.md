@@ -37,11 +37,20 @@ hours when 47 minutes remain gets 47 minutes. `chunk_seconds` records the
 request, `reserved_seconds` what was actually bound, so the client can tell a
 short tail from a short policy.
 
-**The offline worst case is the granted block.** Whatever the parent grants can
-be used without any network. Revocation is immediate while the device is
-reachable; when it is not, the block runs out on its own and is charged in
-full. A parent who wants tighter revocation grants shorter blocks — five
-minutes if they want five.
+**The offline worst case is a block plus what was still running.** Whatever the
+parent grants can be used without any network. Revocation is immediate while
+the device is reachable; when it is not, the block runs out on its own and is
+charged in full. A parent who wants tighter revocation grants shorter blocks —
+five minutes if they want five.
+
+One refinement, and an honest statement of it: the client renews while a third
+of the block is still left, and a renewal adds a full block. So immediately
+after a renewal the offline ceiling is not one block but *block + remaining*,
+at most four-thirds of a block. Fifteen minutes therefore means up to twenty.
+Renewing later, at zero, would remove that margin but give a jumpy experience
+(the session pauses at each boundary while the round-trip completes). The
+choice here is continuity over a tight bound; a parent who needs the tighter
+bound grants shorter blocks, which is the knob this ADR already exposes.
 
 ## Consequences
 

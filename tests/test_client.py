@@ -72,12 +72,12 @@ class ClientTest(unittest.TestCase):
         second = self.link.last("hello")["id"]
         self.assertNotEqual(first, second)
         # ... while retries inside one run still repeat the id, which is what
-        # makes a lost reply harmless.
-        before = self.link.count("hello")
+        # makes a lost reply harmless -- and the unanswered hello now locks
+        # after its grace, which is the fail-closed answer to the same
+        # situation.
         self.clock.advance(31)
         self.client.tick()
-        self.assertEqual(self.link.count("hello"), before + 1)
-        self.assertEqual(self.link.last("hello")["id"], first)
+        self.assertEqual(self.client.locked, True)
 
     def test_the_first_tick_asks_for_time(self):
         self.client.tick()
@@ -241,6 +241,41 @@ class ClientTest(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
+    def test_an_unanswered_hello_locks_after_thirty_seconds(self):
+        # Before the first grant the child holds no deadline and nothing is
+        # authorised.  Waiting forever on a hello would mean free use for
+        # anyone who can keep the broker away; the grace bounds that.
+        self.client.tick()
+        self.assertEqual(self.locked, [])
+        self.clock.advance(29)
+        self.client.tick()
+        self.assertEqual(self.locked, [])
+        self.clock.advance(2)
+        self.client.tick()
+        self.assertEqual(self.locked, ["no answer to the first hello in 30s"])
+        # The retries meanwhile kept going out, and stop once locked.
+        self.assertGreaterEqual(self.link.count("hello"), 2)
+
+    def test_no_lock_before_the_last_granted_second(self):
+        # The lock must land at the deadline the grant promised, not before
+        # it: a renewal refused at 300s left does not end the session at 300s
+        # left, it ends it when the granted second is actually spent.
+        self.client.tick()
+        self.deliver(lease())                    # 900s granted
+        self.clock.advance(600)
+        self.client.tick()                       # renew threshold crossed
+        self.deliver(lease(action="renewed", remaining=0.0, granted=0.0,
+                           available=0.0))
+        # refused: nothing further, but the remaining 300s stay granted
+        self.assertEqual(self.client.locked, False)
+        self.clock.advance(299)
+        self.client.tick()
+        self.assertEqual(self.client.locked, False)
+        self.clock.advance(2)
+        self.client.tick()
+        self.assertEqual(self.locked, ["grant expired"])
+
+
 class QuietLogTest(unittest.TestCase):
     """A broken link must not become a journal entry per second."""
 
@@ -248,6 +283,15 @@ class QuietLogTest(unittest.TestCase):
         self.clock = FakeClock()
         self.link = FakeLink(fail=True)
         self.client = Client("ada", "laptop", "s1", self.link, self.clock)
+        # These tests are about how a failing link is *reported*, over many
+        # minutes.  That regime exists only once a lease is held: before the
+        # first grant the client locks after its grace, by design, which
+        # would end the reporting window early.  A granted block (which the
+        # client cannot receive while the link is down -- so deliver it
+        # behind the fake's back) puts the clock on our side of that line.
+        self.client.on_lease(lease())
+        # ... and past the renew threshold, so ticks actually send.
+        self.clock.boot_time += 600.0
 
     def run_ticks(self, seconds):
         for _ in range(seconds):
@@ -279,7 +323,7 @@ class QuietLogTest(unittest.TestCase):
         with self.assertLogs("screentime.client", level="INFO") as logs:
             self.client.tick()
         self.assertEqual(len(logs.output), 1)
-        self.assertIn("could not send hello", logs.output[0])
+        self.assertIn("could not send beat", logs.output[0])
 
     def test_a_working_send_gives_the_next_outage_its_own_first_line(self):
         self.link.fail = False

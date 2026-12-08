@@ -47,6 +47,11 @@ log = logging.getLogger("screentime.client")
 RETRY_SECONDS = 30.0
 #: How long to wait before asking again after a reply that extended nothing.
 RENEW_BACKOFF_SECONDS = 30.0
+#: How long the first lease may take to arrive.  Until a lease exists the child
+#: holds no deadline and nothing is authorised; a hello that goes unanswered
+#: for this long locks, instead of leaving the session open.  A *running*
+#: lease is unaffected (ADR 0003): silence there means "keep the deadline".
+FIRST_LEASE_GRACE_SECONDS = 30.0
 #: Retries before saying out loud that the request goes unanswered (90 s).
 UNANSWERED_TRIES = 3
 #: How often a failing send may be reported.  The transport is retried every
@@ -121,6 +126,8 @@ class Client:
         #: the rest of the block is what a client does when it has no other way
         #: to say "I heard you, and I am still waiting".
         self._renew_after: float | None = None
+        #: When the first hello went out, to bound the wait for the first lease.
+        self._first_ask: float | None = None
         #: Begin of the current lease on the local clock, for the usage report.
         self.lease_id: str | None = None
         self.lease_started = 0.0
@@ -210,7 +217,17 @@ class Client:
         self._check_notifications(now)
 
         if self.deadline is None:
-            self._ask(wire.HELLO, now)
+            if self._first_ask is None:
+                self._first_ask = now
+            if now - self._first_ask > FIRST_LEASE_GRACE_SECONDS:
+                # No lease, no authorisation.  This is not the "silence is not
+                # failure" case: that promise is about a deadline already
+                # held.  Before the first grant, waiting forever would mean
+                # free use for anyone who can keep the broker away.
+                self.locked = True
+                self._lock_hook("no answer to the first hello in 30s")
+            else:
+                self._ask(wire.HELLO, now)
         elif not self.no_more_time and self.remaining() <= self.chunk * RENEW_FRACTION:
             if self._renew_after is not None and self.remaining() > self._renew_after:
                 return  # asked already, and told nothing had changed

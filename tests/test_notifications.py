@@ -19,6 +19,8 @@ from screentime import wire
 _ops = iter(range(1, 10 ** 6))
 from screentime.client import Client
 
+from test_client import lease
+
 
 class FakeClock:
     def __init__(self) -> None:
@@ -49,6 +51,11 @@ def make_client(notices, warn_seconds=(15 * 60, 5 * 60, 1 * 60), status_seconds=
         status_seconds=status_seconds,
         status_from_seconds=status_from_seconds,
     )
+    # A granted lease (delivered behind the fake's back) puts the client into
+    # the regime these tests are about: unanswered requests over minutes.
+    # Before the first grant the client locks after its grace, by design.
+    client.on_lease(lease())
+    clock.t += 600.0
     return client, clock
 
 
@@ -263,7 +270,7 @@ def test_says_so_when_the_request_goes_unanswered(caplog):
             clock.t += 30
         warned = [r.getMessage() for r in caplog.records]
         assert len(warned) == 1
-        assert "no answer to hello" in warned[0]
+        assert "no answer to beat" in warned[0]
         assert "screentime-server" in warned[0]
         # Still retrying, but no longer complaining.
         for _ in range(4):

@@ -21,6 +21,8 @@ import argparse
 import hashlib
 import pathlib
 import re
+import shutil
+import subprocess
 import tarfile
 import time
 
@@ -48,19 +50,54 @@ EXCLUDE_IN_DEBIAN = {
 }
 
 
-def parse_changelog(text: str) -> tuple[str, str, str]:
-    """Return (source, version, distribution) from a Debian changelog."""
-    first = text.splitlines()[0]
-    m = re.match(r"^(\S+) \(([^)]+)\) (\S+);", first)
+def parse_changelog(path: str) -> tuple[str, str, str]:
+    """Return (source, version, distribution) from a Debian changelog.
+
+    Read by dpkg-parsechangelog where it exists (build hosts), not by hand:
+    the format's trailer rule and continuation lines are easy to
+    half-implement, and a half-parser once shipped an unterminated entry
+    that every downstream tool flagged.  The fallback parser is stricter
+    than the original one was: the trailer is required in the *top* entry,
+    not somewhere in the file.  `path` accepts a file path or, for tests,
+    the changelog text itself (anything with a newline in it).
+    """
+    given = str(path)
+    if "\n" not in given and pathlib.Path(given).is_file():
+        if shutil.which("dpkg-parsechangelog"):
+            proc = subprocess.run(
+                ["dpkg-parsechangelog", "-l", given],
+                capture_output=True,
+                text=True,
+            )
+            if proc.returncode != 0:
+                raise SystemExit(
+                    "dpkg-parsechangelog rejected debian/changelog: "
+                    + (proc.stderr.strip() or f"exit {proc.returncode}")
+                )
+            fields = dict(
+                line.split(": ", 1)
+                for line in proc.stdout.splitlines()
+                if ": " in line
+            )
+            return fields["Source"], fields["Version"], fields["Distribution"]
+        text = pathlib.Path(given).read_text()
+    else:
+        text = given
+    lines = text.splitlines()
+    m = re.match(r"^(\S+) \(([^)]+)\) (\S+);", lines[0])
     if not m:
-        raise SystemExit(f"cannot parse debian/changelog: {first!r}")
-    if "\n -- " not in text:
-        # A changelog without a trailer builds, installs and runs, and every
-        # tool that reads it (apt-listchanges, reportbug, the archive) treats
-        # the entry as malformed.  Cheap to check here, invisible later.
+        raise SystemExit(f"cannot parse debian/changelog: {lines[0]!r}")
+    # The first entry runs to the next entry heading or to the end of file;
+    # its trailer must be inside that span, or the entry is unterminated.
+    first = [lines[0]]
+    for line in lines[1:]:
+        if re.match(r"^\S+ \([^)]+\) \S+;", line):
+            break
+        first.append(line)
+    if not any(re.match(r"^ -- ", line) for line in first[1:]):
         raise SystemExit(
-            "debian/changelog has no ' -- Name <mail>  Date' trailer; "
-            "the last entry is unterminated"
+            "debian/changelog has no ' -- Name <mail>  Date' trailer in the "
+            "top entry; it is unterminated"
         )
     return m.group(1), m.group(2), m.group(3)
 
@@ -135,7 +172,7 @@ def main() -> int:
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
 
-    source, version, _dist = parse_changelog((REPO / "debian/changelog").read_text())
+    source, version, _dist = parse_changelog(str(REPO / "debian/changelog"))
     control = parse_control((REPO / "debian/control").read_text())
     upstream = version.split("-")[0]
     summary = " ".join(control["Build-Depends"])
