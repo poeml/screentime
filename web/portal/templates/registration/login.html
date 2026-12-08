@@ -1,0 +1,10 @@
+{% extends "portal/base.html" %}{% load i18n %}
+{% block content %}
+<section class="account">
+<h1>{% trans "Parent sign in" %}</h1>
+<form method="post">{% csrf_token %}{{ form.as_p }}
+<input type="hidden" name="next" value="{{ next }}">
+<button>{% trans "Sign in" %}</button>
+</form>
+</section>
+{% endblock %}

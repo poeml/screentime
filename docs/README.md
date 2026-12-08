@@ -11,6 +11,8 @@ you.
 - [home-assistant.md](home-assistant.md) — the parents' dashboard: sensors
   from the retained state topic, a ready-made dashboard, automations.
 
+- [../web/README.md](../web/README.md) — standalone parent web interface (development preview).
+
 ## How it works
 
 - [deployment.md](deployment.md) — the deployment as a whole, and the

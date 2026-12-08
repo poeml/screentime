@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import tempfile
+import uuid
+from pathlib import Path
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.urls import reverse
+from screentime.store import Store
+from .models import Family, ParentMembership, ChildAccount
+
+class ParentDashboardTests(TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.path = Path(self.temp.name) / ".web-dev-ledger.db"
+        settings_override = self.settings(SCREENTIME_LEDGER=str(self.path))
+        settings_override.enable()
+        self.addCleanup(settings_override.disable)
+        with Store(str(self.path)) as store:
+            store.migrate()
+            store.add_child("c1", "one", "One")
+            store.add_child("c2", "two", "Two")
+        User = get_user_model()
+        self.parent = User.objects.create_user(username="parent", password="not-a-real-password")
+        f1, f2 = Family.objects.create(name="First"), Family.objects.create(name="Second")
+        ParentMembership.objects.create(user=self.parent, family=f1)
+        self.child = ChildAccount.objects.create(family=f1, name="First child", ledger_child_id="one")
+        self.other = ChildAccount.objects.create(family=f2, name="Other child", ledger_child_id="two")
+
+    def balance(self, child="one"):
+        with Store(str(self.path)) as store:
+            return store.balance(child).credited
+
+    def post_credit(self, child, operation, minutes=15):
+        return self.client.post(reverse("credit", args=[child.pk]),
+                                {"operation": operation, "minutes": minutes})
+
+    def test_anonymous_cannot_read_or_credit(self):
+        self.assertEqual(self.client.get(reverse("dashboard")).status_code, 302)
+        self.assertEqual(self.post_credit(self.child, uuid.uuid4()).status_code, 302)
+        self.assertEqual(self.balance(), 0)
+
+    def test_parent_sees_only_own_family(self):
+        self.client.force_login(self.parent)
+        response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, "First child")
+        self.assertNotContains(response, "Other child")
+        self.assertEqual(self.post_credit(self.other, uuid.uuid4()).status_code, 404)
+        self.assertEqual(self.balance("two"), 0)
+
+    def test_retry_credits_once_and_conflict_does_not_change_balance(self):
+        self.client.force_login(self.parent)
+        op = uuid.uuid4()
+        self.post_credit(self.child, op)
+        self.post_credit(self.child, op)
+        self.post_credit(self.child, op, 30)
+        self.assertEqual(self.balance(), 900)
+
+    def test_invalid_duration_and_get_do_not_credit(self):
+        self.client.force_login(self.parent)
+        self.post_credit(self.child, uuid.uuid4(), -15)
+        self.assertEqual(self.client.get(reverse("credit", args=[self.child.pk])).status_code, 405)
+        self.assertEqual(self.balance(), 0)
+
+    def test_csrf_required(self):
+        from django.test import Client
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.parent)
+        response = client.post(reverse("credit", args=[self.child.pk]),
+                               {"operation": uuid.uuid4(), "minutes": 15})
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.balance(), 0)

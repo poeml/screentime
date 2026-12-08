@@ -1,0 +1,22 @@
+{% load i18n static %}
+<!doctype html>
+<html lang="{{ LANGUAGE_CODE|default:'en' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0e766e">
+  <title>ScreenTime</title>
+  <link rel="manifest" href="{% url 'manifest' %}">
+  <link rel="stylesheet" href="{% static 'portal/site.css' %}">
+</head>
+<body>
+<header><a href="{% url 'dashboard' %}">ScreenTime</a>
+{% if user.is_authenticated %}
+<form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>{% trans "Sign out" %}</button></form>
+{% endif %}</header>
+<main>
+{% for message in messages %}<p role="status" class="message">{{ message }}</p>{% endfor %}
+{% block content %}{% endblock %}
+<p class="notice">{% trans "Development preview · disposable ledger only" %}</p>
+</main>
+</body></html>

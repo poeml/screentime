@@ -1,0 +1,24 @@
+{% extends "portal/base.html" %}{% load i18n %}
+{% block content %}
+<h1>{% trans "Time accounts" %}</h1>
+<p>{% trans "One child. One balance. All supported devices." %}</p>
+{% for card in cards %}
+<section class="account">
+  <p class="family">{{ card.child.family.name }}</p>
+  <h2>{{ card.child.name }}</h2>
+  {% if card.state %}
+  <p class="balance">{{ card.state.left_minutes }} <small>{% trans "min left" %}</small></p>
+  <p>{% if card.state.blocked %}{% trans "Manually blocked" %}{% else %}{% trans "No manual block" %}{% endif %}</p>
+  <p>{% trans "Unreserved credit:" %} {{ card.state.available_minutes }} min</p>
+  {% if card.state.devices %}<p>{% trans "Open reservations:" %} {{ card.state.devices|join:", " }}</p>{% endif %}
+  <form method="post" action="{% url 'credit' card.child.pk %}">
+    {% csrf_token %}
+    <input type="hidden" name="operation" value="{{ card.operation }}">
+    <div class="grants">
+    {% for minutes in grants %}<button name="minutes" value="{{ minutes }}">+{{ minutes }} min</button>{% endfor %}
+    </div>
+  </form>
+  {% else %}<p role="alert">{% trans "Account unavailable. No current balance could be read." %}</p>{% endif %}
+</section>
+{% empty %}<p>{% trans "No child accounts assigned to you." %}</p>{% endfor %}
+{% endblock %}

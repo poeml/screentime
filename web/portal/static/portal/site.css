@@ -1,0 +1,17 @@
+* { box-sizing: border-box; }
+:root { color-scheme: light; font-family: system-ui, sans-serif; color: #172f30; background: #f4f7f6; }
+body { margin: 0; }
+header { background: #0e766e; color: white; display: flex; justify-content: space-between; align-items: center; padding: 1rem max(1rem, calc((100% - 44rem)/2)); gap: 1rem; }
+header a { color: white; text-decoration: none; font-size: 1.25rem; font-weight: 750; }
+main { max-width: 46rem; margin: auto; padding: 1rem; }
+.account { border: 1px solid #d5e0df; border-radius: 1rem; background: white; padding: 1.25rem; margin: 1rem 0; }
+.family, .notice { color: #496765; font-size: .875rem; }
+h1, h2, p { margin: .55rem 0; }
+.balance { font-size: clamp(2.2rem, 8vw, 3.6rem); font-weight: 750; letter-spacing: -.05em; }
+.balance small { font-size: 1rem; font-weight: 500; letter-spacing: normal; }
+.grants { display: grid; grid-template-columns: repeat(2, 1fr); gap: .6rem; margin-top: 1rem; }
+button { min-height: 44px; padding: .65rem 1rem; border: 1px solid #0e766e; color: #0b625c; background: white; border-radius: .55rem; font: inherit; font-weight: 650; cursor: pointer; }
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid #e7a32a; outline-offset: 3px; }
+input:not([type=hidden]) { display: block; width: 100%; padding: .6rem; border: 1px solid #9fb3b1; border-radius: .35rem; font: inherit; }
+.message { padding: .75rem; background: #fff; border-left: 4px solid #0e766e; }
+@media (min-width: 38rem) { .grants { grid-template-columns: repeat(4, 1fr); } }

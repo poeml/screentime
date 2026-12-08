@@ -10,3 +10,5 @@ debian/tmp/
 .pytest_cache/
 build/
 dist/
+.venv/
+.web-dev-ledger.db*
