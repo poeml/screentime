@@ -1,3 +1,16 @@
+screentime (0.5.0-1) unstable; urgency=medium
+
+  * Add the optional screentime-web package: a standalone Django parent
+    dashboard with family-scoped access and idempotent time grants.
+  * Use Debian's Django 4.2 and psycopg2 packages; no virtual environment
+    or pip installation is needed for the packaged preview.
+  * Run the web unit tests at package build time and add an installed-package
+    test. Keep web identity data in PostgreSQL and use a disposable SQLite
+    ledger for development only; no service or Apache changes on install.
+  * Exclude local web development state from OBS source archives.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Tue, 08 Dec 2026 14:00:00 +0100
+
 screentime (0.4.14-1) unstable; urgency=medium
 
   * client: the local failures counter is initialised before the send loop

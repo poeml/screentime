@@ -12,7 +12,7 @@ def open_ledger():
     path = Path(settings.SCREENTIME_LEDGER)
     # Require the dedicated demo filename (also for test fixtures) rather than
     # accidentally opening the default production ledger.db.
-    if not settings.SCREENTIME_LEDGER or path.name != ".web-dev-ledger.db" or not path.is_file():
+    if not settings.SCREENTIME_LEDGER or path.name != ".web-dev-ledger.db" or path.is_symlink() or not path.is_file():
         raise StoreError("A disposable .web-dev-ledger.db is required; run seed_demo")
     with Store(str(path)) as store:
         yield store

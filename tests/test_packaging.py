@@ -38,6 +38,16 @@ class SkipTest(unittest.TestCase):
         self.assertTrue(make_dsc._skip("src/__pycache__/client.cpython-312.pyc"))
         self.assertTrue(make_dsc._skip(".git/objects/ab/cdef"))
 
+    def test_web_development_state_is_excluded(self):
+        for path in (".venv/lib/python3/site-packages/django/__init__.py",
+                     "web/.env", "web/staticfiles/admin/css/base.css",
+                     ".web-dev-ledger.db", "web/.web-dev-ledger.db-wal",
+                     "web/db.sqlite3", "web/db.sqlite3-shm"):
+            with self.subTest(path=path):
+                self.assertTrue(make_dsc._skip(path))
+        self.assertFalse(make_dsc._skip("web/portal/templates/portal/dashboard.html"))
+        self.assertFalse(make_dsc._skip("web/portal/static/portal/site.css"))
+
     def test_the_sources_themselves_are_kept(self):
         self.assertFalse(make_dsc._skip("src/screentime/client.py"))
         self.assertFalse(make_dsc._skip("docs/setup.md"))

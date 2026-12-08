@@ -1,5 +1,7 @@
-Tests: unittests
+Test-Command: PYTHONPATH=src python3 -m unittest discover -s tests -v
 Depends: @, python3
 Restrictions: allow-stderr
 
-Test-Command: cd $AUTOPKGTEST_TMP/source && PYTHONPATH=src python3 -m unittest discover -s tests -v
+Test-Command: screentime-web test portal --settings=screentime_web.test_settings
+Depends: screentime-web
+Restrictions: allow-stderr

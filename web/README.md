@@ -8,36 +8,65 @@ do not point this at the running server's ledger. The adapter assumes the
 same Linux boot clock for any open leases. Do not copy open leases from
 another boot/machine.
 
-From the repository root, with Python 3.11+ and a local PostgreSQL database
-and user provisioned for this preview:
+## Debian 13 / OBS package
+
+Install the optional package from the same package repository as the core:
 
 ```sh
-python3 -m venv .venv
-. .venv/bin/activate
-pip install -r web/requirements.txt
-export PYTHONPATH="$PWD/src"
-export SCREENTIME_WEB_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
-export SCREENTIME_WEB_DB_NAME=screentime_web_dev
-export SCREENTIME_WEB_DB_USER=screentime_web_dev
-export SCREENTIME_WEB_DB_PASSWORD='your-local-development-password'
-export SCREENTIME_WEB_LEDGER="$PWD/.web-dev-ledger.db"
-python web/manage.py migrate
-python web/manage.py createsuperuser
-python web/manage.py seed_demo
-python web/manage.py runserver --insecure 127.0.0.1:8000
+sudo apt install screentime-web
 ```
 
-The local-only `--insecure` option serves static assets with DEBUG disabled.
-Keep the development secret stable between restarts; never reuse it in production.
+This uses Debian's python3-django (4.2 series) and python3-psycopg2.
+No pip or virtual environment is needed. The web package does not start
+a service, change Apache or create databases on installation. Existing
+core package upgrade/restart behaviour is unchanged.
 
-Open http://127.0.0.1:8000/admin/ as the superuser. Add a Family, a regular
+If PostgreSQL is already running, an administrator can create a **new**
+development role and database (once; skip if already provisioned):
+
+```sh
+sudo -u postgres createuser --pwprompt screentime_web_dev
+sudo -u postgres createdb --owner=screentime_web_dev screentime_web_dev
+```
+
+Do the following as a regular, non-root development user in Bash.
+Keep the preview state outside the source checkout:
+
+```sh
+umask 077
+mkdir -p "$HOME/.local/state/screentime-web"
+cd "$HOME/.local/state/screentime-web"
+test -s secret || python3 -c 'import secrets; print(secrets.token_urlsafe(48))' > secret
+export SCREENTIME_WEB_SECRET="$(cat secret)"
+export SCREENTIME_WEB_DB_NAME=screentime_web_dev
+export SCREENTIME_WEB_DB_USER=screentime_web_dev
+read -rsp 'PostgreSQL password: ' SCREENTIME_WEB_DB_PASSWORD; echo
+export SCREENTIME_WEB_DB_PASSWORD
+export SCREENTIME_WEB_LEDGER="$PWD/.web-dev-ledger.db"
+screentime-web migrate
+screentime-web createsuperuser
+screentime-web seed_demo
+screentime-web runserver --insecure 127.0.0.1:8000
+```
+
+Run the database migration, superuser creation and demo seed only on initial
+setup (or migrate again after an upgrade). The secret file remains stable
+between restarts. On subsequent runs export the same variables, then run
+the last command. The local-only `--insecure` flag serves static assets
+with DEBUG disabled. Do not expose Django's development server to the
+internet or run it as root.
+
+If bramble is remote, use an SSH tunnel from your workstation, for example
+`ssh -L 8000:127.0.0.1:8000 bramble`, and open
+http://127.0.0.1:8000/admin/ as the superuser. Add a Family, a regular
 Django user, a ParentMembership linking that user to the family, and a
 ChildAccount mapping the family to the demo ledger child ID `demo-child`.
 Use a separate ordinary parent user; the superuser has no automatic access
 to family dashboards. Log out of admin, sign in at the root URL as the parent.
+
 The dashboard shows available credit plus unspent reservations, and the
-buttons book 15/30/60/120 minutes in the actual disposable ledger. Use an
-SSH tunnel for a remote development machine; do not bind runserver publicly.
+buttons book 15/30/60/120 minutes in the actual disposable ledger. There is
+no connection to the live device accounts yet.
 
 Every POST is CSRF-protected and scoped to parent membership. A form
 operation ID is reused on retry; the Store rejects conflicting reuses.
@@ -46,13 +75,28 @@ production enrollment, public signup, child login, pause/revoke, live status
 stream, API, or offline authorization yet. The manifest is a starting point
 for PWA installation; authenticated pages are not cached for offline use.
 
+## Source development and tests
+
+Use system Python on Debian 13, with python3-django and python3-psycopg2
+installed. From the repository root, prefix manage commands with
+`PYTHONPATH="$PWD/src" python3 web/manage.py` instead of
+`screentime-web`. For other distributions the requirements file is a
+development option, not part of Debian installation. Use a maintained
+Django release or a distribution with security maintenance.
+
 Run the separate web tests (no PostgreSQL required for these unit tests):
 
 ```sh
-PYTHONPATH="$PWD/src" python web/manage.py test portal --settings=screentime_web.test_settings
+PYTHONPATH="$PWD/src" python3 web/manage.py test portal --settings=screentime_web.test_settings
+```
+
+Or test the installed package:
+
+```sh
+screentime-web test portal --settings=screentime_web.test_settings
 ```
 
 PostgreSQL integration tests and an Apache deployment with an unprivileged,
-narrowly scoped command boundary are still required. See
-[ADR 0006](../docs/adr/0006-standalone-web-service.md) and
-[ADR 0007](../docs/adr/0007-family-decisions-not-task-management.md).
+narrowly scoped command boundary are still required. See the architecture
+decisions 0006 and 0007 under docs/adr in the repository or
+/usr/share/doc/screentime/docs/adr/ in the installed core package.

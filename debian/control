@@ -2,7 +2,7 @@ Source: screentime
 Section: admin
 Priority: optional
 Maintainer: Dr. Peter Pöml <peter@poeml.de>
-Build-Depends: debhelper-compat (= 13), dh-python, python3-all
+Build-Depends: debhelper-compat (= 13), dh-python, python3-all, python3-django (>= 3:4.2)
 Standards-Version: 4.7.0
 Rules-Requires-Root: no
 Homepage: https://github.com/poeml/screentime
@@ -45,3 +45,15 @@ Description: observe logind session state for the ScreenTime project
  It changes no PAM configuration, does not publish or subscribe to MQTT and
  is not enforcement. It exists to gather the evidence that the client and its
  PAM integration depend on.
+
+Package: screentime-web
+Architecture: all
+Depends: ${misc:Depends}, ${python3:Depends}, python3, python3-django (>= 3:4.2), python3-psycopg2, screentime (= ${binary:Version})
+Suggests: postgresql
+Description: parent web interface for ScreenTime (development preview)
+ An optional Django web interface for device-spanning time credits.
+ It provides family-scoped parent accounts and manual time grants.
+ .
+ This preview requires explicit configuration and a disposable local ledger.
+ It does not configure or start a web server, modify Apache, or connect to a
+ production ScreenTime ledger automatically.

@@ -37,6 +37,9 @@ EXCLUDE_TOP = {
     "build",
     "dist",
     ".pytest_cache",
+    ".venv",
+    ".env",
+    "staticfiles",
     "__pycache__",
     "src/screentime.egg-info",
     "debian",
@@ -44,6 +47,8 @@ EXCLUDE_TOP = {
 EXCLUDE_IN_DEBIAN = {
     "debian/tmp",
     "debian/screentime-probe",
+    "debian/screentime",
+    "debian/screentime-web",
     "debian/.debhelper",
     "debian/files",
     "debian/debhelper-build-stamp",
@@ -161,7 +166,7 @@ def _skip(rel: str) -> bool:
     return (
         any(part in EXCLUDE_TOP for part in parts)
         or rel.startswith("src/screentime.egg-info/")
-        or "__pycache__" in parts
+        or any(part.startswith(".web-dev-ledger.db") or part.endswith((".sqlite3", ".sqlite3-wal", ".sqlite3-shm", ".sqlite3-journal")) for part in parts)
     )
 
 
@@ -193,7 +198,7 @@ def main() -> int:
     with tarfile.open(debian_tar, "w:xz") as tf:
         for path in sorted((REPO / "debian").rglob("*")):
             rel = path.relative_to(REPO).as_posix()
-            if path.is_dir() or rel in EXCLUDE_IN_DEBIAN or rel.endswith(".substvars"):
+            if path.is_dir() or any(rel == excluded or rel.startswith(excluded + "/") for excluded in EXCLUDE_IN_DEBIAN) or rel.endswith(".substvars"):
                 continue
             if "/__pycache__/" in f"/{rel}":
                 continue
