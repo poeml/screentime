@@ -186,4 +186,4 @@ class WarningUrgencyTest(unittest.TestCase):
         client = Client("ada", "pc", "3", FakeLink(), FakeClock())
         with self.assertLogs("screentime.client", level="INFO") as logs:
             client.on_lease(lease(remaining=300, granted=300, available=0))
-        self.assertIn("300s remaining in reservation, 0s unreserved credit, 300s total remaining", logs.output[0])
+        self.assertIn("300s remaining in reservation, 0s unreserved credit (300s combined)", logs.output[0])

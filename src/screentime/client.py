@@ -308,7 +308,8 @@ class Client:
     def _quantity(cls, seconds: float) -> str:
         """Minutes, in words a child reads without noticing the wrong plural."""
         if seconds < 30:
-            return f"{max(1, int(seconds))} seconds"
+            count = max(1, int(seconds))
+            return "1 second" if count == 1 else f"{count} seconds"
         minutes = cls._minutes(seconds)
         return "1 minute" if minutes == 1 else f"{minutes} minutes"
 
@@ -443,8 +444,8 @@ class Client:
         self._last_reply_id = reply_id if isinstance(reply_id, str) else None
         if action == wire.LOCK:
             self._peak = max(self._peak, self.total_remaining())
-            log.info("no further time for %s; the block runs to its deadline in %.0fs",
-                     lease_id, self.remaining())
+            log.info("No extension granted; current reservation ends in %.0fs (lease %s)",
+                     self.remaining(), lease_id)
             return
         if action == wire.CONTINUED:
             # No extension came back.  Wait half a minute before asking again:
@@ -466,12 +467,12 @@ class Client:
             if action == wire.CONTINUED:
                 self._last_continued_log = now
             log.info(
-                "lease %s: %s; %.0fs remaining in reservation, %.0fs unreserved credit, %.0fs total remaining",
-                lease_id,
+                "Time %s: %.0fs remaining in reservation, %.0fs unreserved credit (%.0fs combined); lease %s",
                 action,
                 remaining,
                 self.available,
                 remaining + self.available,
+                lease_id,
             )
 
     # -- ending ------------------------------------------------------------
