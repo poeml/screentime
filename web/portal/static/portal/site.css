@@ -88,3 +88,10 @@ input:not([type=hidden]) { display: block; width: 100%; padding: .7rem; margin: 
 .permission-group .permission-state { max-width: 10rem; }
 .permission-group .permission { min-width: 8.5rem; }
 .reset-disabled { color: var(--muted); padding: .35rem 0; }
+
+.family-settings { max-width: 34rem; margin-inline: auto; }
+.family-settings details { margin: .6rem 0; }
+.family-settings summary { cursor: pointer; color: var(--accent-text); padding: .3rem 0; }
+.family-settings h3 { margin-top: 1rem; }
+.child-setting,.add-child { border-top: 1px solid var(--line); padding: .65rem 0; }
+.family-settings form { margin-top: .5rem; }

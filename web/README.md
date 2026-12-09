@@ -140,3 +140,11 @@ Chromium. It exercises the real account.js in a browser with a mocked fetch
 transport, including the named-form-control regression, without a running
 Django service. It complements the server-side tests; neither Playwright nor
 Chromium is required by the Debian packages.
+
+
+## Family management
+
+Use My family to create your first family, rename children or add new
+zero-credit accounts. If provisioning fails, the durable web mapping is
+retained and setup can be retried without resetting an existing account.
+Parent invitation, removal and device enrollment are not implemented yet.

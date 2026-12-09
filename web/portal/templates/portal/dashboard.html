@@ -11,7 +11,7 @@
 <div class="accounts">
 {% for card in cards %}
 {% include "portal/account_card.html" %}
-{% empty %}<p>{% trans "No child accounts assigned to you." %}</p>{% endfor %}
+{% empty %}<p>{% trans "No child accounts assigned to you." %} <a href="{% url 'families' %}">{% trans "My family" %}</a></p>{% endfor %}
 </div>
 {% elif section == "devices" %}
 <h1>{% trans "Devices" %}</h1>

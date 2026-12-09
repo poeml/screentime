@@ -1,0 +1,37 @@
+{% extends "portal/base.html" %}{% load i18n %}
+{% block content %}
+<h1>{% trans "My family" %}</h1>
+{% for group in families %}
+<section class="panel family-settings">
+<h2>{{ group.family.name }}</h2>
+<details><summary>{% trans "Rename family" %}</summary>
+<form method="post" action="{% url 'rename_family' group.family.pk %}">{% csrf_token %}
+<label>{% trans "Family name" %}<input name="name" required maxlength="100" value="{{ group.family.name }}"></label>
+<button>{% trans "Save" %}</button></form></details>
+<h3>{% trans "Parents" %}</h3>
+{% for member in group.parents %}<p>{{ member.user.get_full_name|default:member.user.username }}</p>{% endfor %}
+<h3>{% trans "Children" %}</h3>
+{% for item in group.children %}
+<div class="child-setting">
+<strong>{{ item.child.name }}</strong>
+{% if item.status == "ready" %}<p class="muted">{% trans "Time account ready." %}</p>
+{% else %}<p class="muted">{% if item.status == "missing" %}{% trans "Time account not created yet." %}{% else %}{% trans "Time account currently unavailable." %}{% endif %}</p>
+<form method="post" action="{% url 'repair_child' item.child.pk %}">{% csrf_token %}<button>{% trans "Set up time account" %}</button></form>{% endif %}
+<details><summary>{% trans "Rename child" %}</summary>
+<form method="post" action="{% url 'rename_child' item.child.pk %}">{% csrf_token %}
+<label>{% trans "Child's name" %}<input name="name" required maxlength="100" value="{{ item.child.name }}"></label><button>{% trans "Save" %}</button>
+</form></details></div>
+{% empty %}<p class="muted">{% trans "No child accounts assigned to you." %}</p>{% endfor %}
+<form class="add-child" method="post" action="{% url 'create_child' group.family.pk %}">{% csrf_token %}
+<input type="hidden" name="operation" value="{{ group.operation }}">
+<label>{% trans "Child's name" %}<input name="name" required maxlength="100" autocomplete="off"></label>
+<button class="primary">{% trans "Add child" %}</button>
+<p class="muted">{% trans "New children start with zero time credit." %}</p></form>
+</section>
+{% empty %}
+<section class="panel family-settings"><h2>{% trans "Create your family" %}</h2>
+<form method="post" action="{% url 'create_family' %}">{% csrf_token %}
+<label>{% trans "Family name" %}<input name="name" required maxlength="100"></label>
+<button class="primary">{% trans "Create family" %}</button></form></section>
+{% endfor %}
+{% endblock %}

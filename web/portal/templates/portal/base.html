@@ -8,7 +8,7 @@
   <title>Zeitfarm</title>
   <link rel="icon" href="{% static 'portal/icon.svg' %}?v=055" type="image/svg+xml">
   <link rel="manifest" href="{% url 'manifest' %}">
-  <link rel="stylesheet" href="{% static 'portal/site.css' %}?v=055">
+  <link rel="stylesheet" href="{% static 'portal/site.css' %}?v=056">
   <script defer src="{% static 'portal/account.js' %}?v=055-2"></script>
 </head>
 <body>
@@ -21,6 +21,7 @@
 <a href="{% url 'dashboard' %}">{% trans "Overview" %}</a>
 <a href="{% url 'history' %}">{% trans "Time account history" %}</a>
 <a href="{% url 'devices' %}">{% trans "Devices" %}</a>
+<a href="{% url 'families' %}">{% trans "My family" %}</a>
 <a href="{% url 'preferences' %}">{% trans "Settings" %}</a>
 </nav>
 </details>

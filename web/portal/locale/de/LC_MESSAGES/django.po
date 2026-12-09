@@ -195,3 +195,63 @@ msgstr "Übersicht neu laden"
 
 msgid "Saving…"
 msgstr "Wird gespeichert…"
+
+msgid "My family"
+msgstr "Meine Familie"
+
+msgid "Rename family"
+msgstr "Familie umbenennen"
+
+msgid "Family name"
+msgstr "Familienname"
+
+msgid "Save"
+msgstr "Speichern"
+
+msgid "Parents"
+msgstr "Eltern"
+
+msgid "Children"
+msgstr "Kinder"
+
+msgid "Time account ready."
+msgstr "Zeitkonto bereit."
+
+msgid "Time account not created yet."
+msgstr "Zeitkonto noch nicht angelegt."
+
+msgid "Time account currently unavailable."
+msgstr "Zeitkonto derzeit nicht erreichbar."
+
+msgid "Set up time account"
+msgstr "Zeitkonto einrichten"
+
+msgid "Rename child"
+msgstr "Kind umbenennen"
+
+msgid "Child's name"
+msgstr "Name des Kindes"
+
+msgid "Add child"
+msgstr "Kind hinzufügen"
+
+msgid "New children start with zero time credit."
+msgstr "Neue Kinder starten mit null Minuten Guthaben."
+
+msgid "Create your family"
+msgstr "Legt eure Familie an"
+
+msgid "Create family"
+msgstr "Familie anlegen"
+
+msgid "Enter a valid name."
+msgstr "Bitte einen gültigen Namen eingeben."
+
+msgid "Child saved. Time account not confirmed; retry setup."
+msgstr "Kind gespeichert. Zeitkonto nicht bestätigt – Einrichtung erneut versuchen."
+
+msgid "This creation request was already used."
+msgstr "Diese Anfrage wurde bereits verwendet."
+
+msgid "Manage time account"
+msgstr "Zeitkonto verwalten"

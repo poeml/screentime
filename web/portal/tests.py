@@ -223,6 +223,46 @@ class ParentDashboardTests(TestCase):
         self.client.post(reverse("preferences"), {"language": "en"})
         self.assertContains(self.client.get(reverse("dashboard"), HTTP_ACCEPT_LANGUAGE="de"), "Family overview")
 
+    def test_family_add_child_provisions_zero_and_retries(self):
+        self.client.force_login(self.parent)
+        url = reverse("create_child", args=[self.child.family_id])
+        data = {"name": "New child", "operation": uuid.uuid4()}
+        self.client.post(url, data)
+        self.client.post(url, data)
+        child = ChildAccount.objects.get(name="New child")
+        from .ledger import snapshot
+        self.assertEqual(snapshot(child.ledger_child_id)["left_seconds"], 0)
+        self.assertEqual(ChildAccount.objects.filter(name="New child").count(), 1)
+        self.assertContains(self.client.get(reverse("families")), "New child")
+
+    def test_missing_ledger_can_be_repaired_without_reset(self):
+        from . import ledger
+        child = ChildAccount.objects.create(family=self.child.family, name="Missing",
+                                            ledger_child_id="missing")
+        self.client.force_login(self.parent)
+        url = reverse("repair_child", args=[child.pk])
+        self.assertContains(self.client.get(reverse("families")), "Time account not created yet.")
+        self.client.post(url)
+        ledger.adjust("missing", "web/test", "+15")
+        self.client.post(url)
+        self.assertEqual(ledger.snapshot("missing")["left_seconds"], 900)
+
+    def test_family_membership_required(self):
+        self.client.force_login(self.parent)
+        for route, pk in (("rename_family", self.other.family_id),
+                          ("create_child", self.other.family_id),
+                          ("rename_child", self.other.pk), ("repair_child", self.other.pk)):
+            self.assertEqual(self.client.post(reverse(route, args=[pk]),
+                             {"name": "Changed", "operation": uuid.uuid4()}).status_code, 404)
+        self.assertNotContains(self.client.get(reverse("families")), "Other child")
+
+    def test_new_family_created_once(self):
+        user = get_user_model().objects.create_user(username="new")
+        self.client.force_login(user)
+        for _ in range(2):
+            self.client.post(reverse("create_family"), {"name": "New family"})
+        self.assertEqual(ParentMembership.objects.filter(user=user).count(), 1)
+
     def test_german_catalog(self):
         self.client.force_login(self.parent)
         response = self.client.get(reverse("dashboard"), HTTP_ACCEPT_LANGUAGE="de")

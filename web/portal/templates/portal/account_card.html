@@ -51,5 +51,5 @@
     <button type="button" data-retry>{% trans "Retry request" %}</button>
     <a href="{% url 'dashboard' %}">{% trans "Reload overview" %}</a>
   </div>
-  {% else %}<p role="alert">{% trans "Account unavailable. No changes were made." %}</p>{% if feedback %}<p role="status">{{ feedback }}</p>{% endif %}{% endif %}
+  {% else %}<p role="alert">{% trans "Account unavailable. No changes were made." %}</p><a href="{% url 'families' %}">{% trans "Manage time account" %}</a>{% if feedback %}<p role="status">{{ feedback }}</p>{% endif %}{% endif %}
 </section>

@@ -131,3 +131,17 @@ def adjust(child_id, operation_id, action, expected=None):
         return store._mutate(operation_id,
                              {"child": child_id, "web_action": action, "expected": expected},
                              body)
+
+
+def ensure_child(child_id, name):
+    """Create a zero-credit account without altering an existing one."""
+    with open_ledger() as store:
+        store._begin()
+        try:
+            store._conn.execute(
+                "INSERT INTO children (child_id, display_name) VALUES (?, ?) "
+                "ON CONFLICT(child_id) DO NOTHING", (child_id, name))
+            store._conn.execute("COMMIT")
+        except BaseException:
+            store._conn.execute("ROLLBACK")
+            raise
