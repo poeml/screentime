@@ -92,3 +92,49 @@ class NotifyTest(unittest.TestCase):
             self.assertIn("--uid=1000", args[0])
             self.assertIn("--expand-environment=no", args[0])
             self.assertNotIn("user", kw)
+
+
+class SessionSnapshotTest(unittest.IsolatedAsyncioTestCase):
+    async def test_only_local_target_user_is_queried(self):
+        from unittest.mock import AsyncMock
+        from screentime.session_bus import SessionMonitor
+        monitor = SessionMonitor("ada", lambda: None)
+        props = {k: NS(value=v) for k, v in {
+            "Id":"3", "User":[1000, "/user"], "Name":"ada",
+            "Seat":["seat0", "/seat"], "Type":"wayland", "Class":"user",
+            "Active":True, "State":"active", "Remote":False, "LockedHint":False,
+        }.items()}
+        rows = [["1", 0, "root", "", "/root_session"],
+                ["2", 1001, "other", "seat0", "/other_session"],
+                ["3", 1000, "ada", "seat0", "/ada_session"]]
+        monitor.call = AsyncMock(side_effect=[[rows], [props]])
+        self.assertEqual((await monitor.snapshot()).id, "3")
+        self.assertEqual(monitor.call.await_count, 2)
+        self.assertEqual(monitor.call.call_args.args[1], "/ada_session")
+
+    async def test_snapshot_failure_is_not_an_empty_snapshot(self):
+        from unittest.mock import AsyncMock
+        from screentime.session_bus import SessionMonitor
+        from screentime.logind import LogindError
+        monitor = SessionMonitor("ada", lambda: None)
+        monitor.call = AsyncMock(side_effect=LogindError("bus lost"))
+        with self.assertRaises(LogindError):
+            await monitor.snapshot()
+
+
+class PersistentLinkTest(unittest.TestCase):
+    def test_not_ready_until_subscription_ack(self):
+        from unittest.mock import Mock
+        from screentime.mqtt import MqttLink, BrokerSettings
+        link = MqttLink(BrokerSettings(host="test"))
+        link._client = Mock()
+        link._client.is_connected.return_value = True
+        link._client.publish.return_value = NS(rc=0)
+        with self.assertRaises(OSError):
+            link.send("topic", "hello")
+        link._on_subscribe(None, None, 1, [1])
+        link.send("topic", "hello")
+        link._client.publish.assert_called_once()
+        link._on_disconnect(None, None, 1)
+        with self.assertRaises(OSError):
+            link.send("topic", "hello")

@@ -153,7 +153,7 @@ class Client:
         #: hello at all after every restart.  A per-run tag keeps retries
         #: idempotent inside a run (which is what the guarantee is for) and
         #: makes the first request of a new run a new request.
-        self._run = secrets.token_hex(3)
+        self._run = secrets.token_hex(16)
 
         # Warnings are the courtesy of the meter: they say what the deadline
         # will do anyway.  They are fired once per lease, in descending order

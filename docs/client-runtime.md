@@ -12,8 +12,8 @@ and a first grant must arrive within 30 seconds; an existing grant is not
 extended during an outage. Dry-run denial retries after 30 seconds without
 disconnecting. The desktop notification runs in a short-lived systemd unit
 under the selected UID, not by setreuid in the daemon. A failed notification
-does not change the lease. Locking remains loginctl-based when required,
-not periodic; it is not proof of tamper-resistant GNOME enforcement.
+does not change the lease. Locking uses logind D-Bus methods, with loginctl only as an outage fallback;
+it is not proof of tamper-resistant GNOME enforcement.
 
 ## Upgrade and verification
 

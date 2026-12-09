@@ -254,12 +254,21 @@ class MqttLink(_Connection):
 
     def _on_connect(self, client, userdata, flags, reason_code, properties=None):
         self._ready = False
-        super()._on_connect(client, userdata, flags, reason_code, properties)
+        if getattr(reason_code, "is_failure", False):
+            log.error("broker refused the connection: %s", reason_code)
+            return
+        for topic, _ in self._handlers:
+            result, _ = client.subscribe(topic, qos=1)
+            if result != 0:
+                log.warning("cannot subscribe to %s: %s", topic, result)
+        log.info("connected to %s:%s", self.settings.host, self.settings.port)
 
     def _on_subscribe(self, client, userdata, mid, granted_qos, *args):
-        self._ready = all(not getattr(code, "is_failure", False)
+        self._ready = bool(granted_qos) and all(not getattr(code, "is_failure", False)
                           and (not isinstance(code, int) or code < 128)
                           for code in granted_qos)
+        if not self._ready:
+            log.warning("broker rejected the device subscription")
 
     def start_persistent(self):
         if not self.settings.host:

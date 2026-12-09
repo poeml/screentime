@@ -63,8 +63,14 @@ class SessionMonitor:
                 self.dirty.set()
             elif (message.path or "").startswith(ROOT):
                 if message.member in ("SessionNew", "SessionRemoved", "PrepareForSleep",
-                                      "Lock", "Unlock", "PropertiesChanged"):
+                                      "Lock", "Unlock"):
                     self.dirty.set()
+                elif message.member == "PropertiesChanged" and len(message.body) == 3:
+                    interface, changed, invalidated = message.body
+                    relevant = {"Active", "State", "LockedHint", "Type", "Class",
+                                "Seat", "Sessions", "ActiveSession", "PreparingForSleep"}
+                    if relevant.intersection(set(changed) | set(invalidated)):
+                        self.dirty.set()
         return False
 
     async def connect(self):
@@ -94,6 +100,24 @@ class SessionMonitor:
             if classify(session):
                 matches.append(session)
         return sorted(matches, key=lambda session: session.id)[0] if matches else None
+
+    async def lock_session(self, sid):
+        """Use logind directly; the legacy command is only an outage fallback."""
+        if self.bus is not None and self.bus.connected:
+            try:
+                await self.call(LOGIN, ROOT, MANAGER, "LockSession", "s", [sid])
+                log.info("requested lock of session %s", sid)
+                return True
+            except Exception as exc:
+                log.warning("logind LockSession %s failed: %s", sid, exc)
+            try:
+                await self.call(LOGIN, ROOT, MANAGER, "TerminateSession", "s", [sid])
+                log.info("terminated session %s", sid)
+                return True
+            except Exception as exc:
+                log.warning("logind TerminateSession %s failed: %s", sid, exc)
+        from .enforce import lock_session
+        return await asyncio.to_thread(lock_session, sid)
 
     def close(self):
         if self.bus is not None:

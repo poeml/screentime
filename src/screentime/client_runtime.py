@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import signal
-from . import enforce, notify, wire
+from . import notify, wire
 from .client import Client
 from .mqtt import MqttLink
 from .session_bus import SessionMonitor
@@ -136,11 +136,14 @@ async def run_client(config, clock, broker, dry_run):
         previous = lock_jobs.get(sid)
         if previous is not None and not previous.done():
             return
-        # Enforcement is rare, unlike monitoring. Keep its blocking fallback
-        # out of the lease clock and never start concurrent lock commands.
-        job = task(asyncio.to_thread(enforce.lock_session, sid))
+        # Use logind asynchronously; never start concurrent lock requests
+        # for the same session.
+        job = task(monitor.lock_session(sid))
         lock_jobs[sid] = job
-        job.add_done_callback(lambda finished: lock_jobs.pop(sid, None))
+        def forget(finished):
+            if lock_jobs.get(sid) is finished:
+                lock_jobs.pop(sid, None)
+        job.add_done_callback(forget)
 
     def notification(title, body):
         task(asyncio.to_thread(notifier, title, body))
@@ -148,7 +151,10 @@ async def run_client(config, clock, broker, dry_run):
     meter = Meter(config, clock, link, dry_run, lock, notification)
 
     def received(topic, payload):
-        meter.receive(topic, payload)
+        try:
+            meter.receive(topic, payload)
+        except (ValueError, KeyError) as exc:
+            log.warning("invalid lease response: %s", exc)
         wake.set()
 
     def from_network(topic, payload):

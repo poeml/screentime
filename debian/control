@@ -13,7 +13,8 @@ Homepage: https://github.com/poeml/screentime
 Package: screentime
 Architecture: all
 Depends: ${misc:Depends}, ${python3:Depends}, python3-paho-mqtt, python3-dbus-next, openssl, ca-certificates
-# libnotify-bin (notify-send) puts the countdown on the child's screen;
+# libnotify-bin (notify-send), launched by a transient systemd service,
+# puts the countdown on the child's screen;
 # without it the warnings only go to the journal.
 # Until 0.2.0 the probe carried its own copy of the module; this package now
 # carries the only copy.  Without these two lines dpkg refuses to unpack with
