@@ -263,6 +263,25 @@ class ParentDashboardTests(TestCase):
             self.client.post(reverse("create_family"), {"name": "New family"})
         self.assertEqual(ParentMembership.objects.filter(user=user).count(), 1)
 
+    def test_remote_timeout_preserves_operation_for_browser_retry(self):
+        from unittest.mock import patch
+        from .ledger import AuthorityUnavailable
+        self.client.force_login(self.parent)
+        with patch("portal.ledger.adjust", side_effect=AuthorityUnavailable("timeout")):
+            response = self.client.post(reverse("adjust", args=[self.child.pk]),
+                         {"action": "+5", "operation": uuid.uuid4()}, HTTP_X_ZEITFARM_FRAGMENT="1")
+        self.assertEqual(response.status_code, 503)
+
+    def test_mqtt_mode_never_uses_local_store(self):
+        from unittest.mock import patch
+        from . import ledger
+        with self.settings(SCREENTIME_AUTHORITY="mqtt", SCREENTIME_WEB_BROKER={}):
+            with patch("portal.ledger.open_ledger") as local:
+                with patch("portal.ledger.web_rpc.call", side_effect=ledger.AuthorityUnavailable("timeout")):
+                    with self.assertRaises(ledger.AuthorityUnavailable):
+                        ledger.snapshot("one")
+                local.assert_not_called()
+
     def test_german_catalog(self):
         self.client.force_login(self.parent)
         response = self.client.get(reverse("dashboard"), HTTP_ACCEPT_LANGUAGE="de")

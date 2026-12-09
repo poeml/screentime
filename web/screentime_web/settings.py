@@ -86,3 +86,21 @@ SCREENTIME_LEDGER = CONFIG.get("LEDGER", "")
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = True
 X_FRAME_OPTIONS = "DENY"
+
+# Explicit opt-in; never fall back to demo data when a remote authority fails.
+SCREENTIME_AUTHORITY = CONFIG.get("AUTHORITY", "local")
+if SCREENTIME_AUTHORITY not in ("local", "mqtt"):
+    raise RuntimeError("AUTHORITY must be local or mqtt")
+SCREENTIME_WEB_BROKER = {}
+if SCREENTIME_AUTHORITY == "mqtt":
+    if SCREENTIME_LEDGER:
+        raise RuntimeError("Unset LEDGER in MQTT mode; select exactly one authority")
+    SCREENTIME_WEB_BROKER = {
+        "host": CONFIG.get("MQTT_HOST", ""),
+        "port": int(CONFIG.get("MQTT_PORT", "8883")),
+        "ca_file": CONFIG.get("MQTT_CA", ""),
+        "cert_file": CONFIG.get("MQTT_CERT", ""),
+        "key_file": CONFIG.get("MQTT_KEY", ""),
+    }
+    if not all(SCREENTIME_WEB_BROKER.values()) or not 1 <= SCREENTIME_WEB_BROKER["port"] <= 65535:
+        raise RuntimeError("MQTT authority requires host, port, CA, certificate and key")

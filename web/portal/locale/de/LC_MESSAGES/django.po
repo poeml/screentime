@@ -255,3 +255,6 @@ msgstr "Diese Anfrage wurde bereits verwendet."
 
 msgid "Manage time account"
 msgstr "Zeitkonto verwalten"
+
+msgid "Development preview"
+msgstr "Entwicklungsversion"

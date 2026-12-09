@@ -116,6 +116,13 @@ def _apply(request, child, operation, action, expected=None):
     op = f"web/{request.user.pk}/{child.pk}/{operation}"
     try:
         ledger.adjust(child.ledger_child_id, op, action, expected)
+    except ledger.AuthorityUnavailable:
+        # A lost reply is not proof the mutation failed. The JS retry retains
+        # exactly the same operation ID, so a committed credit cannot double.
+        if request.headers.get("X-Zeitfarm-Fragment") == "1":
+            return JsonResponse({"ok": False}, status=503)
+        messages.error(request, _("Change not confirmed. Check the balance before retrying."))
+        return redirect("dashboard")
     except ledger.OpenReservations:
         return _respond(request, child, _("An open reservation prevents this change in the preview."), False)
     except ledger.BalanceChanged:

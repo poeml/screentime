@@ -148,3 +148,13 @@ Use My family to create your first family, rename children or add new
 zero-credit accounts. If provisioning fails, the durable web mapping is
 retained and setup can be retried without resetting an existing account.
 Parent invitation, removal and device enrollment are not implemented yet.
+
+
+## Experimental MQTT authority
+
+The default remains the disposable local ledger. Explicit MQTT mode connects
+to the existing ScreenTime server using a dedicated mTLS service certificate.
+The existing device protocol and client settings are unchanged. See
+[the integration instructions](../docs/adr/0009-web-authority.md).
+Do not switch a populated demo database to a live authority without
+explicitly reviewing every child mapping. No demo credits are transferred.

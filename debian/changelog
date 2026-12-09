@@ -1,3 +1,14 @@
+screentime (0.5.7-1) unstable; urgency=medium
+
+  * Experimental opt-in MQTT authority: share account operations with the
+    existing server, use a dedicated service command/reply namespace,
+    and serialize server database access. Existing client protocol intact.
+  * Add a read-only authority check, explicit configuration and transport
+    timeout handling. No automatic migration or production activation.
+  * Add broker-free server RPC and portal regression tests.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Wed, 09 Dec 2026 13:25:00 +0100
+
 screentime (0.5.6-1) unstable; urgency=medium
 
   * Add family and child management, idempotent zero-credit provisioning

@@ -57,6 +57,6 @@ Description: parent web interface for ScreenTime (development preview)
  An optional Django web interface for device-spanning time credits.
  It provides family-scoped parent accounts and manual time account controls.
  .
- This preview requires explicit configuration and a disposable local ledger.
- It does not configure or start a web server, modify Apache, or connect to a
- production ScreenTime ledger automatically.
+ This preview uses a disposable local ledger by default. An experimental
+ MQTT authority requires explicit configuration. It does not configure or
+ start a web server, modify Apache, or connect to a live ledger automatically.
