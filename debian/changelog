@@ -1,3 +1,12 @@
+screentime (0.5.5-2) unstable; urgency=medium
+
+  * Fix asynchronous adjustment URL: buttons named action shadow
+    HTMLFormElement.action. Resolve the actual action attribute instead.
+  * Bump the JavaScript cache key and add an optional real-browser
+    regression test for grant, deduction, pause, reset and safe retry.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Wed, 09 Dec 2026 12:50:00 +0100
+
 screentime (0.5.5-1) unstable; urgency=medium
 
   * Replace the tall ring and fixed bottom navigation with compact cards,

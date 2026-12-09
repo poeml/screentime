@@ -78,7 +78,9 @@
         if (pending.has(card)) return;
         const body = new FormData(form);
         body.set("action", submitter.value);
-        const job = {url: form.action, body, action: submitter.value,
+        // Named controls called "action" shadow HTMLFormElement.action.
+        // Read the attribute, not the DOM's named-property getter.
+        const job = {url: new URL(form.getAttribute("action"), document.baseURI).href, body, action: submitter.value,
                      permission: submitter.hasAttribute("data-permission"), running: false};
         pending.set(card, job);
         send(card, job);

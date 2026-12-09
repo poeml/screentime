@@ -130,3 +130,13 @@ the identical operation or reloads. Ordinary forms work without JavaScript.
 The language is a per-account preference (migration 0002), selected once
 and subsequently editable in Settings. Existing accounts are unchanged
 until the parent chooses a language.
+
+
+### Optional browser smoke test
+
+With Playwright for Python and Chromium installed in a development environment,
+run `python web/tests/browser_smoke.py`. Set CHROMIUM_EXECUTABLE for a system
+Chromium. It exercises the real account.js in a browser with a mocked fetch
+transport, including the named-form-control regression, without a running
+Django service. It complements the server-side tests; neither Playwright nor
+Chromium is required by the Debian packages.
