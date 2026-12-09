@@ -355,7 +355,10 @@ class Server:
         # A delayed ACK must not settle a grant created after the request.
         # The pending barrier prohibits new grants until it is finished.
         if lease.state == "open":
-            self.keeper.report_used(lease_id, used)
+            if lease.remaining(self.clock.boottime()) <= 0:
+                self.keeper.give_up(lease_id)
+            else:
+                self.keeper.report_used(lease_id, used)
         self._advance_adjustment(child)
 
     def _credit_hint(self, child, operation, seconds, resumed=False):

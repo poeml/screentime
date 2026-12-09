@@ -148,8 +148,13 @@
             const feedback = card.querySelector("[data-feedback]");
             const newFeedback = next.querySelector("[data-feedback]");
             if (feedback && newFeedback) {
-                newFeedback.textContent = feedback.textContent;
-                newFeedback.classList.toggle("error", feedback.classList.contains("error"));
+                if (card.dataset.adjustmentPending === "1" && next.dataset.adjustmentPending !== "1") {
+                    newFeedback.textContent = newFeedback.dataset.completed || "";
+                    newFeedback.classList.remove("error");
+                } else {
+                    newFeedback.textContent = feedback.textContent;
+                    newFeedback.classList.toggle("error", feedback.classList.contains("error"));
+                }
             }
             const delta = drafts.get(card) || 0;
             card.replaceWith(next);
@@ -180,7 +185,11 @@
     for (const card of document.querySelectorAll("[data-account]")) { read(card); initDraft(card); }
     setInterval(() => {
         if (document.hidden) return;
-        for (const card of document.querySelectorAll("[data-account]")) paint(card);
+        for (const card of document.querySelectorAll("[data-account]")) {
+            paint(card);
+            // Only while a parent operation is pending, check for completion faster.
+            if (card.dataset.adjustmentPending === "1") refresh(card);
+        }
     }, 1000);
     setInterval(refreshVisible, POLL_MS);
     document.addEventListener("visibilitychange", refreshVisible);

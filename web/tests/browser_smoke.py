@@ -72,7 +72,7 @@ def live_countdown(browser):
 def composed_booking(browser):
     """The real JS stages +/- locally, preserves drafts and sends one POST."""
     page = browser.new_page()
-    def batch_card(operation, balance, open_lease=False):
+    def batch_card(operation, balance, open_lease=False, live=False, pending=False):
         html = card(operation)
         start = html.index('<form')
         end = html.index('</form>') + len('</form>')
@@ -88,6 +88,7 @@ def composed_booking(browser):
                 '<button name="action" value="book">Book</button></div></form>')
         return (html[:start] + form + html[end:]).replace(
             'data-account>', f'data-account data-open-reservations="{int(open_lease)}" '
+            f'data-live-controls="{int(live)}" data-adjustment-pending="{int(pending)}" '
             f'data-refresh-url="/children/1/state/" data-live-key="{operation}">'
             f'<strong data-balance data-left="{balance}" data-available="{balance}" data-leases=""></strong>'
             '<small data-live-status data-running="Running" data-idle="Idle" data-stale="Stale" data-wait="Waiting" hidden></small>')
@@ -132,8 +133,19 @@ def composed_booking(browser):
     assert len(posts) == 2 and posts[0] == posts[1]
     assert posts[0]["action"] == "book" and posts[0]["minutes"] == "25"
     assert page.locator("[data-batch-preview]").is_hidden()
+    page.evaluate("html => { window.nextHTML = html; }", batch_card("draft-3", 3300, True, live=True))
+    page.evaluate("window.timers[10000]()")
+    page.wait_for_function("document.querySelector('[name=operation]').value === 'draft-3'")
+    assert not page.locator('[data-step="-5"]').is_disabled()
+    page.locator('[data-step="-5"]').click()
+    assert page.locator("[data-new-balance]").inner_text() == "50 min"
+    page.evaluate("html => { window.nextHTML = html; }", batch_card("draft-4", 3300, True, live=True, pending=True))
+    page.evaluate("window.timers[10000]()")
+    page.wait_for_function("document.querySelector('[name=operation]').value === 'draft-4'")
+    assert page.locator('button[value="book"]').is_disabled()
+    assert page.locator('[data-step="-5"]').is_disabled()
     page.close()
-    print("PASS: composed booking, live refresh, discard and exact retry")
+    print("PASS: composed booking, live refresh, discard, exact retry and live controls")
 
 
 def main():

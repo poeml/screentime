@@ -130,6 +130,8 @@ def account_state(request, pk):
 def _respond(request, child, message, ok):
     if request.headers.get("X-Zeitfarm-Fragment") == "1":
         card = _card(child)
+        if ok and message == _("Change requested.") and card["state"] and not card["state"].get("pending_action"):
+            message = _("Change saved.")
         html = render_to_string("portal/account_card.html", {
             "card": card, "grants": GRANTS, "feedback": message, "feedback_error": not ok,
         }, request=request)
