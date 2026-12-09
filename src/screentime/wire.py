@@ -53,6 +53,9 @@ BYE = "bye"
 #: Server answers a heartbeat.
 LEASE = "lease"
 
+#: A committed parent credit/resume: advisory, never a lease.
+CREDIT_CHANGED = "credit/changed"
+
 #: Server publishes what a parent needs to see, retained.
 STATE = "state"
 
@@ -77,7 +80,7 @@ CLIENT_TYPES = frozenset({HELLO, BEAT, BYE})
 PARENT_TYPES = frozenset({POLICY_SET, REVOKE, UNBLOCK})
 
 #: Everything the server may send.
-SERVER_TYPES = frozenset({LEASE, STATE, ACK})
+SERVER_TYPES = frozenset({LEASE, STATE, ACK, CREDIT_CHANGED})
 
 ALL_TYPES = CLIENT_TYPES | PARENT_TYPES | SERVER_TYPES
 

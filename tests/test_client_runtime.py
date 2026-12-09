@@ -187,3 +187,57 @@ class WarningUrgencyTest(unittest.TestCase):
         with self.assertLogs("screentime.client", level="INFO") as logs:
             client.on_lease(lease(remaining=300, granted=300, available=0))
         self.assertIn("300s remaining in reservation, 0s unreserved credit (300s combined)", logs.output[0])
+
+
+class CreditPushTest(MeterTest):
+    def setUp(self):
+        super().setUp()
+        self.notices = []
+        self.m.notification = lambda title, body: self.notices.append(body)
+
+    def push(self, op="credit/1", blocked=False, added=300, left=300, resumed=False):
+        msg = wire.message(wire.CREDIT_CHANGED, op, credited_s=added,
+                           left_s=left, blocked=blocked, resumed=resumed)
+        self.m.receive(wire.topic_down("ada", "pc"), wire.encode(msg))
+
+    def test_push_interrupts_denied_retry_without_granting_time(self):
+        self.session()
+        self.reply(action="lock", remaining=0, granted=0, available=0, lease=None)
+        self.m.step()
+        self.push()
+        self.m.step()
+        self.assertEqual(self.link.count("hello"), 2)
+        self.assertIsNone(self.m.client.deadline)
+        self.assertIn("5 min", self.notices[0])
+        self.push()
+        self.assertEqual(len(self.notices), 1)
+
+    def test_push_while_blocked_does_not_restart(self):
+        self.session()
+        self.reply(action="lock", remaining=0, granted=0, available=0, lease=None)
+        self.m.step()
+        self.push(blocked=True)
+        self.m.step()
+        self.assertEqual(self.link.count("hello"), 1)
+        self.assertIn("still suspended", self.notices[0])
+
+    def test_active_final_reservation_rechecks_on_topup(self):
+        self.session()
+        self.reply(remaining=300, granted=300, available=0)
+        c = self.m.client
+        self.clock.advance(201)
+        c.tick()
+        op = self.link.last("beat")["id"]
+        self.m.receive(wire.topic_down("ada", "pc"), wire.encode(
+            lease(op=op, action="lock", remaining=99, granted=300, available=0)))
+        self.assertTrue(c.no_more_time)
+        deadline = c.deadline
+        self.push()
+        self.m.step()
+        self.assertEqual(self.link.count("beat"), 2)
+        self.assertEqual(c.deadline, deadline)
+        op = self.link.last("beat")["id"]
+        self.m.receive(wire.topic_down("ada", "pc"), wire.encode(
+            lease(op=op, action="renewed", remaining=399, granted=600, available=0)))
+        self.assertFalse(c.no_more_time)
+        self.assertEqual(c.remaining(), 399)

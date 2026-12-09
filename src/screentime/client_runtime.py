@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import signal
+from collections import deque
 from . import notify, wire
 from .client import Client
 from .mqtt import MqttLink
@@ -36,6 +37,7 @@ class Meter:
         self.denied = None
         self.retry_at = 0.0
         self.relock_at = 0.0
+        self.seen_credit = deque(maxlen=256)
 
     def close(self):
         if self.client is not None:
@@ -89,11 +91,16 @@ class Meter:
             self.retry_at = now + RETRY_SECONDS
 
     def receive(self, topic, payload):
-        if self.client is None:
+        if topic != wire.topic_down(self.config.child, self.config.device):
             return
         try:
             message = wire.decode(payload, allowed=wire.SERVER_TYPES)
         except wire.WireError:
+            return
+        if message["type"] == wire.CREDIT_CHANGED:
+            self.credit_changed(message)
+            return
+        if self.client is None or message["type"] != wire.LEASE:
             return
         # A persistent subscription can see late answers from old sessions.
         # Only the current request or an explicit revocation of this lease
@@ -105,6 +112,51 @@ class Meter:
         self.client.on_message(topic, payload)
         if self.client.running and not self.client.locked:
             self.denied = None
+
+
+    @staticmethod
+    def _duration(seconds):
+        minutes, seconds = divmod(seconds, 60)
+        hours, minutes = divmod(minutes, 60)
+        parts = []
+        if hours:
+            parts.append(f"{hours} h")
+        if minutes:
+            parts.append(f"{minutes} min")
+        if seconds or not parts:
+            parts.append(f"{seconds} s")
+        return " ".join(parts)
+
+    def credit_changed(self, message):
+        op = message["id"]
+        if op in self.seen_credit:
+            return
+        added = wire.whole_seconds(message.get("credited_s"), "credited_s")
+        left = wire.whole_seconds(message.get("left_s"), "left_s")
+        blocked = message.get("blocked")
+        resumed = message.get("resumed")
+        if type(blocked) is not bool or type(resumed) is not bool:
+            return
+        if added <= 0 and not resumed:
+            return
+        self.seen_credit.append(op)
+        if added:
+            body = f"You received {self._duration(added)} of screen time. "
+        else:
+            body = "Screen time has been enabled again. "
+        body += f"Account balance: {self._duration(left)}."
+        if blocked:
+            body += " Usage is still suspended."
+        self.notification("Zeitfarm", body)
+        if blocked or not left:
+            return
+        log.info("account credit changed; requesting fresh authorisation")
+        if self.client is not None and self.client.locked:
+            self.close()
+        if self.client is None:
+            self.retry_at = 0.0
+        else:
+            self.client.refresh_credit()
 
 
 async def run_client(config, clock, broker, dry_run):

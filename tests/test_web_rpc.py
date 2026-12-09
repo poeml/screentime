@@ -64,3 +64,36 @@ class WebRPCTest(unittest.TestCase):
     def test_missing_and_invalid(self):
         self.assertEqual(self.request("snapshot")["error"], "not_found")
         self.assertEqual(self.request("ensure", name="")["error"], "refused")
+
+
+    def test_credit_push_only_after_commit_to_authorised_devices(self):
+        from screentime import wire
+        self.request("ensure", name="One")
+        self.store.add_device("d1", "pc", "PC")
+        self.store.add_device("d2", "other", "Other")
+        self.store.authorise("a1", "pc", "one")
+        topic = wire.topic_down("one", "pc")
+        self.assertTrue(self.request("adjust", operation="web/test/push", action="+5")["ok"])
+        self.assertEqual(self.broker.last(topic)["type"], wire.CREDIT_CHANGED)
+        self.assertEqual(self.broker.last(topic)["credited_s"], 300)
+        self.assertEqual(self.broker.last(topic)["left_s"], 300)
+        self.assertNotIn(topic, self.broker.retained)
+        self.assertIsNone(self.broker.last(wire.topic_down("one", "other")))
+        self.assertTrue(self.request("adjust", operation="web/test/push", action="+5")["ok"])
+        self.assertEqual(len(self.broker.of(topic)), 1)
+        self.assertFalse(self.request("adjust", operation="web/test/push", action="+15")["ok"])
+        self.assertEqual(len(self.broker.of(topic)), 1)
+
+    def test_credit_while_blocked_is_not_a_lease(self):
+        from screentime import wire
+        self.request("ensure", name="One")
+        self.store.add_device("d1", "pc", "PC")
+        self.store.authorise("a1", "pc", "one")
+        self.request("adjust", operation="web/test/pause", action="pause")
+        self.request("adjust", operation="web/test/push", action="+5")
+        topic = wire.topic_down("one", "pc")
+        self.assertTrue(self.broker.last(topic)["blocked"])
+        self.assertEqual(self.store.open_leases("one"), [])
+        self.request("adjust", operation="web/test/resume", action="resume")
+        self.assertTrue(self.broker.last(topic)["resumed"])
+        self.assertFalse(self.broker.last(topic)["blocked"])

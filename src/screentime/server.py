@@ -86,7 +86,8 @@ class Server:
     def on_message(self, topic: str, payload: bytes | str) -> None:
         with self._lock:
             if self.web_commands and topic.startswith(web_rpc.REQUEST):
-                web_rpc.respond(self.store, self.clock.boottime(), topic, payload, self.broker)
+                web_rpc.respond(self.store, self.clock.boottime(), topic, payload, self.broker,
+                                on_adjust=self._web_adjusted)
                 return
             self._dispatch(topic, payload)
 
@@ -256,8 +257,33 @@ class Server:
                 return
             self._ack(child_id, message["id"], ok=True)
             self._publish_state(child_id)
+            self._credit_hint(child_id, message["id"], 0, resumed=True)
         else:  # pragma: no cover - decode already restricts the set
             self._ack(child_id, message["id"], ok=False, error="unknown command")
+
+    def _web_adjusted(self, raw, result):
+        """Push a post-commit hint to authorised devices, never a free lease."""
+        child = result["child_id"]
+        seconds = result.get("seconds", 0)
+        resumed = result.get("web_event") == "resume"
+        self._publish_state(child)
+        if seconds <= 0 and not resumed:
+            return
+        self._credit_hint(child, raw["operation"], max(0, seconds), resumed)
+
+    def _credit_hint(self, child, operation, seconds, resumed=False):
+        now = self.clock.boottime()
+        payload = wire.encode(wire.message(
+            wire.CREDIT_CHANGED, "credit/" + operation,
+            credited_s=seconds, left_s=max(0, self.store.left(child, now)),
+            blocked=self.store.is_blocked(child), resumed=resumed,
+        ))
+        devices = self.store._conn.execute(
+            "SELECT device_id FROM device_children WHERE child_id = ?", (child,)
+        ).fetchall()
+        for row in devices:
+            self.broker.publish(wire.topic_down(child, row["device_id"]),
+                                payload, retain=False)
 
     # -- what home sees ----------------------------------------------------
 

@@ -44,7 +44,7 @@ def dispatch(store, now, raw):
     raise ValueError("Unknown method")
 
 
-def respond(store, now, topic, payload, broker):
+def respond(store, now, topic, payload, broker, on_adjust=None):
     request = topic.removeprefix(REQUEST)
     if not topic.startswith(REQUEST) or not re.fullmatch(r"[a-f0-9]{32}", request):
         return
@@ -52,8 +52,24 @@ def respond(store, now, topic, payload, broker):
         if len(payload) > 16384:
             raise ValueError("Oversized request")
         raw = json.loads(payload)
+        # A retry returns the original ledger result, but should not announce
+        # an old credit as new. Server serializes dispatch and notification.
+        fresh_adjust = False
+        if isinstance(raw, dict) and raw.get("method") == "adjust":
+            op = raw.get("operation")
+            if isinstance(op, str):
+                fresh_adjust = store._conn.execute(
+                    "SELECT 1 FROM commands WHERE operation_id = ?", (op,)
+                ).fetchone() is None
         data = dispatch(store, now, raw)
         result = {"v": 1, "ok": True, "data": data}
+        if fresh_adjust and on_adjust is not None:
+            try:
+                on_adjust(raw, data)
+            except Exception:
+                # The booking committed. A failed advisory publication must
+                # never turn that success into a failed booking.
+                log.exception("Could not publish account change hint")
     except accounts.OpenReservations:
         result = {"v": 1, "ok": False, "error": "open_reservations"}
     except accounts.BalanceChanged:

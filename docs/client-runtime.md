@@ -42,3 +42,18 @@ are intended to remain until dismissed, but presentation is controlled by
 the desktop. The notification is not a live countdown or enforcement;
 it may outlast the remaining time or a subsequent grant. Test via
 `screentime-client --config PATH --notify-critical-test` without metering.
+
+## Credit push (0.6.1)
+
+The web authority sends a non-retained credit/changed hint on the existing
+per-device down topic after committing a new credit or a resume operation.
+Only currently authorised device pairs are addressed. The hint carries the
+booked amount and account balance at booking, not a local lease. A live
+client interrupts its denied-session retry or checks an existing lease;
+only a correlated lease answer can authorise more use. Replayed web
+operations do not announce old bookings again, and the client deduplicates
+recent MQTT messages. Push is best effort; offline devices do not receive
+old desktop notifications and still have the ordinary retry path. A locked
+screen is not unlocked automatically. The notification may be suppressed by
+the desktop or not delivered when no user bus exists. Direct CLI ledger
+credits are not included in this push path.

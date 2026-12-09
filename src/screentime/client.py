@@ -121,6 +121,7 @@ class Client:
         #: a renewal is not a revocation of time already granted -- but no
         #: further request goes out.
         self.no_more_time = False
+        self._refresh_requested = False
         #: When "continued" was last written to the journal, for rate limiting.
         self._last_continued_log = 0.0
         #: Do not ask again before this much is left.  Set when a reply said
@@ -213,6 +214,11 @@ class Client:
             self.locked = True
         self._lock_hook(reason)
 
+    def refresh_credit(self) -> None:
+        """A push is only a request to check with the authority."""
+        if not self.locked:
+            self._refresh_requested = True
+
     def tick(self) -> None:
         """One pass: ask for time, renew, or expire.  Call this every second."""
         now = self.clock.boottime()
@@ -238,6 +244,10 @@ class Client:
                 self._lock_once("no answer to the first hello in 30s")
             else:
                 self._ask(wire.HELLO, now)
+        elif self._refresh_requested:
+            # Even a refused renewal may become possible after a top-up.
+            # Keep the existing request ID if a reply is still outstanding.
+            self._ask(wire.BEAT, now)
         elif not self.no_more_time and self.remaining() <= self.chunk * RENEW_FRACTION:
             if self._renew_after is not None and self.remaining() > self._renew_after:
                 return  # asked already, and told nothing had changed
@@ -400,6 +410,7 @@ class Client:
         if isinstance(reply_id, str) and reply_id == self._last_reply_id:
             log.info("duplicate reply for %s ignored", reply_id)
             return
+        self._refresh_requested = False
         self._pending_id = None  # whatever it was, it has been answered
         self._pending_tries = 0
         self._warned_unanswered = False
@@ -420,6 +431,8 @@ class Client:
         # again.  One line per second in the journal, forever.
         granted = wire.seconds(message.get("granted_s"), "granted_s")
         block = wire.seconds(message.get("chunk_s", 0), "chunk_s") or granted or remaining
+        previous_total = self.total_remaining()
+        previous_lease = self.lease_id
         self.available = wire.seconds(message.get("available_s", 0), "available_s")
         lease_id = message.get("lease")
         if not isinstance(lease_id, str):
@@ -438,8 +451,13 @@ class Client:
         self.reserved = granted
         previous_deadline = self.deadline
         self.deadline = now + remaining
-        if action == wire.LOCK and previous_deadline is not None:
+        if action in (wire.LOCK, wire.CONTINUED) and previous_deadline is not None and previous_lease == lease_id:
             self.deadline = min(previous_deadline, self.deadline)
+        # A real increase in the authoritative balance re-arms crossed warning
+        # thresholds; a renewal alone must not repeat them.
+        total = self.total_remaining()
+        if total > previous_total + 2:
+            self._fired.difference_update([mark for mark in self._fired if mark < total])
         self.no_more_time = action == wire.LOCK
         self._last_reply_id = reply_id if isinstance(reply_id, str) else None
         if action == wire.LOCK:
