@@ -1,5 +1,5 @@
 {% load i18n time_display l10n %}
-<section class="account" id="account-{{ card.child.pk|unlocalize }}" data-account data-open-reservations="{% if card.state.has_open_leases %}1{% else %}0{% endif %}" data-refresh-url="{% url 'account_state' card.child.pk %}" data-live-key="{% if card.state %}{{ card.state.blocked|yesno:'1,0' }}:{{ card.state.has_open_leases|yesno:'1,0' }}:{% if card.state.has_open_leases %}{{ card.state.left_seconds|yesno:'1,0' }}{% else %}{{ card.state.left_seconds|unlocalize }}{% endif %}{% else %}missing{% endif %}">
+<section class="account" id="account-{{ card.child.pk|unlocalize }}" data-account data-open-reservations="{% if card.state.has_open_leases %}1{% else %}0{% endif %}" data-live-controls="{{ card.state.live_controls|yesno:'1,0,0' }}" data-adjustment-pending="{% if card.state.pending_action %}1{% else %}0{% endif %}" data-refresh-url="{% url 'account_state' card.child.pk %}" data-live-key="{% if card.state %}{{ card.state.live_controls|yesno:'1,0,0' }}:{% if card.state.pending_action %}pending{% else %}ready{% endif %}:{{ card.state.blocked|yesno:'1,0' }}:{{ card.state.has_open_leases|yesno:'1,0' }}:{% if card.state.has_open_leases %}{{ card.state.left_seconds|yesno:'1,0' }}{% else %}{{ card.state.left_seconds|unlocalize }}{% endif %}{% else %}missing{% endif %}">
   <div class="account-heading">
     <div><p class="family">{{ card.child.family.name }}</p><h2>{{ card.child.name }}</h2></div>
 
@@ -12,10 +12,10 @@
     <form class="permission-group" method="post" action="{% url 'adjust' card.child.pk %}" data-adjust>
     <div class="permission-state {% if card.state.blocked %}paused{% endif %}">
       <span class="dot" aria-hidden="true"></span>
-      {% if card.state.blocked %}{% trans "Usage suspended" %}{% elif not card.state.left_seconds %}{% trans "No time credit" %}{% else %}{% trans "Usage not blocked" %}{% endif %}
+      {% if card.state.pending_action == "pause" %}{% trans "Suspension requested" %}{% elif card.state.blocked %}{% trans "Usage suspended" %}{% elif not card.state.left_seconds %}{% trans "No time credit" %}{% else %}{% trans "Usage not blocked" %}{% endif %}
     </div>
       {% csrf_token %}<input type="hidden" name="operation" value="{{ card.operation }}">
-      <button class="permission {% if card.state.blocked %}resume{% endif %}" data-permission name="action" value="{% if card.state.blocked %}resume{% else %}pause{% endif %}"{% if card.state.has_open_leases %} disabled{% endif %}>
+      <button class="permission {% if card.state.blocked %}resume{% endif %}" data-permission name="action" value="{% if card.state.blocked %}resume{% else %}pause{% endif %}"{% if card.state.pending_action or card.state.has_open_leases and not card.state.live_controls %} disabled{% endif %}>
         {% if card.state.blocked %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>{% trans "Resume usage" %}{% else %}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="4" height="16"/><rect x="15" y="4" width="4" height="16"/></svg>{% trans "Suspend usage" %}{% endif %}
       </button>
     </form>
@@ -24,14 +24,14 @@
     {% csrf_token %}<input type="hidden" name="operation" value="{{ card.operation }}">
     <div data-batch-steps hidden>
       <div class="time-buttons" role="group" aria-label="{% trans 'Grant time' %}">
-        {% for minutes in grants %}<button type="button" data-step="{{ minutes|unlocalize }}"><strong>+{{ minutes }}</strong> min</button>{% endfor %}
+        {% for minutes in grants %}<button type="button" data-step="{{ minutes|unlocalize }}"{% if card.state.pending_action %} disabled{% endif %}><strong>+{{ minutes }}</strong> min</button>{% endfor %}
       </div>
       <div class="time-buttons deductions" role="group" aria-label="{% trans 'Deduct time' %}">
-        {% for minutes in grants %}<button type="button" data-step="-{{ minutes|unlocalize }}"><strong>−{{ minutes }}</strong> min</button>{% endfor %}
+        {% for minutes in grants %}<button type="button" data-step="-{{ minutes|unlocalize }}"{% if card.state.pending_action %} disabled{% endif %}><strong>−{{ minutes }}</strong> min</button>{% endfor %}
       </div>
     </div>
     <label data-batch-input>{% trans "Change in minutes" %}
-      <input type="number" name="minutes" value="0" min="{% if card.state.has_open_leases %}0{% else %}-1440{% endif %}" max="1440" step="5" required>
+      <input type="number" name="minutes" value="0" min="{% if card.state.has_open_leases and not card.state.live_controls %}0{% else %}-1440{% endif %}" max="1440" step="5" required{% if card.state.pending_action %} disabled{% endif %}>
     </label>
     <div data-batch-preview hidden class="batch-preview" aria-live="polite">
       <small>{% trans "New balance" %}</small>
@@ -39,11 +39,11 @@
     </div>
     <div class="batch-actions" data-batch-actions>
       <button type="button" data-discard hidden>{% trans "Discard" %}</button>
-      <button class="primary" name="action" value="book">{% trans "Book" %}</button>
+      <button class="primary" name="action" value="book"{% if card.state.pending_action %} disabled{% endif %}>{% trans "Book" %}</button>
     </div>
   </form>
   <div class="account-tools">
-    {% if card.state.left_seconds and not card.state.has_open_leases %}
+    {% if card.state.left_seconds and not card.state.pending_action and card.state.live_controls or card.state.left_seconds and not card.state.pending_action and not card.state.has_open_leases %}
     <details class="reset-details">
       <summary>{% trans "Reset balance to zero" %}</summary>
       <p>{% trans "Reset balance to zero?" %} <strong>{{ card.state.left_seconds|duration }}</strong></p>
@@ -56,7 +56,9 @@
     {% else %}<span class="reset-disabled">{% trans "Reset balance to zero" %}</span>{% endif %}
     <a href="{% url 'history' %}">{% trans "Time account history" %}</a>
   </div>
-  {% if card.state.has_open_leases %}<p class="muted">{% trans "An open reservation prevents deductions or permission changes in this preview." %}</p>{% endif %}
+  {% if card.state.pending_action %}
+  <p class="pending-adjustment" role="status">{% if card.state.pending_action == "pause" %}{% trans "Suspension requested. Waiting for outstanding reservations to end." %}{% else %}{% trans "Change requested. Waiting for outstanding reservations to end." %}{% endif %} {% trans "Offline devices may continue until their existing deadline." %}</p>
+  {% elif card.state.has_open_leases and not card.state.live_controls %}<p class="muted">{% trans "An open reservation prevents deductions or permission changes in this preview." %}</p>{% endif %}
   <div class="feedback{% if feedback_error %} error{% endif %}" role="status" aria-live="polite" data-feedback data-saving="{% trans 'Saving…' %}">{{ feedback|default:"" }}</div>
   <div class="retry" hidden data-retry-area>
     <p>{% trans "No confirmation received. Retry the same request or reload to check the balance." %}</p>

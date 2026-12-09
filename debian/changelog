@@ -1,3 +1,14 @@
+screentime (0.7.0-1) unstable; urgency=medium
+
+  * Persist live parent adjustments and withdraw outstanding leases before
+    releasing credit or applying deductions; block new grants during withdrawal.
+  * Acknowledge lease returns, retry lost messages, and settle offline grants
+    conservatively at expiry. Keep unused time on suspension.
+  * Enable live controls in the MQTT parent portal and show pending status.
+  * Add ledger schema 5 and regression coverage for live control.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Wed, 09 Dec 2026 22:20:00 +0100
+
 screentime (0.6.2-1) unstable; urgency=medium
 
   * Compose credit changes locally; show only the resulting balance and

@@ -188,3 +188,12 @@ Permission controls are separate. A failed transport retries the exact
 original booking; the authority remains responsible for clamping debits to
 zero and deduplicating operation IDs. Without JavaScript a signed minutes
 field and Book submit the same operation.
+
+## Live reductions and suspension (0.7.0)
+
+In MQTT authority mode, deductions, reset and suspension are available
+while devices hold grants. A pending action prevents new grants until all
+old reservations have been returned or expired. The displayed credit still
+reflects real reservations until the action commits; the pending notice is
+not a claim that the screen is locked. Other adjustments are disabled while
+one is pending. Local demo and older authorities retain their old restrictions.

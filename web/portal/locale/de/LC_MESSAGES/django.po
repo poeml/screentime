@@ -360,3 +360,21 @@ msgstr "Verwerfen"
 
 msgid "Book"
 msgstr "Buchen"
+
+msgid "A previous change is still pending."
+msgstr "Eine vorherige Änderung ist noch nicht abgeschlossen."
+
+msgid "Change requested."
+msgstr "Änderung angefordert."
+
+msgid "Suspension requested"
+msgstr "Sperrung angefordert"
+
+msgid "Suspension requested. Waiting for outstanding reservations to end."
+msgstr "Sperrung angefordert. Warte auf das Ende offener Reservierungen."
+
+msgid "Change requested. Waiting for outstanding reservations to end."
+msgstr "Änderung angefordert. Warte auf das Ende offener Reservierungen."
+
+msgid "Offline devices may continue until their existing deadline."
+msgstr "Offline-Geräte können bis zum Ablauf ihrer bisherigen Freigabe weiterlaufen."

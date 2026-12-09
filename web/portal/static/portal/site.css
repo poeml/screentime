@@ -115,3 +115,5 @@ input:not([type=hidden]) { display: block; width: 100%; padding: .7rem; margin: 
 .batch-preview strong.negative { color: var(--danger); }
 .batch-actions { display: flex; gap: .4rem; margin-top: .35rem; }
 .batch-actions .primary { flex: 1; width: auto; }
+
+.pending-adjustment { font-size: .79rem; color: var(--pause); padding: .5rem 0 .2rem; }

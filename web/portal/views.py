@@ -102,7 +102,10 @@ def confirm_reset(request, pk):
         log.exception("Unable to read ledger account %s", child.pk)
         messages.error(request, _("Account unavailable. No changes were made."))
         return redirect("dashboard")
-    if state["has_open_leases"]:
+    if state.get("pending_action"):
+        messages.error(request, _("A previous change is still pending."))
+        return redirect("dashboard")
+    if state["has_open_leases"] and not state.get("live_controls"):
         messages.error(request, _("An open reservation prevents this change in the preview."))
         return redirect("dashboard")
     return render(request, "portal/confirm_reset.html", {
@@ -138,7 +141,7 @@ def _respond(request, child, message, ok):
 def _apply(request, child, operation, action, expected=None):
     op = f"web/{request.user.pk}/{child.pk}/{operation}"
     try:
-        ledger.adjust(child.ledger_child_id, op, action, expected)
+        result = ledger.adjust(child.ledger_child_id, op, action, expected)
     except ledger.AuthorityUnavailable:
         # A lost reply is not proof the mutation failed. The JS retry retains
         # exactly the same operation ID, so a committed credit cannot double.
@@ -146,6 +149,8 @@ def _apply(request, child, operation, action, expected=None):
             return JsonResponse({"ok": False}, status=503)
         messages.error(request, _("Change not confirmed. Check the balance before retrying."))
         return redirect("dashboard")
+    except ledger.AdjustmentPending:
+        return _respond(request, child, _("A previous change is still pending."), False)
     except ledger.OpenReservations:
         return _respond(request, child, _("An open reservation prevents this change in the preview."), False)
     except ledger.BalanceChanged:
@@ -154,6 +159,8 @@ def _apply(request, child, operation, action, expected=None):
         log.exception("Unable to change account %s", child.pk)
         # Re-read the authority; the browser never guesses a new balance.
         return _respond(request, child, _("Change not confirmed. Check the balance before retrying."), False)
+    if result.get("pending"):
+        return _respond(request, child, _("Change requested."), True)
     return _respond(request, child, _("Change saved."), True)
 
 

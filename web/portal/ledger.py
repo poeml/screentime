@@ -8,7 +8,7 @@ from screentime.clock import sample
 from screentime.store import Store, StoreError
 from screentime import accounts, web_rpc
 from screentime.mqtt import BrokerSettings
-from screentime.accounts import OpenReservations, BalanceChanged
+from screentime.accounts import OpenReservations, BalanceChanged, AdjustmentPending
 from screentime.web_rpc import AuthorityUnavailable
 
 @contextmanager

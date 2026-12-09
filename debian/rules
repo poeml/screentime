@@ -70,7 +70,7 @@ override_dh_auto_install:
 override_dh_auto_test:
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
 	PYTHONPATH=src python3 web/manage.py test portal --settings=screentime_web.test_settings
-	PYTHONPATH=src:tests python3 -m unittest test_web_rpc test_server test_pairing test_client test_daemon test_client_runtime
+	PYTHONPATH=src:tests python3 -m unittest test_web_rpc test_server test_pairing test_client test_daemon test_client_runtime test_live_control test_store test_protocol
 endif
 
 # Directories the daemons expect are created by systemd-tmpfiles, so a stopped

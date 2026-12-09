@@ -57,3 +57,31 @@ old desktop notifications and still have the ordinary retry path. A locked
 screen is not unlocked automatically. The notification may be suppressed by
 the desktop or not delivered when no user bus exists. Direct CLI ledger
 credits are not included in this push path.
+
+## Returning outstanding grants (0.7.0)
+
+Schema 5 adds a durable live-adjustment barrier. After the parent's request
+commits, the server sends lease/return for each outstanding reservation.
+A client invalidates the old lease and any pending reply before acknowledging
+lease/returned. For suspension or reset, the real-enforcement client waits
+until the monitored session is no longer chargeable; dry-run simulates this.
+For a debit it attempts an uninterrupted replacement grant with at most a
+three-second handoff, bounded by the previous local deadline. Without a
+replacement it requests a lock. Server settlement uses its own elapsed
+reservation as a floor. A lost acknowledgement is retried and an unreturned
+reservation is conservatively charged at expiry, never released early.
+No new lease is granted across the barrier. Once all old reservations are
+settled, the requested debit or reset commits once; control/done wakes the
+client. The server repeats return requests and can answer late duplicate
+acknowledgements after completion. Old clients cannot acknowledge this
+protocol; their outstanding grants must expire or close normally.
+
+This confirms reservation return, not physical screen security. GNOME's
+LockedHint is still not tamper-proof; dry-run does not lock at all. The
+portal deliberately says requested while a barrier is pending, and suspended
+means the authority refuses new grants. Existing offline grants and the
+preexisting relative-deadline protocol are not proof of instant remote lock.
+Direct ledger administration and legacy Home Assistant revoke semantics are
+not the new web control workflow; avoid concurrent administrative changes
+while a live adjustment is pending. Back up the ledger before the schema 5
+migration. Server startup migrates automatically; downgrade is not automatic.

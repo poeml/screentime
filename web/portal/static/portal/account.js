@@ -78,7 +78,8 @@
         const form = card.querySelector("[data-batch]");
         if (!form || !drafts.has(card)) return;
         const delta = drafts.get(card);
-        const open = card.dataset.openReservations === "1";
+        const restricted = card.dataset.openReservations === "1" && card.dataset.liveControls !== "1";
+        const changing = card.dataset.adjustmentPending === "1";
         const input = form.querySelector("[name=minutes]");
         input.value = String(delta);
         form.querySelector("[data-batch-preview]").hidden = !delta;
@@ -89,12 +90,12 @@
         form.querySelector("[data-new-balance]").classList.toggle("negative", delta < 0);
         const busy = pending.has(card);
         form.querySelector("[data-discard]").disabled = busy;
-        form.querySelector("button[value=book]").disabled = busy || stale || !delta || (open && delta < 0);
+        form.querySelector("button[value=book]").disabled = busy || changing || stale || !delta || (restricted && delta < 0);
         for (const button of form.querySelectorAll("[data-step]")) {
             const step = Number(button.dataset.step);
             const next = delta + step;
-            button.disabled = busy || Math.abs(next) > MAX_MINUTES ||
-                (step < 0 && ((open && next < 0) || (current <= 0 && next < 0)));
+            button.disabled = busy || changing || Math.abs(next) > MAX_MINUTES ||
+                (step < 0 && ((restricted && next < 0) || (current <= 0 && next < 0)));
         }
     }
 
@@ -130,8 +131,13 @@
             const next = parseCard(card, data.html);
             // Never replace a pending write or its exact retry payload.
             if (!card.isConnected || pending.has(card)) return;
-            if (card.dataset.liveKey === next.dataset.liveKey || card.querySelector("details[open]")) {
+            if (card.dataset.liveKey === next.dataset.liveKey ||
+                    (card.querySelector("details[open]") &&
+                     card.dataset.adjustmentPending === next.dataset.adjustmentPending &&
+                     card.dataset.openReservations === next.dataset.openReservations &&
+                     card.dataset.liveControls === next.dataset.liveControls)) {
                 card.dataset.openReservations = next.dataset.openReservations || "0";
+                card.dataset.liveControls = next.dataset.liveControls || "0";
                 read(card, next);
                 return;
             }
