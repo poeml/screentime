@@ -83,7 +83,9 @@
         input.value = String(delta);
         form.querySelector("[data-batch-preview]").hidden = !delta;
         form.querySelector("[data-batch-actions]").hidden = !delta;
-        form.querySelector("[data-new-balance]").textContent = duration(Math.max(0, current + 60 * delta));
+        const preview = form.querySelector("[data-new-balance]");
+        const shown = duration(Math.max(0, current + 60 * delta));
+        if (preview.textContent !== shown) preview.textContent = shown;
         form.querySelector("[data-new-balance]").classList.toggle("negative", delta < 0);
         const busy = pending.has(card);
         form.querySelector("[data-discard]").disabled = busy;
@@ -129,6 +131,7 @@
             // Never replace a pending write or its exact retry payload.
             if (!card.isConnected || pending.has(card)) return;
             if (card.dataset.liveKey === next.dataset.liveKey || card.querySelector("details[open]")) {
+                card.dataset.openReservations = next.dataset.openReservations || "0";
                 read(card, next);
                 return;
             }
@@ -146,9 +149,12 @@
             card.replaceWith(next);
             read(next);
             initDraft(next, delta);
-            if (active && active.matches("button[name=action]")) {
-                const target = Array.from(next.querySelectorAll("button[name=action]"))
-                    .find(button => button.value === active.value && !button.disabled);
+            if (active && active.matches("button[name=action],button[data-step],button[data-discard]")) {
+                const target = Array.from(next.querySelectorAll("button")).find(button =>
+                    !button.disabled && !button.closest("[hidden]") &&
+                    (active.hasAttribute("data-step") ? button.dataset.step === active.dataset.step :
+                     active.hasAttribute("data-discard") ? button.hasAttribute("data-discard") :
+                     button.name === active.name && button.value === active.value));
                 if (target) target.focus({preventScroll: true});
             }
             window.scrollTo(x, y);
@@ -215,7 +221,8 @@
             if (restoreFocus) {
                 const controls = Array.from(next.querySelectorAll("button[name=action]"));
                 const target = controls.find(b => b.value === job.action && !b.disabled)
-                    || (job.permission ? next.querySelector("[data-permission]:not(:disabled)") : null);
+                    || (job.permission ? next.querySelector("[data-permission]:not(:disabled)") : null)
+                    || (job.action === "book" ? next.querySelector("[data-step]:not(:disabled)") : null);
                 if (target) target.focus({preventScroll: true});
             }
             window.scrollTo(x, y);

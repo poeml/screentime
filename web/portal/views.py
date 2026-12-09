@@ -18,7 +18,6 @@ from .models import ChildAccount, ParentPreference
 
 log = logging.getLogger(__name__)
 GRANTS = (5, 15, 30)
-ACTIONS = ("+5", "+15", "+30", "-5", "-15", "-30", "reset", "pause", "resume")
 SECTIONS = ("overview", "history", "devices")
 
 

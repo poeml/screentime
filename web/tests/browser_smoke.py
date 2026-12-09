@@ -69,6 +69,73 @@ def live_countdown(browser):
     print("PASS: live countdown, reservation limit, refresh and stale state")
 
 
+def composed_booking(browser):
+    """The real JS stages +/- locally, preserves drafts and sends one POST."""
+    page = browser.new_page()
+    def batch_card(operation, balance, open_lease=False):
+        html = card(operation)
+        start = html.index('<form')
+        end = html.index('</form>') + len('</form>')
+        form = ('<form data-adjust data-batch method="post" action="/children/1/adjust/">'
+                f'<input type="hidden" name="operation" value="{operation}">'
+                '<input type="hidden" name="csrfmiddlewaretoken" value="test-token">'
+                '<div data-batch-steps hidden>' +
+                ''.join(f'<button type="button" data-step="{n}">{n}</button>'
+                        for n in (5, 15, 30, -5, -15, -30)) +
+                '</div><label data-batch-input><input type="number" name="minutes" value="0"></label>'
+                '<div data-batch-preview hidden><strong data-new-balance></strong></div>'
+                '<div data-batch-actions><button type="button" data-discard hidden>Discard</button>'
+                '<button name="action" value="book">Book</button></div></form>')
+        return (html[:start] + form + html[end:]).replace(
+            'data-account>', f'data-account data-open-reservations="{int(open_lease)}" '
+            f'data-refresh-url="/children/1/state/" data-live-key="{operation}">'
+            f'<strong data-balance data-left="{balance}" data-available="{balance}" data-leases=""></strong>'
+            '<small data-live-status data-running="Running" data-idle="Idle" data-stale="Stale" data-wait="Waiting" hidden></small>')
+    page.set_content(f'<base href="{ORIGIN}/">' + batch_card("draft-0", 1500))
+    page.evaluate("""() => {
+        window.posts = [];
+        window.timers = {};
+        window.setInterval = (fn, ms) => { window.timers[ms] = fn; };
+        window.nextHTML = null;
+        window.failNext = false;
+        window.fetch = async (url, opts) => {
+            if (opts.method === "POST") {
+                window.posts.push(Object.fromEntries(opts.body));
+                if (window.failNext) { window.failNext = false; throw new Error("offline"); }
+            }
+            return {ok: true, json: async () => ({html: window.nextHTML, ok: true})};
+        };
+    }""")
+    page.add_script_tag(path=str(SCRIPT))
+    assert page.locator("[data-batch-preview]").is_hidden()
+    for n in (30, 30, 30, -5):
+        page.locator(f'[data-step="{n}"]').click()
+    assert page.locator("[data-new-balance]").inner_text() == "1 h 50 min"
+    assert page.evaluate("window.posts.length") == 0
+    page.evaluate("html => { window.nextHTML = html; }", batch_card("draft-1", 1800, True))
+    page.evaluate("window.timers[10000]()")
+    page.wait_for_function("document.querySelector('[name=operation]').value === 'draft-1'")
+    assert page.locator("[data-new-balance]").inner_text() == "1 h 55 min"
+    page.locator("[data-discard]").click()
+    assert page.locator("[data-batch-preview]").is_hidden()
+    assert page.locator('[data-step="-5"]').is_disabled()
+    page.locator('[data-step="30"]').click()
+    page.locator('[data-step="-5"]').click()
+    assert page.locator("[data-new-balance]").inner_text() == "55 min"
+    page.evaluate("html => { window.nextHTML = html; window.failNext = true; }", batch_card("draft-2", 3300, True))
+    page.locator('button[value="book"]').click()
+    page.locator("[data-retry]").wait_for(state="visible")
+    assert page.locator('[data-step="30"]').is_disabled()
+    page.locator("[data-retry]").click()
+    page.wait_for_function("document.querySelector('[name=operation]').value === 'draft-2'")
+    posts = page.evaluate("window.posts")
+    assert len(posts) == 2 and posts[0] == posts[1]
+    assert posts[0]["action"] == "book" and posts[0]["minutes"] == "25"
+    assert page.locator("[data-batch-preview]").is_hidden()
+    page.close()
+    print("PASS: composed booking, live refresh, discard and exact retry")
+
+
 def main():
     with sync_playwright() as p:
         executable = os.environ.get("CHROMIUM_EXECUTABLE")
@@ -107,6 +174,7 @@ def main():
         assert posts[-1]["body"]["operation"] == "op-4"
         assert page.evaluate("window.testMarker") == 42
         live_countdown(browser)
+        composed_booking(browser)
         browser.close()
         print("PASS: grant, deduction, pause, reset and same-operation retry without reload")
 
