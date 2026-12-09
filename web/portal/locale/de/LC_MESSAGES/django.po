@@ -192,3 +192,6 @@ msgstr "Anfrage erneut senden"
 
 msgid "Reload overview"
 msgstr "Übersicht neu laden"
+
+msgid "Saving…"
+msgstr "Wird gespeichert…"

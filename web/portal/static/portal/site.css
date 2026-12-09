@@ -83,3 +83,8 @@ input:not([type=hidden]) { display: block; width: 100%; padding: .7rem; margin: 
 .language-form button { flex: 1; }
 .language-form button[aria-current=true] { border-color: var(--accent); background: var(--soft); }
 @media (min-width: 45rem) { main { padding: 1rem; } .account { padding: 1rem; } .page-title { text-align: center; } }
+
+.permission-group { display: flex; flex-direction: column; align-items: flex-end; gap: .3rem; flex-shrink: 0; }
+.permission-group .permission-state { max-width: 10rem; }
+.permission-group .permission { min-width: 8.5rem; }
+.reset-disabled { color: var(--muted); padding: .35rem 0; }

@@ -16,14 +16,19 @@
     async function send(card, job) {
         if (job.running) return;
         job.running = true;
+        const restoreFocus = card.contains(document.activeElement);
         busy(card, true);
         const retry = card.querySelector("[data-retry-area]");
         retry.hidden = true;
         const feedback = card.querySelector("[data-feedback]");
-        feedback.textContent = "";
+        feedback.textContent = feedback.dataset.saving;
+        feedback.classList.remove("error");
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 15000);
         try {
             const response = await fetch(job.url, {
                 method: "POST",
+                signal: controller.signal,
                 credentials: "same-origin",
                 redirect: "error",
                 headers: {"X-Zeitfarm-Fragment": "1", "Accept": "application/json"},
@@ -41,7 +46,6 @@
             // Preserve the viewport and return keyboard focus to the same
             // control where possible; avoid scrolling a newly focused button.
             const y = window.scrollY, x = window.scrollX;
-            const restoreFocus = card.contains(document.activeElement);
             card.replaceWith(next);
             if (restoreFocus) {
                 const controls = Array.from(next.querySelectorAll("button[name=action]"));
@@ -54,10 +58,12 @@
         } catch (error) {
             // Keep the original operation ID and lock other account actions.
             // A retry is explicit; there is no speculative balance update.
+            feedback.textContent = "";
             retry.hidden = false;
             card.setAttribute("aria-busy", "false");
             retry.querySelector("button").focus({preventScroll: true});
         } finally {
+            clearTimeout(timeout);
             job.running = false;
         }
     }
