@@ -134,6 +134,41 @@ class ParentDashboardTests(TestCase):
         self.assertTrue(self.state()["blocked"])
         self.assertEqual(sum(e["reason"] == "parent web reset" for e in self.state()["entries"]), 1)
 
+    def test_open_leases_are_not_revoked_or_released_by_demo_controls(self):
+        from screentime.clock import sample
+        from .ledger import OpenReservations, adjust
+        self.client.force_login(self.parent)
+        self.action("+30")
+        now = sample().boottime
+        with Store(str(self.path)) as store:
+            store.add_device("d1", "laptop", "My laptop")
+            store.authorise("a1", "laptop", "one")
+            store.grant_lease("l1", "lease1", "one", "laptop", "session",
+                              900, now + 900, "2026-12-09T10:00:00Z",
+                              opened_boottime=now)
+        for action in ("-5", "reset", "pause", "resume"):
+            with self.assertRaises(OpenReservations):
+                adjust("one", str(uuid.uuid4()), action,
+                       expected=1800 if action == "reset" else None)
+        with Store(str(self.path)) as store:
+            self.assertEqual(store.balance("one").balance, 1800)
+            self.assertEqual(store.balance("one").reserved, 900)
+            self.assertFalse(store.is_blocked("one"))
+            self.assertEqual(len(store.open_leases("one")), 1)
+        self.action("+5")
+        with Store(str(self.path)) as store:
+            self.assertEqual(store.balance("one").balance, 2100)
+        response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, "An open reservation prevents deductions")
+
+    def test_pause_retry_cannot_reapply_after_resume(self):
+        self.client.force_login(self.parent)
+        op = uuid.uuid4()
+        self.action("pause", op)
+        self.action("resume")
+        self.action("pause", op)
+        self.assertFalse(self.state()["blocked"])
+
     def test_new_actions_are_scoped_and_post_only(self):
         self.client.force_login(self.parent)
         for action in ("+5", "-30", "reset", "pause", "resume"):

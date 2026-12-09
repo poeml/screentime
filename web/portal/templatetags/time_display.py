@@ -8,6 +8,8 @@ register = template.Library()
 @register.filter
 def duration(seconds):
     seconds = abs(int(seconds))
+    if not seconds:
+        return _("%(n)d min") % {"n": 0}
     hours, remainder = divmod(seconds, 3600)
     minutes, seconds = divmod(remainder, 60)
     parts = []
