@@ -68,7 +68,7 @@ AUTH_PASSWORD_VALIDATORS = [{"NAME": "django.contrib.auth.password_validation." 
                  "CommonPasswordValidator", "NumericPasswordValidator")]
 LANGUAGE_CODE = "en"
 LANGUAGES = [("en", "English"), ("de", "Deutsch")]
-TIME_ZONE = "UTC"
+TIME_ZONE = CONFIG.get("TIME_ZONE", "Europe/Berlin")
 USE_I18N = True
 USE_TZ = True
 STATIC_URL = "/static/"

@@ -8,7 +8,7 @@ DEFAULT_CONFIG = Path("/etc/screentime-web/settings.toml")
 KEYS = {
     "SECRET", "ALLOWED_HOSTS", "HTTPS", "TRUST_PROXY",
     "DB_NAME", "DB_USER", "DB_PASSWORD", "DB_HOST", "DB_PORT",
-    "LEDGER", "STATIC_ROOT",
+    "LEDGER", "STATIC_ROOT", "TIME_ZONE",
 }
 
 

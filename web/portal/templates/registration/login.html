@@ -1,9 +1,10 @@
 {% extends "portal/base.html" %}{% load i18n static %}
 {% block content %}
 <section class="account login">
-<img src="{% static 'portal/icon.svg' %}" alt="" width="64" height="64">
-<p class="eyebrow">{% trans "One child. One balance." %}</p>
-<h1>{% trans "Parent sign in" %}</h1>
+<img src="{% static 'portal/icon.svg' %}?v=054" alt="" width="64" height="64">
+<h1>{% trans "You decide. Zeitfarm takes care of it." %}</h1>
+<p>{% trans "Time credits, not daily limits." %}</p>
+<h2>{% trans "Parent sign in" %}</h2>
 <form method="post">{% csrf_token %}{{ form.as_p }}
 <input type="hidden" name="next" value="{{ next }}">
 <button class="primary">{% trans "Sign in" %}</button>

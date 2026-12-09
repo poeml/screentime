@@ -1,0 +1,15 @@
+{% extends "portal/base.html" %}{% load i18n time_display l10n %}
+{% block content %}
+<section class="account login">
+<h1>{% trans "Reset balance to zero?" %}</h1>
+<p>{{ child.name }}: <strong>{{ state.left_seconds|duration }}</strong></p>
+<p>{% trans "All remaining credit will be deducted. The account history and the current permission setting will be retained." %}</p>
+<form method="post" action="{% url 'adjust' child.pk %}">
+{% csrf_token %}
+<input type="hidden" name="operation" value="{{ operation }}">
+<input type="hidden" name="expected" value="{{ state.left_seconds|unlocalize }}">
+<button class="danger" name="action" value="reset">{% trans "Confirm reset" %}</button>
+<a href="{% url 'dashboard' %}">{% trans "Cancel" %}</a>
+</form>
+</section>
+{% endblock %}

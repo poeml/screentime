@@ -1,12 +1,13 @@
-# /etc/screentime-web/settings.toml (root:screentime-web, 0640)
+# /etc/screentime-web/settings.toml (root:screentimeapp, 0640)
 # All values are TOML strings. Never commit the configured copy.
 SECRET = "REPLACE_WITH_RANDOM_SECRET"
 ALLOWED_HOSTS = "screentime.example.org"
 HTTPS = "1"
 TRUST_PROXY = "0"
 DB_NAME = "screentime_web_dev"
-DB_USER = "screentime-web"
+DB_USER = "screentimeapp"
 DB_HOST = "/var/run/postgresql"
 DB_PORT = "5432"
 LEDGER = "/var/lib/screentime-web/.web-dev-ledger.db"
-STATIC_ROOT = "/var/cache/screentime-web/static"
+STATIC_ROOT = "/srv/django/screentime/static"
+TIME_ZONE = "Europe/Berlin"

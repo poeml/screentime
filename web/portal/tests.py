@@ -57,11 +57,13 @@ class ParentDashboardTests(TestCase):
             store.credit("g1", "one", 5400, "My grant", "2026-12-08T12:00:00Z")
             store.credit("g2", "two", 3600, "Other grant", "2026-12-08T12:00:00Z")
         self.client.force_login(self.parent)
-        response = self.client.get(reverse("dashboard"))
+        response = self.client.get(reverse("devices"))
         self.assertContains(response, "My laptop")
-        self.assertContains(response, "My grant")
         self.assertNotContains(response, "Other laptop")
+        response = self.client.get(reverse("history"))
+        self.assertContains(response, "My grant")
         self.assertNotContains(response, "Other grant")
+        response = self.client.get(reverse("dashboard"))
         self.assertEqual(response.context["cards"][0]["state"]["hours"], 1)
         self.assertEqual(response.context["cards"][0]["state"]["minutes"], 30)
 
@@ -79,6 +81,66 @@ class ParentDashboardTests(TestCase):
         self.assertEqual(self.client.get(reverse("credit", args=[self.child.pk])).status_code, 405)
         self.assertEqual(self.balance(), 0)
 
+    def action(self, action, operation=None, child=None, **extra):
+        return self.client.post(reverse("adjust", args=[(child or self.child).pk]),
+                                {"operation": operation or uuid.uuid4(), "action": action, **extra})
+
+    def state(self):
+        from .ledger import snapshot
+        return snapshot("one")
+
+    def test_debit_clamps_and_retries_do_not_repeat(self):
+        self.client.force_login(self.parent)
+        self.action("+15")
+        op = uuid.uuid4()
+        self.action("-5", op)
+        self.action("-5", op)
+        self.action("+5", op)
+        self.assertEqual(self.state()["left_seconds"], 600)
+        self.action("-30")
+        self.action("-30")
+        self.assertEqual(self.state()["left_seconds"], 0)
+        self.assertEqual(sorted(e["seconds"] for e in self.state()["entries"] if e["seconds"] < 0),
+                         [-600, -300])
+
+    def test_pause_resume_independent_of_credit(self):
+        self.client.force_login(self.parent)
+        self.action("+15")
+        self.action("pause")
+        self.assertTrue(self.state()["blocked"])
+        self.assertEqual(self.state()["left_seconds"], 900)
+        self.action("+5")
+        self.action("-5")
+        self.assertTrue(self.state()["blocked"])
+        self.action("resume")
+        self.assertFalse(self.state()["blocked"])
+        self.assertEqual(self.state()["left_seconds"], 900)
+        self.assertTrue({"pause", "resume"}.issubset({e["reason"] for e in self.state()["entries"]}))
+
+    def test_reset_requires_confirmation_and_preserves_history_and_pause(self):
+        self.client.force_login(self.parent)
+        self.action("+15")
+        self.action("pause")
+        self.action("reset")
+        self.action("reset", expected=600)
+        self.assertEqual(self.state()["left_seconds"], 900)
+        response = self.client.get(reverse("confirm_reset", args=[self.child.pk]))
+        self.assertContains(response, "Confirm reset")
+        op = uuid.uuid4()
+        self.action("reset", op, expected=900)
+        self.action("+5")
+        self.action("reset", op, expected=900)
+        self.assertEqual(self.state()["left_seconds"], 300)
+        self.assertTrue(self.state()["blocked"])
+        self.assertEqual(sum(e["reason"] == "parent web reset" for e in self.state()["entries"]), 1)
+
+    def test_new_actions_are_scoped_and_post_only(self):
+        self.client.force_login(self.parent)
+        for action in ("+5", "-30", "reset", "pause", "resume"):
+            self.assertEqual(self.action(action, child=self.other, expected=0).status_code, 404)
+        self.assertEqual(self.client.get(reverse("confirm_reset", args=[self.other.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("adjust", args=[self.child.pk])).status_code, 405)
+
     def test_csrf_required(self):
         from django.test import Client
         client = Client(enforce_csrf_checks=True)
@@ -87,6 +149,15 @@ class ParentDashboardTests(TestCase):
                                {"operation": uuid.uuid4(), "minutes": 15})
         self.assertEqual(response.status_code, 403)
         self.assertEqual(self.balance(), 0)
+        self.assertEqual(client.post(reverse("adjust", args=[self.child.pk]),
+                                     {"action": "pause", "operation": uuid.uuid4()}).status_code, 403)
+
+    def test_german_catalog(self):
+        self.client.force_login(self.parent)
+        response = self.client.get(reverse("dashboard"), HTTP_ACCEPT_LANGUAGE="de")
+        self.assertContains(response, "Familienübersicht")
+        self.assertContains(response, "Zeit gutschreiben")
+        self.assertContains(response, "Nutzung aussetzen")
 
 
 class ManagementHelpTests(TestCase):

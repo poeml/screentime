@@ -10,36 +10,39 @@ rather than a URL subpath. No pip or virtualenv is required.
 ## Prepare the host
 
 As root, install the packages. Apache/mod_wsgi is the preferred deployment.
-Reuse an
-existing PostgreSQL cluster and Apache instance; don't start a second cluster.
+Reuse an existing PostgreSQL cluster and Apache instance; don't start a second cluster.
 
 ```sh
 apt install screentime-web libapache2-mod-wsgi-py3
-id screentime-web >/dev/null 2>&1 || \
-  adduser --system --group --home /var/lib/screentime-web screentime-web
-install -d -o screentime-web -g screentime-web -m 0700 /var/lib/screentime-web
-install -d -o root -g screentime-web -m 0750 /etc/screentime-web
-install -d -o root -g root -m 0755 /var/cache/screentime-web
-install -d -o screentime-web -g screentime-web -m 0755 /var/cache/screentime-web/static
+id screentimeapp >/dev/null 2>&1 || \
+  adduser --system --group --home /var/lib/screentime-web screentimeapp
+install -d -o screentimeapp -g screentimeapp -m 0700 /var/lib/screentime-web
+install -d -o root -g screentimeapp -m 0750 /etc/screentime-web
+install -d -o root -g root -m 0755 /srv/django/screentime
+install -d -o screentimeapp -g screentimeapp -m 0755 /srv/django/screentime/static
 ```
 
 Create a dedicated database and unprivileged PostgreSQL login once:
 
 ```sh
-sudo -u postgres createuser --no-superuser --no-createdb --no-createrole screentime-web
-sudo -u postgres createdb --owner=screentime-web screentime_web_dev
+sudo -u postgres createuser --no-superuser --no-createdb --no-createrole screentimeapp
+sudo -u postgres createdb --owner=screentimeapp screentime_web_dev
 ```
 
 The example uses a Unix socket and PostgreSQL peer authentication. Verify
 that local peer authentication is actually enabled for this role:
 
 ```sh
-runuser -u screentime-web -- psql -d screentime_web_dev -c 'SELECT current_user;'
+runuser -u screentimeapp -- psql -d screentime_web_dev -c 'SELECT current_user;'
 ```
 
 If peer authentication is not available, use an explicitly configured
 password-authenticated database connection instead. Do not loosen an existing
 cluster's authentication globally.
+
+Existing installations may retain their current user and paths. These are
+examples, not an automatic migration. Set TIME_ZONE (an IANA timezone, e.g.
+Europe/Berlin, the preview default) for local date/time display.
 
 ## Configure and initialize
 
@@ -49,7 +52,7 @@ No shell sourcing or Apache SetEnv is required.
 
 ```sh
 test -e /etc/screentime-web/settings.toml || \
-  install -o root -g screentime-web -m 0640 \
+  install -o root -g screentimeapp -m 0640 \
     /usr/share/doc/screentime-web/examples/settings.toml.example \
     /etc/screentime-web/settings.toml
 python3 -c 'import secrets; print(secrets.token_urlsafe(48))'
@@ -62,11 +65,11 @@ necessary set DB_PASSWORD in the protected TOML file. All values are strings.
 Keep the secret stable on upgrades.
 
 ```sh
-runuser -u screentime-web -- screentime-web check
-runuser -u screentime-web -- screentime-web migrate
-runuser -u screentime-web -- screentime-web createsuperuser
-runuser -u screentime-web -- screentime-web seed_demo
-runuser -u screentime-web -- screentime-web collectstatic --noinput
+runuser -u screentimeapp -- screentime-web check
+runuser -u screentimeapp -- screentime-web migrate
+runuser -u screentimeapp -- screentime-web createsuperuser
+runuser -u screentimeapp -- screentime-web seed_demo
+runuser -u screentimeapp -- screentime-web collectstatic --noinput
 ```
 
 The seed refuses to overwrite an existing ledger. On upgrades run migrate

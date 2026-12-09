@@ -1,10 +1,10 @@
 {% load static %}{
-  "name": "ScreenTime",
-  "short_name": "ScreenTime",
+  "name": "Zeitfarm",
+  "short_name": "Zeitfarm",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "theme_color": "#0e766e",
   "background_color": "#f4f7f6",
-  "icons": [{"src": "{% static 'portal/icon.svg' %}", "sizes": "any", "type": "image/svg+xml"}]
+  "icons": [{"src": "{% static 'portal/icon.svg' %}?v=054", "sizes": "any", "type": "image/svg+xml"}]
 }

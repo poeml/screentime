@@ -14,7 +14,9 @@ from . import ledger
 from .models import ChildAccount
 
 log = logging.getLogger(__name__)
-GRANTS = (15, 30, 60, 120)
+GRANTS = (5, 15, 30)
+ACTIONS = ("+5", "+15", "+30", "-5", "-15", "-30", "reset", "pause", "resume")
+SECTIONS = ("overview", "history", "devices")
 
 
 class CreditForm(forms.Form):
@@ -22,42 +24,102 @@ class CreditForm(forms.Form):
     minutes = forms.TypedChoiceField(choices=[(m, str(m)) for m in GRANTS], coerce=int)
 
 
+class AdjustmentForm(forms.Form):
+    operation = forms.UUIDField()
+    action = forms.ChoiceField(choices=[(a, a) for a in ACTIONS])
+    expected = forms.IntegerField(required=False, min_value=0)
+
+    def clean(self):
+        data = super().clean()
+        if data.get("action") == "reset" and data.get("expected") is None:
+            raise forms.ValidationError(_("Confirm the balance before resetting it."))
+        return data
+
+
 def accessible_children(user):
     return ChildAccount.objects.filter(family__parentmembership__user=user)
+
+
+def _cards(user):
+    cards = []
+    for child in accessible_children(user).select_related("family").order_by("family__name", "name"):
+        try:
+            state = ledger.snapshot(child.ledger_child_id)
+        except (StoreError, sqlite3.Error, OSError, ValueError):
+            log.exception("Unable to read ledger account %s", child.pk)
+            state = None
+        cards.append({"child": child, "state": state, "operation": uuid.uuid4()})
+    return cards
 
 
 @never_cache
 @login_required
 @require_GET
-def dashboard(request):
-    cards = []
-    for child in accessible_children(request.user).select_related("family").order_by("family__name", "name"):
-        try:
-            state = ledger.snapshot(child.ledger_child_id)
-        except (StoreError, sqlite3.Error, OSError):
-            log.exception("Unable to read ledger account %s", child.pk)
-            state = None
-        cards.append({"child": child, "state": state, "operation": uuid.uuid4()})
-    return render(request, "portal/dashboard.html", {"cards": cards, "grants": GRANTS})
+def dashboard(request, section="overview"):
+    if section not in SECTIONS:
+        from django.http import Http404
+        raise Http404
+    return render(request, "portal/dashboard.html", {
+        "cards": _cards(request.user), "grants": GRANTS, "section": section,
+    })
+
+
+@never_cache
+@login_required
+@require_GET
+def confirm_reset(request, pk):
+    child = get_object_or_404(accessible_children(request.user), pk=pk)
+    try:
+        state = ledger.snapshot(child.ledger_child_id)
+    except (StoreError, sqlite3.Error, OSError, ValueError):
+        log.exception("Unable to read ledger account %s", child.pk)
+        messages.error(request, _("Account unavailable. No changes were made."))
+        return redirect("dashboard")
+    if state["has_open_leases"]:
+        messages.error(request, _("An open reservation prevents this change in the preview."))
+        return redirect("dashboard")
+    return render(request, "portal/confirm_reset.html", {
+        "child": child, "state": state, "operation": uuid.uuid4(),
+    })
+
+
+def _apply(request, child, operation, action, expected=None):
+    op = f"web/{request.user.pk}/{child.pk}/{operation}"
+    try:
+        ledger.adjust(child.ledger_child_id, op, action, expected)
+    except ledger.OpenReservations:
+        messages.error(request, _("An open reservation prevents this change in the preview."))
+    except ledger.BalanceChanged:
+        messages.error(request, _("The balance has changed. Please confirm the reset again."))
+    except (StoreError, sqlite3.Error, OSError):
+        log.exception("Unable to change account %s", child.pk)
+        messages.error(request, _("Change not confirmed. Check the balance before retrying."))
+    else:
+        messages.success(request, _("Change saved."))
+    return redirect("dashboard")
+
+
+@never_cache
+@login_required
+@require_POST
+def adjust(request, pk):
+    child = get_object_or_404(accessible_children(request.user), pk=pk)
+    form = AdjustmentForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, _("Invalid request. No changes were made."))
+        return redirect("dashboard")
+    return _apply(request, child, **form.cleaned_data)
 
 
 @never_cache
 @login_required
 @require_POST
 def credit(request, pk):
+    # Compatibility with the previous dashboard's endpoint.
     child = get_object_or_404(accessible_children(request.user), pk=pk)
     form = CreditForm(request.POST)
     if not form.is_valid():
-        messages.error(request, _("Invalid credit request. No time was added."))
+        messages.error(request, _("Invalid request. No changes were made."))
         return redirect("dashboard")
-    data = form.cleaned_data
-    # Scope the stable browser form ID to the authorized actor and account.
-    op = f"web/{request.user.pk}/{child.pk}/{data['operation']}"
-    try:
-        ledger.grant(child.ledger_child_id, op, data["minutes"])
-    except (StoreError, sqlite3.Error, OSError):
-        log.exception("Unable to book credit for account %s", child.pk)
-        messages.error(request, _("Credit not confirmed. Check the balance before retrying."))
-    else:
-        messages.success(request, _("Credit confirmed."))
-    return redirect("dashboard")
+    return _apply(request, child, form.cleaned_data["operation"],
+                  f"+{form.cleaned_data['minutes']}")

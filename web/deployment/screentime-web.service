@@ -4,8 +4,8 @@ After=network.target postgresql.service
 
 [Service]
 Type=simple
-User=screentime-web
-Group=screentime-web
+User=screentimeapp
+Group=screentimeapp
 WorkingDirectory=/usr/share/screentime-web
 EnvironmentFile=/etc/screentime-web/preview.env
 ExecStart=/usr/bin/gunicorn --bind 127.0.0.1:8765 --workers 2 --forwarded-allow-ips 127.0.0.1 screentime_web.wsgi:application

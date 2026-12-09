@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+from django import template
+from django.utils.translation import gettext as _
+
+register = template.Library()
+
+
+@register.filter
+def duration(seconds):
+    seconds = abs(int(seconds))
+    hours, remainder = divmod(seconds, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    parts = []
+    if hours:
+        parts.append(_("%(n)d h") % {"n": hours})
+    if minutes:
+        parts.append(_("%(n)d min") % {"n": minutes})
+    if seconds or not parts:
+        parts.append(_("%(n)d s") % {"n": seconds})
+    return " ".join(parts)
+
+
+@register.filter
+def booking_reason(reason):
+    labels = {
+        "demo": _("Initial credit"),
+        "parent web grant": _("Parent credit"),
+        "parent web debit": _("Parent deduction"),
+        "parent web reset": _("Balance reset"),
+        "pause": _("Usage suspended"),
+        "resume": _("Usage resumed"),
+    }
+    if reason.startswith("lease "):
+        return _("Time used")
+    return labels.get(reason, reason)

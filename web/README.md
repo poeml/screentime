@@ -1,4 +1,4 @@
-# ScreenTime Web — development preview
+# Zeitfarm (ScreenTime Web) — development preview
 
 The first parent-facing web slice. This is **not a public service or a
 production installation guide**. It uses the existing ScreenTime Store,
@@ -68,13 +68,18 @@ Use a separate ordinary parent user; the superuser has no automatic access
 to family dashboards. Log out of admin, sign in at the root URL as the parent.
 
 The dashboard shows available credit plus unspent reservations, and the
-buttons book 15/30/60/120 minutes in the actual disposable ledger. There is
-no connection to the live device accounts yet.
+buttons grant or deduct 5/15/30 minutes, with a nonnegative balance. Reset
+requires a fresh confirmation of the exact balance. Suspending usage is
+independent of the ledger balance; crediting does not resume it. All changes
+are idempotent and transactional. Permission changes appear in the command
+history; deductions are compensating ledger entries. The preview rejects
+reductions and permission changes whenever any lease is open. It cannot revoke
+live leases or enforce a lock on a device. No live accounts are connected.
 
 Every POST is CSRF-protected and scoped to parent membership. A form
 operation ID is reused on retry; the Store rejects conflicting reuses.
 The demo command refuses to overwrite an existing ledger. There is no
-production enrollment, public signup, child login, pause/revoke, live status
+production enrollment, public signup, child login, live revoke, live status
 stream, API, or offline authorization yet. The manifest is a starting point
 for PWA installation; authenticated pages are not cached for offline use.
 
@@ -99,6 +104,7 @@ Django release or a distribution with security maintenance.
 Run the separate web tests (no PostgreSQL required for these unit tests):
 
 ```sh
+msgfmt --check -o web/portal/locale/de/LC_MESSAGES/django.mo web/portal/locale/de/LC_MESSAGES/django.po
 PYTHONPATH="$PWD/src" python3 web/manage.py test portal --settings=screentime_web.test_settings
 ```
 

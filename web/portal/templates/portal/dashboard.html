@@ -1,9 +1,8 @@
-{% extends "portal/base.html" %}{% load i18n l10n %}
+{% extends "portal/base.html" %}{% load i18n time_display l10n %}
 {% block content %}
-<div class="intro" id="overview">
-  <p class="eyebrow">{% trans "Parent dashboard" %}</p>
-  <h1>{% trans "Time accounts" %}</h1>
-  <p>{% trans "One child. One balance. All supported devices." %}</p>
+{% if section == "overview" %}
+<div class="intro">
+<h1>{% trans "Family overview" %}</h1>
 </div>
 <div class="accounts">
 {% for card in cards %}
@@ -12,67 +11,76 @@
     <div><p class="family">{{ card.child.family.name }}</p><h2>{{ card.child.name }}</h2></div>
   </div>
   {% if card.state %}
-  <p class="status {% if card.state.blocked %}blocked{% endif %}"><span class="dot"></span>{% if card.state.blocked %}{% trans "Manually blocked" %}{% else %}{% trans "No manual block" %}{% endif %}</p>
-  <div class="dial">
-    <svg viewBox="0 0 220 220" aria-hidden="true" focusable="false">
-      <circle class="track" cx="110" cy="110" r="99" fill="none" stroke-width="9"/>
-      {% if card.state.percent %}<circle class="arc" cx="110" cy="110" r="99" fill="none" stroke-width="9" pathLength="100" stroke-dasharray="{{ card.state.percent|unlocalize }} 100" transform="rotate(-90 110 110)" stroke-linecap="round"/>{% endif %}
-    </svg>
+  <p class="status {% if card.state.blocked %}blocked{% elif not card.state.left_seconds %}empty{% endif %}"><span class="dot"></span>
+  {% if card.state.blocked %}{% trans "Usage suspended" %}{% elif not card.state.left_seconds %}{% trans "No time credit" %}{% else %}{% trans "Usage not blocked" %}{% endif %}</p>
+  <div class="account-body">
+  <div class="dial {% if card.state.blocked %}paused{% elif not card.state.left_seconds %}empty{% endif %}">
+    <svg viewBox="0 0 220 220" aria-hidden="true" focusable="false"><circle cx="110" cy="110" r="103" fill="none" stroke-width="5"/></svg>
     <div class="dial-content">
-      <span class="eyebrow">{% trans "Remaining" %}</span>
-      <strong class="balance">{{ card.state.hours }}<small>h</small> {{ card.state.minutes|stringformat:"02d" }}<small>m</small></strong>
-      <span class="muted">{% trans "Across all devices" %}</span>
+      <span class="eyebrow">{% trans "Time credit" %}</span>
+      <strong class="balance">{{ card.state.left_seconds|duration }}</strong>
+      <span class="muted">{% if card.state.blocked %}{% trans "Credit retained" %}{% else %}{% trans "Across devices" %}{% endif %}</span>
     </div>
   </div>
-  <p class="ring-caption">{{ card.state.percent }}% {% trans "of all credited time remains" %}</p>
-  <dl class="stats">
-    <div><dt>{% trans "Unreserved credit" %}</dt><dd>{{ card.state.available_minutes }} min</dd></div>
-    <div><dt>{% trans "Total credited" %}</dt><dd>{{ card.state.credited_minutes }} min</dd></div>
-  </dl>
-  <form method="post" action="{% url 'credit' card.child.pk %}">
-    {% csrf_token %}
-    <input type="hidden" name="operation" value="{{ card.operation }}">
+  <div class="controls">
+  <form method="post" action="{% url 'adjust' card.child.pk %}">
+    {% csrf_token %}<input type="hidden" name="operation" value="{{ card.operation }}">
     <h3>{% trans "Grant time" %}</h3>
     <div class="grants">
-    {% for minutes in grants %}<button name="minutes" value="{{ minutes }}"><strong>+{{ minutes }}</strong><span>min</span></button>{% endfor %}
+    {% for minutes in grants %}<button name="action" value="+{{ minutes|unlocalize }}"><strong>+{{ minutes }}</strong> min</button>{% endfor %}
+    </div>
+    <h3>{% trans "Deduct time" %}</h3>
+    <div class="grants deductions">
+    {% for minutes in grants %}<button name="action" value="-{{ minutes|unlocalize }}"{% if not card.state.left_seconds or card.state.has_open_leases %} disabled{% endif %}><strong>−{{ minutes }}</strong> min</button>{% endfor %}
+    </div>
+    <div class="actions">
+    {% if card.state.blocked %}
+    <button class="permission" name="action" value="resume"{% if card.state.has_open_leases %} disabled{% endif %}>{% trans "Resume usage" %}</button>
+    {% else %}
+    <button class="permission" name="action" value="pause"{% if card.state.has_open_leases %} disabled{% endif %}>{% trans "Suspend usage" %}</button>
+    {% endif %}
+    {% if card.state.left_seconds and not card.state.has_open_leases %}<a class="reset" href="{% url 'confirm_reset' card.child.pk %}">{% trans "Reset balance to zero" %}</a>{% endif %}
     </div>
   </form>
-  {% else %}<p role="alert">{% trans "Account unavailable. No current balance could be read." %}</p>{% endif %}
+  {% if card.state.has_open_leases %}<p class="muted">{% trans "An open reservation prevents deductions or permission changes in this preview." %}</p>{% endif %}
+  {% if card.state.blocked %}<p class="muted">{% trans "Adding time does not resume usage." %}</p>{% endif %}
+  </div></div>
+  {% if card.state.entries %}<div class="latest"><span>{% trans "Last entry" %}: {{ card.state.entries.0.reason|booking_reason }}</span><a href="{% url 'history' %}">{% trans "Time account history" %}</a></div>{% endif %}
+  {% else %}<p role="alert">{% trans "Account unavailable. No changes were made." %}</p>{% endif %}
 </section>
 {% empty %}<p>{% trans "No child accounts assigned to you." %}</p>{% endfor %}
 </div>
-<section class="section" id="devices">
-<h2>{% trans "Devices" %}</h2>
+{% elif section == "devices" %}
+<h1>{% trans "Devices" %}</h1>
 {% for card in cards %}
-<div class="panel"><h3>{{ card.child.name }}</h3>
+<div class="panel"><h2>{{ card.child.name }}</h2>
 {% if card.state %}
-  {% for device in card.state.devices %}
-  <div class="item"><span class="item-icon" aria-hidden="true">▣</span><div>{{ device.name }}<small>{% if device.reserved %}{% trans "Open time reservation" %}{% else %}{% trans "No active reservation" %}{% endif %}</small></div></div>
-  {% empty %}<p class="muted">{% trans "No devices registered" %}</p>{% endfor %}
-{% else %}<p class="muted">{% trans "Account unavailable" %}</p>{% endif %}
+{% for device in card.state.devices %}
+<div class="item"><span class="item-icon" aria-hidden="true">▣</span><div>{{ device.name }}<small>{% if device.reserved %}{% trans "Open time reservation" %}{% else %}{% trans "No active reservation" %}{% endif %}</small></div></div>
+{% empty %}<p class="muted">{% trans "No devices registered" %}</p>{% endfor %}
+{% else %}<p>{% trans "Account unavailable. No changes were made." %}</p>{% endif %}
 </div>
-{% empty %}<p class="muted">{% trans "No child accounts assigned to you." %}</p>{% endfor %}
-</section>
-<section class="section" id="history">
-<h2>{% trans "Recent bookings" %}</h2>
+{% empty %}<p>{% trans "No child accounts assigned to you." %}</p>{% endfor %}
+{% else %}
+<h1>{% trans "Time account history" %}</h1>
 {% for card in cards %}
-<div class="panel"><h3>{{ card.child.name }}</h3>
+<div class="panel"><h2>{{ card.child.name }}</h2>
 {% if card.state %}
-  {% for entry in card.state.entries %}
-  <div class="item"><span class="item-icon" aria-hidden="true">{% if entry.seconds > 0 %}↙{% else %}↗{% endif %}</span>
-    <div class="entry-text">{{ entry.reason }}<small>{{ entry.recorded_at }}</small></div>
-    <strong class="{% if entry.seconds > 0 %}positive{% endif %}">{% if entry.seconds > 0 %}+{% endif %}{{ entry.seconds }} s</strong></div>
-  {% empty %}<p class="muted">{% trans "No bookings yet" %}</p>{% endfor %}
-{% else %}<p class="muted">{% trans "Account unavailable" %}</p>{% endif %}
+{% for entry in card.state.entries %}
+<div class="item"><span class="item-icon" aria-hidden="true">{% if entry.seconds > 0 %}↙{% elif entry.seconds < 0 %}↗{% else %}Ⅱ{% endif %}</span>
+<div class="entry-text">{{ entry.reason|booking_reason }}<small>{{ entry.recorded_at|date:"DATETIME_FORMAT" }}</small></div>
+{% if entry.seconds %}<strong class="{% if entry.seconds > 0 %}positive{% endif %}">{% if entry.seconds > 0 %}+{% else %}−{% endif %}{{ entry.seconds|duration }}</strong>{% endif %}</div>
+{% empty %}<p>{% trans "No bookings yet" %}</p>{% endfor %}
+{% else %}<p>{% trans "Account unavailable. No changes were made." %}</p>{% endif %}
 </div>
-{% endfor %}
-<p class="muted">{% trans "Last ten settled ledger entries per child. Open reservations are not yet bookings." %}</p>
-</section>
+{% empty %}<p>{% trans "No child accounts assigned to you." %}</p>{% endfor %}
+<p class="muted">{% trans "Last ten entries per child. Open reservations are not yet bookings." %}</p>
+{% endif %}
 {% endblock %}
 {% block navigation %}
 <nav class="bottom-nav" aria-label="{% trans 'Dashboard navigation' %}">
-<a href="#overview"><span aria-hidden="true">⌂</span>{% trans "Overview" %}</a>
-<a href="#history"><span aria-hidden="true">◷</span>{% trans "History" %}</a>
-<a href="#devices"><span aria-hidden="true">▣</span>{% trans "Devices" %}</a>
+<a href="{% url 'dashboard' %}"{% if section == "overview" %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3z"/></svg>{% trans "Overview" %}</a>
+<a href="{% url 'history' %}"{% if section == "history" %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>{% trans "Time account history" %}</a>
+<a href="{% url 'devices' %}"{% if section == "devices" %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>{% trans "Devices" %}</a>
 </nav>
 {% endblock %}
