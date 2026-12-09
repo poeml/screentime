@@ -75,16 +75,19 @@ endif
 
 # Directories the daemons expect are created by systemd-tmpfiles, so a stopped
 # and started daemon finds the permissions it wants.
-# The unit names do not match the package name, so debhelper has to be told
-# about them.  The client is enabled on install; the server is not, because
-# most machines that install this package are not the one keeping the account.
-# The client units now sit in the package whose name they carry, so debhelper
-# finds them there without --name.  The server would be enabled by default in
-# the shared package, which must not happen: most machines that install it are
-# not the one keeping the account.
+# debhelper finds a unit only at debian/<package>.service (and
+# debian/<package>@.service).  A unit whose name differs from its package needs
+# --name, after which debhelper looks for debian/<package>.<name>.service and
+# installs it as <name>.service.  A wrong name is not an error: debhelper finds
+# nothing and the package ships without units, silently -- which is how it went
+# wrong in 0.6.1-2.
+# The client is enabled on install; the server is not, because most machines
+# that install the shared package are not the one keeping the account.  The
+# probe and the signing socket are tools an administrator turns on.
 override_dh_installsystemd:
-	dh_installsystemd -pscreentime --no-enable --no-start
 	dh_installsystemd -pscreentime-client
+	dh_installsystemd -pscreentime --name=screentime-server --no-enable --no-start
+	dh_installsystemd -pscreentime-probe --no-enable --no-start
 
 override_dh_install:
 	dh_install

@@ -1,3 +1,16 @@
+screentime (0.6.1-3) unstable; urgency=medium
+
+  * Fix a packaging regression from 0.6.1-2: debhelper was no longer told the
+    unit names with --name, so it looked for debian/<package>.service, found
+    nothing, and neither screentime nor screentime-client shipped any systemd
+    units at all.  The build log said nothing; only the .deb lists showed it.
+  * Ship the probe unit as well.  debian/screentime-probe.service existed but
+    was never referenced, so screentime-probe installed no unit before either.
+    It is installed but not enabled: the probe is a diagnostic tool an
+    administrator turns on deliberately.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Wed, 09 Dec 2026 21:20:00 +0100
+
 screentime (0.6.1-2) unstable; urgency=medium
 
   * Split the client into a new screentime-client package.  Its units, the
