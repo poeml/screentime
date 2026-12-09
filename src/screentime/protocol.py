@@ -185,8 +185,8 @@ class LeaseKeeper:
                 "SELECT 1 FROM device_children WHERE child_id = ? AND device_id = ?",
                 (child_id, device_id)).fetchone():
             raise NotAuthorised(f"{child_id} may not use {device_id}")
-        if self.store.pending_adjustment(child_id):
-            raise NotAuthorised(f"{child_id} has a pending adjustment")
+        if self.store.pending_adjustment(child_id) or self.store.is_blocked(child_id):
+            raise NotAuthorised(f"{child_id} is blocked or has a pending adjustment")
         now = self.clock.boottime()
         lease = self._open_lease(child_id, device_id, session)
 

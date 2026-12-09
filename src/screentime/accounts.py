@@ -234,6 +234,8 @@ def adjust_live(store, child_id, operation_id, action, expected, now):
             raise BalanceChanged("Balance changed after confirmation")
         if action in ("pause", "resume"):
             blocked = action == "pause"
+            if action == "resume" and leases:
+                raise AdjustmentPending("Outstanding reservations must settle before resuming")
             if store.is_blocked(child_id) != blocked:
                 store._conn.execute("UPDATE children SET blocked = ? WHERE child_id = ?",
                                     (int(blocked), child_id))

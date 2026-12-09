@@ -38,6 +38,9 @@ class Meter:
         self.retry_at = 0.0
         self.relock_at = 0.0
         self.seen_credit = deque(maxlen=256)
+        self.returning = None
+        self.handoff_until = None
+        self.completed_returns = deque(maxlen=256)
 
     def close(self):
         if self.client is not None:
@@ -62,6 +65,15 @@ class Meter:
 
     def step(self):
         now = self.clock.boottime()
+        if self.returning is not None:
+            self._return_step(now)
+            return
+        if self.handoff_until is not None and now >= self.handoff_until:
+            self.handoff_until = None
+            if self.session is not None and (self.client is None or not self.client.running):
+                self.close()
+                self._deny(self.session, "replacement grant not confirmed")
+                self.retry_at = now + RETRY_SECONDS
         if self.client is not None and self.client.locked:
             self.close()
             self.retry_at = now + RETRY_SECONDS
@@ -97,6 +109,14 @@ class Meter:
             message = wire.decode(payload, allowed=wire.SERVER_TYPES)
         except wire.WireError:
             return
+        if message["type"] == wire.RETURN_LEASE:
+            self._begin_return(message)
+            return
+        if message["type"] == wire.CONTROL_DONE:
+            self._control_done(message)
+            return
+        if self.returning is not None:
+            return
         if message["type"] == wire.CREDIT_CHANGED:
             self.credit_changed(message)
             return
@@ -112,7 +132,75 @@ class Meter:
         self.client.on_message(topic, payload)
         if self.client.running and not self.client.locked:
             self.denied = None
+            self.handoff_until = None
 
+
+    def _begin_return(self, message):
+        op, lease_id, action = (message.get(k) for k in ("operation", "lease", "action"))
+        if not isinstance(op, str) or not isinstance(lease_id, str):
+            return
+        if action not in ("pause", "reset") and not (
+                isinstance(action, str) and action.startswith("-") and action[1:].isdigit()):
+            return
+        if op in self.completed_returns:
+            return
+        if self.returning is not None:
+            # A retransmission must not restart its timer or discard usage.
+            if self.returning["operation"] == op and self.returning["lease"] == lease_id:
+                self._return_step(self.clock.boottime())
+            return
+        c = self.client
+        if c is not None and c.lease_id is not None and c.lease_id != lease_id:
+            return  # obsolete request; never withdraw a replacement grant
+        now = self.clock.boottime()
+        used = c.used_seconds() if c is not None and c.lease_id == lease_id else 0
+        # A debit is a short handoff, not a new unmetered grace period.
+        limit = min(now + 3, c.deadline) if c and c.deadline is not None else now
+        self.client = None  # invalidate pending requests before acknowledging
+        self.returning = {"operation": op, "lease": lease_id, "action": action,
+                          "used": used, "next_send": now, "next_lock": now}
+        self.handoff_until = limit if action.startswith("-") else None
+        log.info("withdrawing reservation %s for parent action %s", lease_id, action)
+        self._return_step(now)
+
+    def _return_step(self, now):
+        item = self.returning
+        must_stop = item["action"] in ("pause", "reset") or (
+            self.handoff_until is not None and now >= self.handoff_until)
+        if must_stop and self.session is not None and now >= item["next_lock"]:
+            self._deny(self.session, "parent changed screen time")
+            item["next_lock"] = now + RELOCK_SECONDS
+        # Unknown logind state is not confirmation of a stopped session.
+        # Dry-run deliberately acknowledges a simulated stop, not a real lock.
+        if not self.known or (must_stop and self.session is not None and not self.dry_run):
+            return
+        if now < item["next_send"]:
+            return
+        item["next_send"] = now + 2
+        message = wire.message(
+            wire.RETURNED, item["operation"] + "/" + item["lease"] + "/returned",
+            operation=item["operation"], lease=item["lease"], used_s=item["used"],
+        )
+        try:
+            self.link.send(wire.topic_up(self.config.child, self.config.device), wire.encode(message))
+        except OSError:
+            pass  # keep the barrier and retry with the same operation
+
+    def _control_done(self, message):
+        item = self.returning
+        if item is None or message.get("operation") != item["operation"]:
+            return
+        if type(message.get("blocked")) is not bool:
+            return
+        self.completed_returns.append(item["operation"])
+        self.returning = None
+        now = self.clock.boottime()
+        if message["blocked"] or item["action"] == "reset":
+            self.handoff_until = None
+            self.retry_at = now + RETRY_SECONDS
+        else:
+            self.retry_at = 0.0
+        log.info("parent adjustment completed: %s", item["action"])
 
     @staticmethod
     def _duration(seconds):
@@ -230,7 +318,7 @@ async def run_client(config, clock, broker, dry_run):
             meter.step()
             # Idle: no one-second polling. A signal or MQTT answer wakes us.
             # Active/denied: keep the local CLOCK_BOOTTIME deadline precise.
-            wait = 1 if meter.session is not None else 10
+            wait = 1 if meter.session is not None or meter.returning is not None else 10
             waiter = asyncio.create_task(wake.wait())
             try:
                 await asyncio.wait((waiter, stopper, watcher), timeout=wait,
