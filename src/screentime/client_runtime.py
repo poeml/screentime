@@ -22,13 +22,14 @@ RELOCK_SECONDS = 5
 
 class Meter:
     """Transport-independent session lifecycle; unknown is not logged out."""
-    def __init__(self, config, clock, link, dry_run, lock, notification):
+    def __init__(self, config, clock, link, dry_run, lock, notification, urgent_notification=None):
         self.config = config
         self.clock = clock
         self.link = link
         self.dry_run = dry_run
         self.lock = lock
         self.notification = notification
+        self.urgent_notification = urgent_notification or notification
         self.client = None
         self.session = None
         self.known = False
@@ -79,6 +80,7 @@ class Meter:
                 warn_seconds=[m * 60 for m in n.warn_minutes],
                 status_seconds=n.status_minutes * 60,
                 status_from_seconds=n.status_from_seconds, notice_title=n.title,
+                notify_urgent=self.urgent_notification,
             )
             log.info("watching session %s of %s", sid, self.config.user)
         self.client.tick()
@@ -116,6 +118,7 @@ async def run_client(config, clock, broker, dry_run):
     jobs = set()
     lock_jobs = {}
     notifier = notify.desktop_notifier(config.user)
+    urgent_notifier = notify.desktop_notifier(config.user, critical=True)
 
     def task(coro):
         job = asyncio.create_task(coro)
@@ -148,7 +151,11 @@ async def run_client(config, clock, broker, dry_run):
     def notification(title, body):
         task(asyncio.to_thread(notifier, title, body))
 
-    meter = Meter(config, clock, link, dry_run, lock, notification)
+    def urgent_notification(title, body):
+        task(asyncio.to_thread(urgent_notifier, title + " — time almost up",
+                               body + " Save your work now."))
+
+    meter = Meter(config, clock, link, dry_run, lock, notification, urgent_notification)
 
     def received(topic, payload):
         try:

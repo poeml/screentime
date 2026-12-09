@@ -138,3 +138,52 @@ class PersistentLinkTest(unittest.TestCase):
         link._on_disconnect(None, None, 1)
         with self.assertRaises(OSError):
             link.send("topic", "hello")
+
+
+class WarningUrgencyTest(unittest.TestCase):
+    def test_only_final_warning_is_urgent(self):
+        from screentime.client import Client
+        normal, urgent = [], []
+        clock = FakeClock()
+        client = Client("ada", "pc", "3", FakeLink(), clock,
+                        notify=lambda *args: normal.append(args),
+                        notify_urgent=lambda *args: urgent.append(args))
+        client.on_lease(lease(remaining=600, granted=600, available=0))
+        clock.advance(300)
+        client.tick()
+        self.assertEqual(len(normal), 1)
+        self.assertEqual(urgent, [])
+        clock.advance(240)
+        client.tick()
+        client.tick()
+        self.assertEqual(len(urgent), 1)
+        self.assertIn("1 minute", urgent[0][1])
+
+    def test_short_recovered_reservation_warns_once(self):
+        from screentime.client import Client
+        urgent = []
+        clock = FakeClock()
+        client = Client("ada", "pc", "3", FakeLink(), clock,
+                        notify_urgent=lambda *args: urgent.append(args))
+        client.on_lease(lease(action="lock", remaining=20, granted=300, available=0))
+        client.tick()
+        client.tick()
+        self.assertEqual(len(urgent), 1)
+        self.assertIn("20 seconds", urgent[0][1])
+
+    def test_critical_delivery_sets_app_icon_and_urgency(self):
+        with patch.object(notify, "_channel", return_value=("/usr/bin/notify-send", 1000, "unix:path=/run/user/1000/bus")), \
+             patch.object(notify.subprocess, "run", return_value=NS(returncode=0)) as run:
+            self.assertTrue(notify.deliver("ada", "title", "body", critical=True)[0])
+            args = run.call_args.args[0]
+            self.assertIn("--urgency=critical", args)
+            self.assertIn("--icon=dialog-warning", args)
+            self.assertIn("--app-name=Zeitfarm", args)
+            self.assertEqual(args[args.index("--expire-time") + 1], "0")
+
+    def test_reservation_log_distinguishes_credit(self):
+        from screentime.client import Client
+        client = Client("ada", "pc", "3", FakeLink(), FakeClock())
+        with self.assertLogs("screentime.client", level="INFO") as logs:
+            client.on_lease(lease(remaining=300, granted=300, available=0))
+        self.assertIn("300s remaining in reservation, 0s unreserved credit, 300s total remaining", logs.output[0])

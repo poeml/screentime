@@ -22,12 +22,10 @@
   </div>
   <form method="post" action="{% url 'adjust' card.child.pk %}" data-adjust>
     {% csrf_token %}<input type="hidden" name="operation" value="{{ card.operation }}">
-    <h3>{% trans "Grant time" %}</h3>
-    <div class="time-buttons">
+    <div class="time-buttons" role="group" aria-label="{% trans 'Grant time' %}">
       {% for minutes in grants %}<button name="action" value="+{{ minutes|unlocalize }}"><strong>+{{ minutes }}</strong> min</button>{% endfor %}
     </div>
-    <h3>{% trans "Deduct time" %}</h3>
-    <div class="time-buttons deductions">
+    <div class="time-buttons deductions" role="group" aria-label="{% trans 'Deduct time' %}">
       {% for minutes in grants %}<button name="action" value="-{{ minutes|unlocalize }}"{% if not card.state.left_seconds or card.state.has_open_leases %} disabled{% endif %}><strong>−{{ minutes }}</strong> min</button>{% endfor %}
     </div>
   </form>

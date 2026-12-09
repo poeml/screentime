@@ -92,6 +92,7 @@ class Client:
         status_seconds: float = 900.0,
         status_from_seconds: float = 7200.0,
         notice_title: str = "Screen time",
+        notify_urgent: Callable[[str, str], None] | None = None,
     ) -> None:
         self.child_id = child_id
         self.device_id = device_id
@@ -161,6 +162,7 @@ class Client:
         # rhythm ("30 minutes left"); the 15-minute warning replaces the
         # status message at the same mark, so the two never double up.
         self._notify_hook = notify or (lambda title, body: log.info("%s: %s", title, body))
+        self._notify_urgent = notify_urgent or self._notify_hook
         self._warn_seconds = sorted(
             {float(s) for s in (warn_seconds or (15 * 60, 5 * 60, 1 * 60)) if s > 0},
             reverse=True,
@@ -262,6 +264,9 @@ class Client:
             mark for mark in sorted(marks, reverse=True)
             if mark not in self._fired and remaining <= mark < self._peak
         ]
+        # A short grant or a recovered lease may start inside the final minute.
+        if 60.0 in self._warn_seconds and remaining <= 60 and 60.0 not in self._fired and 60.0 not in crossed:
+            crossed.append(60.0)
         if not crossed:
             return
         # Ticks normally arrive a second apart, so exactly one mark is crossed
@@ -271,7 +276,7 @@ class Client:
         # report of the actual remaining time says it honestly instead.
         for mark in crossed:
             self._fired.add(mark)
-        if len(crossed) == 1:
+        if len(crossed) == 1 and not (crossed[0] == 60 and remaining < 30):
             self._fire(crossed[0], remaining)
         else:
             self._fire(None, remaining)
@@ -296,11 +301,14 @@ class Client:
         else:
             body = f"Screen time remaining: {self._quantity(remaining)}."
         log.info("notifying: %s", body)
-        self._notify_hook(self._notice_title, body)
+        hook = self._notify_urgent if remaining <= 60 and (mark is None or mark in self._warn_seconds) else self._notify_hook
+        hook(self._notice_title, body)
 
     @classmethod
     def _quantity(cls, seconds: float) -> str:
         """Minutes, in words a child reads without noticing the wrong plural."""
+        if seconds < 30:
+            return f"{max(1, int(seconds))} seconds"
         minutes = cls._minutes(seconds)
         return "1 minute" if minutes == 1 else f"{minutes} minutes"
 
@@ -453,16 +461,17 @@ class Client:
         # If it ever asks more often than that, one line a minute is enough to
         # see it; every one of them would bury the rest of the journal.
         if action == wire.CONTINUED and now - self._last_continued_log < 60:
-            log.debug("lease %s: continued, %.0fs left", lease_id, remaining)
+            log.debug("lease %s: continued, %.0fs remaining in reservation", lease_id, remaining)
         else:
             if action == wire.CONTINUED:
                 self._last_continued_log = now
             log.info(
-                "lease %s: %s, %.0fs left, %.0fs available",
+                "lease %s: %s; %.0fs remaining in reservation, %.0fs unreserved credit, %.0fs total remaining",
                 lease_id,
                 action,
                 remaining,
                 self.available,
+                remaining + self.available,
             )
 
     # -- ending ------------------------------------------------------------

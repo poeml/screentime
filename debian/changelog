@@ -1,3 +1,12 @@
+screentime (0.6.0-2) unstable; urgency=medium
+
+  * Distinguish remaining reserved time and unreserved credit in logs.
+  * Remove redundant account action headings while retaining accessible labels.
+  * Make the final minute a critical desktop notification with a save reminder.
+  * Add a standalone critical notification test mode and regression tests.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Wed, 09 Dec 2026 20:00:00 +0100
+
 screentime (0.6.0-1) unstable; urgency=medium
 
   * Replace loginctl polling with asynchronous logind D-Bus monitoring.

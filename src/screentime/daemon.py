@@ -122,11 +122,14 @@ def client_main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="report what would happen, lock nothing",
     )
-    parser.add_argument(
+    tests = parser.add_mutually_exclusive_group()
+    tests.add_argument(
         "--notify-test",
         action="store_true",
         help="send one notification now and exit; says whether it arrived",
     )
+    tests.add_argument("--notify-critical-test", action="store_true",
+                       help="send a critical test notification without metering")
     args = parser.parse_args(argv)
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
@@ -134,6 +137,13 @@ def client_main(argv: list[str] | None = None) -> int:
     )
 
     config = configuration.load_client(configuration.Path(args.config))
+
+    if args.notify_critical_test:
+        ok, detail = notify.deliver(config.user, config.notifications.title + " — test warning",
+                                    "TEST: Your screen time is almost up. Save your work now.",
+                                    critical=True)
+        print(("ok  " if ok else "FAILED  ") + detail)
+        return 0 if ok else 1
 
     if args.notify_test:
         # A countdown that only shows itself an hour before the end is one you

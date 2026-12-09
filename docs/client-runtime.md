@@ -32,3 +32,13 @@ reservation protocol is not yet a full replay/boot-ID-safe protocol. The
 first-grant grace, pause and multi-device semantics still require practical
 enforcement testing. A transient notification unit may be denied by local
 system-manager policy; do not weaken the daemon sandbox to work around it.
+
+## Desktop warning presentation (0.6.0-2)
+
+Normal status and earlier warnings use ordinary notifications. The final
+minute is sent as critical with a warning icon and save-work reminder.
+GNOME Shell ignores the requested expiration duration; critical banners
+are intended to remain until dismissed, but presentation is controlled by
+the desktop. The notification is not a live countdown or enforcement;
+it may outlast the remaining time or a subsequent grant. Test via
+`screentime-client --config PATH --notify-critical-test` without metering.

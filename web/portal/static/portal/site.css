@@ -50,8 +50,9 @@ button:disabled { opacity: .48; cursor: not-allowed; }
 button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible { outline: 3px solid #e7a32a; outline-offset: 2px; }
 .permission { display: flex; align-items: center; justify-content: center; gap: .3rem; font-size: .78rem; color: var(--text); max-width: 10rem; }
 .permission.resume { color: var(--accent-text); background: var(--soft); }
-.time-buttons { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .35rem; }
+.time-buttons { margin-top: .45rem; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .35rem; }
 .time-buttons button { padding: .35rem .15rem; min-width: 0; min-height: 48px; background: var(--soft); font-size: .78rem; }
+.time-buttons.deductions { margin-top: .35rem; }
 .time-buttons strong { font-size: 1.16rem; font-variant-numeric: tabular-nums; }
 .deductions button,.danger { color: var(--danger); background: var(--error-bg); }
 .account-tools { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; font-size: .79rem; margin-top: .5rem; }
