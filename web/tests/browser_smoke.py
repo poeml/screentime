@@ -29,6 +29,46 @@ def card(operation, feedback=""):
             '</section>')
 
 
+
+def live_countdown(browser):
+    page = browser.new_page()
+    def live_card(available, leases, left, key):
+        return card("live-op").replace(
+            'data-account>', f'data-account data-refresh-url="/children/1/state/" data-live-key="{key}">'
+            f'<strong data-balance data-left="{left}" data-available="{available}" data-leases="{leases}"></strong>'
+            '<small data-live-status data-running="Running" data-idle="Idle" data-stale="Stale" data-wait="Waiting" hidden></small>')
+    page.set_content(f'<base href="{ORIGIN}/">' + live_card(120, "4000", 124, "active"))
+    page.evaluate("""() => {
+        window.ms = 0;
+        Object.defineProperty(performance, "now", {value: () => window.ms});
+        window.timers = {};
+        window.setInterval = (fn, ms) => { window.timers[ms] = fn; };
+        window.nextHTML = null;
+        window.fetch = async () => {
+            if (window.nextHTML === null) throw new Error("offline");
+            return {ok: true, json: async () => ({html: window.nextHTML, ok: true})};
+        };
+    }""")
+    page.add_script_tag(path=str(SCRIPT))
+    balance = page.locator("[data-balance]")
+    status = page.locator("[data-live-status]")
+    assert balance.inner_text() == "2 min 4 s"
+    page.evaluate("window.ms = 2000; window.timers[1000]()")
+    assert balance.inner_text() == "2 min 2 s"
+    page.evaluate("window.ms = 7000; window.timers[1000]()")
+    assert balance.inner_text() == "2 min", "unreserved credit must not tick away"
+    page.evaluate("html => { window.nextHTML = html; }", live_card(180, "", 180, "idle"))
+    page.evaluate("window.timers[10000]()")
+    page.wait_for_function("document.querySelector('[data-balance]').textContent === '3 min'")
+    assert status.inner_text() == "Idle"
+    page.evaluate("window.ms = 17000; window.timers[1000]()")
+    assert balance.inner_text() == "3 min"
+    page.evaluate("window.nextHTML = null; window.timers[10000]()")
+    page.wait_for_function("document.querySelector('[data-live-status]').textContent === 'Stale'")
+    page.close()
+    print("PASS: live countdown, reservation limit, refresh and stale state")
+
+
 def main():
     with sync_playwright() as p:
         executable = os.environ.get("CHROMIUM_EXECUTABLE")
@@ -66,6 +106,7 @@ def main():
         assert posts[-1] == posts[-2]
         assert posts[-1]["body"]["operation"] == "op-4"
         assert page.evaluate("window.testMarker") == 42
+        live_countdown(browser)
         browser.close()
         print("PASS: grant, deduction, pause, reset and same-operation retry without reload")
 
