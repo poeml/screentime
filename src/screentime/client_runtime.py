@@ -195,7 +195,7 @@ class Meter:
         # Completion is about the account, not proof of a physical lock.
         # If it arrived after expiry rather than after our ACK, keep denying
         # a still-active session for suspension/reset.
-        if item["action"] in ("pause", "reset") and self.session is not None and self.denied != self.session:
+        if (message["blocked"] or item["action"] == "reset") and self.session is not None and self.denied != self.session:
             self._deny(self.session, "parent changed screen time")
         self.completed_returns.append(item["operation"])
         self.returning = None

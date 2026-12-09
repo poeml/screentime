@@ -167,6 +167,24 @@ class ParentDashboardTests(TestCase):
         self.assertTrue(self.state()["blocked"])
         self.assertEqual(sum(e["reason"] == "parent web reset" for e in self.state()["entries"]), 1)
 
+    def test_live_authority_controls_available_and_pending_status(self):
+        from unittest.mock import patch
+        self.client.force_login(self.parent)
+        state = self.state()
+        state.update(live_controls=True, has_open_leases=True, left_seconds=600,
+                     available_seconds=0, lease_remaining_ms=[600000])
+        with patch("portal.ledger.snapshot", return_value=state):
+            html = self.client.get(reverse("account_state", args=[self.child.pk])).json()["html"]
+            self.assertIn('data-live-controls="1"', html)
+            self.assertIn('data-adjustment-pending="0"', html)
+            self.assertNotIn('value="pause" disabled', html)
+            self.assertIn('data-step="-5"', html)
+            state.update(pending_action="pause", blocked=True)
+            html = self.client.get(reverse("account_state", args=[self.child.pk])).json()["html"]
+            self.assertIn('data-adjustment-pending="1"', html)
+            self.assertIn('value="resume" disabled', html)
+            self.assertIn('Waiting for outstanding reservations', html)
+
     def test_open_leases_are_not_revoked_or_released_by_demo_controls(self):
         from screentime.clock import sample
         from .ledger import OpenReservations, adjust
@@ -492,22 +510,3 @@ class DeviceEnrollmentTests(TestCase):
             self.assertEqual(response.status_code, 200)
             access.refresh_from_db()
             self.assertNotEqual(access.credential, old_credential)
-
-
-    def test_live_authority_controls_available_and_pending_status(self):
-        from unittest.mock import patch
-        self.client.force_login(self.parent)
-        state = self.state()
-        state.update(live_controls=True, has_open_leases=True, left_seconds=600,
-                     available_seconds=0, lease_remaining_ms=[600000])
-        with patch("portal.ledger.snapshot", return_value=state):
-            html = self.client.get(reverse("account_state", args=[self.child.pk])).json()["html"]
-            self.assertIn('data-live-controls="1"', html)
-            self.assertIn('data-adjustment-pending="0"', html)
-            self.assertNotIn('value="pause" disabled', html)
-            self.assertIn('data-step="-5"', html)
-            state.update(pending_action="pause", blocked=True)
-            html = self.client.get(reverse("account_state", args=[self.child.pk])).json()["html"]
-            self.assertIn('data-adjustment-pending="1"', html)
-            self.assertIn('value="resume" disabled', html)
-            self.assertIn('Waiting for outstanding reservations', html)

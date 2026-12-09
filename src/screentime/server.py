@@ -397,6 +397,7 @@ class Server:
             balance = self.store.balance(child_id)
             leases = self.store.open_leases(child_id)
             now = self.clock.boottime()
+            pending = self.store.pending_adjustment(child_id)
             active = None
             if leases:
                 lease = leases[0]
@@ -414,6 +415,7 @@ class Server:
                 available_s=float(balance.available),
                 chunk_s=float(self.store.policy(child_id, self.keeper.ttl)),
                 blocked=self.store.is_blocked(child_id),
+                pending_action=pending["action"] if pending else None,
                 lease=active,
                 updated_at=self.clock.realtime(),
             )

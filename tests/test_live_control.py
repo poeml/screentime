@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Live control integration, with independent fake clocks and MQTT queues."""
+"""Live control integration, with a deterministic clock and separate MQTT queues."""
 import json
 import unittest
 from types import SimpleNamespace
@@ -149,6 +149,27 @@ class LiveControlTest(unittest.TestCase):
         self.assertEqual(self.state()["left_seconds"], 600)
         self.assertIsNone(self.state()["pending_action"])
         self.assertEqual(self.store.lease(self.old).settled_seconds, 900)
+        self.assertEqual(self.store.check_invariants(), [])
+
+    def test_multiple_reservations_wait_for_every_device(self):
+        self.store.add_device("d2", "pc2", "PC 2")
+        self.store.authorise("a2", "pc2", "ada")
+        self.store.grant_lease("other-grant", "other-lease", "ada", "pc2", "4",
+                               600, self.clock.boottime()+600, "2026-12-09T12:00:00Z")
+        self.adjust("-5")
+        self.pump()
+        # PC returned its own grant; PC2 has not returned anything.
+        self.assertEqual(self.state()["pending_action"], "-5")
+        self.assertEqual(self.store.balance("ada").reserved, 600)
+        self.assertIsNotNone(self.m.returning)
+        self.assertFalse(self.adjust("resume", "web/test/early-resume")["ok"])
+        self.clock.advance(10)
+        self.server.on_message(wire.topic_up("ada", "pc2"), wire.encode(
+            wire.message(wire.RETURNED, "second-return", operation="web/test/change",
+                         lease="other-lease", used_s=10)))
+        self.pump()
+        self.assertIsNone(self.state()["pending_action"])
+        self.assertEqual(self.state()["left_seconds"], 1430)
         self.assertEqual(self.store.check_invariants(), [])
 
     def test_return_from_wrong_device_is_ignored(self):
