@@ -410,6 +410,7 @@ class Client:
         if isinstance(reply_id, str) and reply_id == self._last_reply_id:
             log.info("duplicate reply for %s ignored", reply_id)
             return
+        credit_refresh = self._refresh_requested
         self._refresh_requested = False
         self._pending_id = None  # whatever it was, it has been answered
         self._pending_tries = 0
@@ -456,7 +457,7 @@ class Client:
         # A real increase in the authoritative balance re-arms crossed warning
         # thresholds; a renewal alone must not repeat them.
         total = self.total_remaining()
-        if total > previous_total + 2:
+        if credit_refresh and total > previous_total + 2:
             self._fired.difference_update([mark for mark in self._fired if mark < total])
         self.no_more_time = action == wire.LOCK
         self._last_reply_id = reply_id if isinstance(reply_id, str) else None
