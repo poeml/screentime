@@ -36,11 +36,12 @@ def ensure_child(store, child_id, name):
     return {"child_id": child_id}
 
 
-def snapshot(store, child_id, now):
+def snapshot(store, child_id, now, *, live=False):
     store._conn.execute("BEGIN")
     try:
         left = max(0, store.left(child_id, now))
         leases = store.open_leases(child_id)
+        pending = store.pending_adjustment(child_id) if live else None
         active = {lease.device_id for lease in leases if lease.remaining(now) > 0}
         devices = store._conn.execute(
             "SELECT d.device_id, d.display_name FROM devices d "
@@ -73,6 +74,8 @@ def snapshot(store, child_id, now):
             "minutes": left // 60 % 60,
             "seconds": left % 60,
             "blocked": store.is_blocked(child_id),
+            "live_controls": live,
+            "pending_action": (pending["action"] if pending else None),
             "has_open_leases": bool(leases),
             "devices": [{"id": d["device_id"], "name": d["display_name"], "reserved": d["device_id"] in active}
                         for d in devices],
@@ -187,3 +190,104 @@ def revoke_device(store, child_id, device_id, principal):
         return {"device_id": device_id, "child_id": child_id}
     return store._mutate("web/device-revoke/" + principal,
                          {"child": child_id, "device": device_id}, body)
+
+
+class AdjustmentPending(StoreError):
+    """Wait for the previous live change to finish; never overlap barriers."""
+
+
+def adjust_live(store, child_id, operation_id, action, expected, now):
+    """Queue a durable withdrawal before releasing any outstanding reservation.
+
+    Positive credit and idle adjustments are still single transactions. An
+    active reduction is applied only once every old lease is settled, with
+    no new grants during the barrier. A pause blocks grants immediately.
+    """
+    minutes = booking_minutes(action)
+    if minutes is None and action not in ("reset", "pause", "resume"):
+        raise StoreError("Unknown web action")
+    if action == "reset" and (type(expected) is not int or expected < 0):
+        raise StoreError("Reset requires a confirmed balance")
+    if minutes is not None and minutes > 0:
+        fingerprint = {"child": child_id, "seconds": minutes * 60,
+                       "reason": "parent web grant"}
+    else:
+        fingerprint = {"child": child_id, "web_action": action, "expected": expected}
+
+    def body():
+        store._require_child(child_id)
+        if store.pending_adjustment(child_id):
+            raise AdjustmentPending("A previous change is still pending")
+        leases = store.open_leases(child_id)
+        stamp = _timestamp()
+        result = {"child_id": child_id, "seconds": 0}
+        if minutes is not None and minutes > 0:
+            store._append_ledger(operation_id, child_id, minutes * 60,
+                                 "parent web grant", stamp, None)
+            return {"entry_id": operation_id, "child_id": child_id,
+                    "seconds": minutes * 60}
+        left = max(0, store.left(child_id, now))
+        # During usage the displayed balance counts down between opening the
+        # confirmation and submitting it. Never reset a larger balance than
+        # the parent confirmed.
+        if action == "reset" and (expected < left or (not leases and expected != left)):
+            raise BalanceChanged("Balance changed after confirmation")
+        if action in ("pause", "resume"):
+            blocked = action == "pause"
+            if store.is_blocked(child_id) != blocked:
+                store._conn.execute("UPDATE children SET blocked = ? WHERE child_id = ?",
+                                    (int(blocked), child_id))
+                result.update(web_event=action, recorded_at=stamp)
+            if action == "resume":
+                return result
+        if leases:
+            store._conn.execute(
+                "INSERT INTO live_adjustments(operation_id, child_id, action, requested_at) "
+                "VALUES (?, ?, ?, ?)", (operation_id, child_id, action, stamp))
+            result["pending"] = True
+        elif action != "pause":
+            amount = left if action == "reset" else min(left, -minutes * 60)
+            if amount:
+                store._append_ledger(operation_id, child_id, -amount,
+                                     "parent web reset" if action == "reset" else "parent web debit",
+                                     stamp, None)
+            result["seconds"] = -amount
+        return result
+
+    result = store._mutate(operation_id, fingerprint, body)
+    # Retry of an accepted operation must report its current completion,
+    # without replaying the debit or overwriting a newer operation.
+    row = store._conn.execute(
+        "SELECT completed_at, applied_seconds FROM live_adjustments WHERE operation_id = ?",
+        (operation_id,)).fetchone()
+    if row and row["completed_at"] is not None:
+        result = dict(result, pending=False, seconds=row["applied_seconds"])
+    return result
+
+
+def finish_adjustment(store, child_id):
+    """Atomically finish the debit/reset after all old grants are accounted for."""
+    store._begin()
+    try:
+        row = store.pending_adjustment(child_id)
+        if row is None or store.open_leases(child_id):
+            store._conn.execute("ROLLBACK")
+            return None
+        action, op = row["action"], row["operation_id"]
+        stamp = _timestamp()
+        available = max(0, store.balance(child_id).available)
+        amount = (0 if action == "pause" else available if action == "reset"
+                  else min(available, -booking_minutes(action) * 60))
+        if amount:
+            store._append_ledger(op, child_id, -amount,
+                                 "parent web reset" if action == "reset" else "parent web debit",
+                                 stamp, None)
+        store._conn.execute(
+            "UPDATE live_adjustments SET completed_at = ?, applied_seconds = ? "
+            "WHERE operation_id = ?", (stamp, -amount, op))
+        store._conn.execute("COMMIT")
+        return {"operation_id": op, "child_id": child_id, "action": action,
+                "seconds": -amount}
+    except BaseException:
+        store._conn.execute("ROLLBACK")
+        raise

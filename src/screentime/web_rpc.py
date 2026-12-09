@@ -29,7 +29,7 @@ def dispatch(store, now, raw):
         raise ValueError("Invalid child")
     method = raw.get("method")
     if method == "snapshot":
-        return accounts.snapshot(store, child, now)
+        return accounts.snapshot(store, child, now, live=True)
     if method == "ensure":
         return accounts.ensure_child(store, child, raw.get("name"))
     if method == "register_device":
@@ -40,7 +40,7 @@ def dispatch(store, now, raw):
         op = raw.get("operation")
         if not isinstance(op, str) or not op.startswith("web/") or len(op) > 200:
             raise ValueError("Invalid operation")
-        return accounts.adjust(store, child, op, raw.get("action"), raw.get("expected"))
+        return accounts.adjust_live(store, child, op, raw.get("action"), raw.get("expected"), now)
     raise ValueError("Unknown method")
 
 
@@ -70,6 +70,8 @@ def respond(store, now, topic, payload, broker, on_adjust=None):
                 # The booking committed. A failed advisory publication must
                 # never turn that success into a failed booking.
                 log.exception("Could not publish account change hint")
+    except accounts.AdjustmentPending:
+        result = {"v": 1, "ok": False, "error": "adjustment_pending"}
     except accounts.OpenReservations:
         result = {"v": 1, "ok": False, "error": "open_reservations"}
     except accounts.BalanceChanged:
@@ -174,6 +176,7 @@ def call(settings: BrokerSettings, method, child, timeout=5.0, **fields):
         return reply["data"]
     errors = {
         "open_reservations": accounts.OpenReservations,
+        "adjustment_pending": accounts.AdjustmentPending,
         "balance_changed": accounts.BalanceChanged,
         "not_found": NotFound,
         "refused": StoreError,

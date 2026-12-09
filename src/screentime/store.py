@@ -38,7 +38,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 # Lease states.  A lease is ``open`` while its seconds are reserved, and
 # ``settled`` once the consumed amount has been booked.  There is no
@@ -133,6 +133,19 @@ MIGRATIONS: list[str] = [
     ALTER TABLE leases ADD COLUMN opened_boottime REAL;
     UPDATE leases SET opened_boottime = deadline_boottime - reserved_seconds
         WHERE opened_boottime IS NULL;
+    """,
+    # 5: durable barrier while a parent withdraws existing grants.
+    """
+    CREATE TABLE live_adjustments (
+        operation_id TEXT PRIMARY KEY,
+        child_id TEXT NOT NULL REFERENCES children,
+        action TEXT NOT NULL,
+        requested_at TEXT NOT NULL,
+        completed_at TEXT,
+        applied_seconds INTEGER
+    );
+    CREATE UNIQUE INDEX live_adjustment_pending
+        ON live_adjustments(child_id) WHERE completed_at IS NULL;
     """
 ]
 
@@ -502,8 +515,8 @@ class Store:
             ).fetchone()
             if row is None:
                 raise NotAuthorised(f"{child_id} may not use {device_id}")
-            if self._is_blocked(child_id):
-                raise NotAuthorised(f"{child_id} is blocked")
+            if self._is_blocked(child_id) or self.pending_adjustment(child_id):
+                raise NotAuthorised(f"{child_id} is blocked or changing")
             open_here = self._conn.execute(
                 "SELECT lease_id FROM leases WHERE child_id = ? AND device_id = ? "
                 "AND state = ?",
@@ -573,8 +586,8 @@ class Store:
 
         def body() -> dict[str, Any]:
             lease = self._require_open_lease(lease_id)
-            if self._is_blocked(lease.child_id):
-                raise NotAuthorised(f"{lease.child_id} is blocked")
+            if self._is_blocked(lease.child_id) or self.pending_adjustment(lease.child_id):
+                raise NotAuthorised(f"{lease.child_id} is blocked or changing")
             available = self.balance(lease.child_id).available
             if available < seconds:
                 raise InsufficientFunds(
@@ -856,6 +869,12 @@ class Store:
         ).fetchone()
         if row is None:
             raise NotFound(f"no child {child_id!r}")
+
+    def pending_adjustment(self, child_id: str):
+        return self._conn.execute(
+            "SELECT * FROM live_adjustments WHERE child_id = ? AND completed_at IS NULL",
+            (child_id,),
+        ).fetchone()
 
     def is_blocked(self, child_id: str) -> bool:
         """Whether new leases are refused for this child right now."""

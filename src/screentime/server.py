@@ -28,7 +28,7 @@ import logging
 from threading import RLock
 from typing import Any, Protocol
 
-from . import wire, web_rpc
+from . import wire, web_rpc, accounts
 from .protocol import GRANULARITY_SECONDS, TTL_SECONDS, LeaseKeeper
 from .store import NotAuthorised, NotFound, Store, StoreError
 
@@ -80,6 +80,9 @@ class Server:
         with self._lock:
             for _ in self.keeper.sweep():
                 pass
+            for row in self.store._conn.execute(
+                    "SELECT child_id FROM live_adjustments WHERE completed_at IS NULL").fetchall():
+                self._advance_adjustment(row["child_id"])
 
     # -- dispatch ----------------------------------------------------------
 
@@ -127,8 +130,24 @@ class Server:
             log.warning("bad session id from %s: %r", device_id, session)
             return
 
+        if kind == wire.RETURNED:
+            self._returned(child_id, device_id, message)
+            return
         if kind == wire.BYE:
             self._close(child_id, device_id, message)
+            if self.store.pending_adjustment(child_id):
+                self._advance_adjustment(child_id)
+            return
+
+        pending = self.store.pending_adjustment(child_id)
+        if pending:
+            leases = [lease for lease in self.store.open_leases(child_id)
+                      if lease.device_id == device_id]
+            if leases:
+                for lease in leases:
+                    self._request_return(pending, lease)
+            else:
+                self._publish_lock(child_id, device_id, message["id"])
             return
 
         # ``hello`` and ``beat`` are the same request to the server.  Keeping
@@ -216,6 +235,9 @@ class Server:
 
     def _from_parent(self, child_id: str, message: dict[str, Any]) -> None:
         kind = message["type"]
+        if self.store.pending_adjustment(child_id):
+            self._ack(child_id, message["id"], ok=False, error="adjustment pending")
+            return
         if kind == wire.POLICY_SET:
             try:
                 chunk = wire.whole_seconds(message.get("chunk_s"), "chunk_s")
@@ -267,9 +289,72 @@ class Server:
         seconds = result.get("seconds", 0)
         resumed = result.get("web_event") == "resume"
         self._publish_state(child)
+        if result.get("pending"):
+            self._advance_adjustment(child)
+            return
         if seconds <= 0 and not resumed:
             return
         self._credit_hint(child, raw["operation"], max(0, seconds), resumed)
+
+    def _request_return(self, pending, lease):
+        message = wire.message(
+            wire.RETURN_LEASE, pending["operation_id"] + "/" + lease.lease_id,
+            operation=pending["operation_id"], lease=lease.lease_id,
+            session=lease.session, action=pending["action"],
+        )
+        self.broker.publish(wire.topic_down(lease.child_id, lease.device_id),
+                            wire.encode(message), retain=False)
+
+    def _control_done(self, child, operation, *, device=None):
+        message = wire.message(
+            wire.CONTROL_DONE, "done/" + operation, operation=operation,
+            blocked=self.store.is_blocked(child),
+            left_s=max(0, self.store.left(child, self.clock.boottime())),
+        )
+        devices = ([device] if device is not None else
+                   [row["device_id"] for row in self.store._conn.execute(
+                       "SELECT device_id FROM device_children WHERE child_id = ?", (child,))])
+        for device_id in devices:
+            self.broker.publish(wire.topic_down(child, device_id),
+                                wire.encode(message), retain=False)
+
+    def _advance_adjustment(self, child):
+        pending = self.store.pending_adjustment(child)
+        if pending is None:
+            return
+        leases = self.store.open_leases(child)
+        if leases:
+            for lease in leases:
+                self._request_return(pending, lease)
+            return
+        result = accounts.finish_adjustment(self.store, child)
+        if result is not None:
+            self._publish_state(child)
+            self._control_done(child, result["operation_id"])
+
+    def _returned(self, child, device, message):
+        operation, lease_id = message.get("operation"), message.get("lease")
+        if not isinstance(operation, str) or not isinstance(lease_id, str):
+            return
+        try:
+            used = wire.whole_seconds(message.get("used_s"), "used_s")
+            lease = self.store.lease(lease_id)
+        except (wire.WireError, NotFound):
+            return
+        if (lease.child_id, lease.device_id) != (child, device):
+            return
+        row = self.store._conn.execute(
+            "SELECT * FROM live_adjustments WHERE operation_id = ? AND child_id = ?",
+            (operation, child)).fetchone()
+        if row is None:
+            return
+        if row["completed_at"] is not None:
+            # Lost completion message: answer retries without touching leases.
+            self._control_done(child, operation, device=device)
+            return
+        if lease.state == "open":
+            self.keeper.report_used(lease_id, used)
+        self._advance_adjustment(child)
 
     def _credit_hint(self, child, operation, seconds, resumed=False):
         now = self.clock.boottime()
