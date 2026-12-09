@@ -75,6 +75,24 @@ class ParentDashboardTests(TestCase):
         self.post_credit(self.child, op, 30)
         self.assertEqual(self.balance(), 900)
 
+    def test_live_state_is_read_only_scoped_and_uncached(self):
+        url = reverse("account_state", args=[self.child.pk])
+        self.assertEqual(self.client.get(url).status_code, 302)
+        self.client.force_login(self.parent)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("no-store", response.headers["Cache-Control"])
+        self.assertIn('data-left="0"', response.json()["html"])
+        self.assertIn('data-available="0"', response.json()["html"])
+        self.assertNotIn("Other child", response.json()["html"])
+        self.assertEqual(self.client.get(reverse("account_state", args=[self.other.pk])).status_code, 404)
+        self.assertEqual(self.client.post(url).status_code, 405)
+        self.assertEqual(self.balance(), 0)
+        from unittest.mock import patch
+        from screentime.store import StoreError
+        with patch("portal.ledger.snapshot", side_effect=StoreError("unavailable")):
+            self.assertEqual(self.client.get(url).status_code, 503)
+
     def test_invalid_duration_and_get_do_not_credit(self):
         self.client.force_login(self.parent)
         self.post_credit(self.child, uuid.uuid4(), -15)

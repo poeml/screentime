@@ -103,3 +103,7 @@ input:not([type=hidden]) { display: block; width: 100%; padding: .7rem; margin: 
 .child-choice { display: flex; align-items: center; gap: .5rem; min-height: 44px; }
 .child-choice input { width: 1.25rem; min-height: 1.25rem; }
 .pair-code { overflow-wrap: anywhere; user-select: all; padding: .8rem; background: var(--soft); font-size: 1.1rem; }
+
+.live-state { display: block; font-size: .73rem; line-height: 1.25; color: var(--muted); }
+.live-state.stale { color: var(--pause); }
+.balance { font-variant-numeric: tabular-nums; }

@@ -1,5 +1,5 @@
 {% load i18n time_display l10n %}
-<section class="account" id="account-{{ card.child.pk|unlocalize }}" data-account>
+<section class="account" id="account-{{ card.child.pk|unlocalize }}" data-account data-refresh-url="{% url 'account_state' card.child.pk %}" data-live-key="{% if card.state %}{{ card.state.blocked|yesno:'1,0' }}:{{ card.state.has_open_leases|yesno:'1,0' }}:{% if card.state.has_open_leases %}{{ card.state.left_seconds|yesno:'1,0' }}{% else %}{{ card.state.left_seconds|unlocalize }}{% endif %}{% else %}missing{% endif %}">
   <div class="account-heading">
     <div><p class="family">{{ card.child.family.name }}</p><h2>{{ card.child.name }}</h2></div>
 
@@ -7,7 +7,8 @@
   {% if card.state %}
   <div class="balance-row">
     <div><p class="eyebrow">{% trans "Time credit" %}</p>
-    <strong class="balance">{{ card.state.left_seconds|duration }}</strong></div>
+    <strong class="balance" data-balance data-left="{{ card.state.left_seconds|unlocalize }}"{% if card.state.available_seconds != None %} data-available="{{ card.state.available_seconds|unlocalize }}" data-leases="{% for ms in card.state.lease_remaining_ms %}{{ ms|unlocalize }}{% if not forloop.last %},{% endif %}{% endfor %}"{% endif %}>{{ card.state.left_seconds|duration }}</strong>
+    <small class="live-state" data-live-status data-running="{% trans 'Time is running (estimated)' %}" data-idle="{% trans 'No running reservation' %}" data-stale="{% trans 'Last known balance — update unavailable' %}" data-wait="{% trans 'Waiting for server update' %}" hidden></small></div>
     <form class="permission-group" method="post" action="{% url 'adjust' card.child.pk %}" data-adjust>
     <div class="permission-state {% if card.state.blocked %}paused{% endif %}">
       <span class="dot" aria-hidden="true"></span>

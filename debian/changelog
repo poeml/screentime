@@ -1,3 +1,12 @@
+screentime (0.5.9-1) unstable; urgency=medium
+
+  * Refresh parent account cards in the foreground every ten seconds.
+  * Estimate countdowns from relative lease deadlines, without consuming
+    unreserved credit or overwriting pending booking retries.
+  * Indicate stale readings and refresh on returning to the page.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Wed, 09 Dec 2026 18:40:00 +0100
+
 screentime (0.5.8-2) unstable; urgency=medium
 
   * Check existing client configurations before asking for pairing codes.

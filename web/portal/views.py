@@ -101,6 +101,20 @@ def confirm_reset(request, pk):
     })
 
 
+@never_cache
+@login_required
+@require_GET
+def account_state(request, pk):
+    """Read-only, family-scoped refresh; never invent a balance on failure."""
+    child = get_object_or_404(accessible_children(request.user), pk=pk)
+    card = _card(child)
+    if card["state"] is None:
+        return JsonResponse({"ok": False}, status=503)
+    html = render_to_string("portal/account_card.html",
+                            {"card": card, "grants": GRANTS}, request=request)
+    return JsonResponse({"ok": True, "html": html})
+
+
 def _respond(request, child, message, ok):
     if request.headers.get("X-Zeitfarm-Fragment") == "1":
         card = _card(child)

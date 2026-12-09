@@ -64,6 +64,10 @@ def snapshot(store, child_id, now):
                          key=lambda row: row["recorded_at"], reverse=True)[:10]
         return {
             "left_seconds": left,
+            # Relative durations only: the browser never compares its clock
+            # to the authority clock. Stop each countdown at its own deadline.
+            "available_seconds": store.balance(child_id).available,
+            "lease_remaining_ms": [max(0, int(lease.remaining(now) * 1000)) for lease in leases],
             "left_minutes": left // 60,
             "hours": left // 3600,
             "minutes": left // 60 % 60,

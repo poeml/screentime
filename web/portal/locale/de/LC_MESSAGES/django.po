@@ -336,3 +336,15 @@ msgstr "Diese Berechtigung wurde geändert. Bitte die Seite neu laden."
 
 msgid "The client is not started automatically. When started, it measures and charges time, but screen locking is disabled."
 msgstr "Der Client wird nicht automatisch gestartet. Nach dem Start erfasst und bucht er Zeit ab, sperrt den Bildschirm aber noch nicht."
+
+msgid "Time is running (estimated)"
+msgstr "Zeit läuft (geschätzt)"
+
+msgid "No running reservation"
+msgstr "Keine laufende Zeitreservierung"
+
+msgid "Last known balance — update unavailable"
+msgstr "Letzter bekannter Stand – Aktualisierung nicht verfügbar"
+
+msgid "Waiting for server update"
+msgstr "Warte auf Serverabgleich"

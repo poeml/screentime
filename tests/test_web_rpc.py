@@ -30,6 +30,21 @@ class WebRPCTest(unittest.TestCase):
         self.assertTrue(self.request("ensure", name="One")["ok"])
         self.assertEqual(self.request("snapshot")["data"]["left_seconds"], 900)
 
+    def test_snapshot_exposes_relative_reservations_not_unreserved_countdown(self):
+        self.request("ensure", name="One")
+        self.request("adjust", operation="web/test/1", action="+15")
+        self.store.add_device("d1", "pc", "PC")
+        self.store.authorise("a1", "pc", "one")
+        self.store.grant_lease("l1", "lease1", "one", "pc", "s1",
+                               300, 400, "2026-12-09T12:00:00Z", opened_boottime=100)
+        state = accounts.snapshot(self.store, "one", 150)
+        self.assertEqual(state["left_seconds"], 850)
+        self.assertEqual(state["available_seconds"], 600)
+        self.assertEqual(state["lease_remaining_ms"], [250000])
+        state = accounts.snapshot(self.store, "one", 500)
+        self.assertEqual(state["left_seconds"], 600)
+        self.assertEqual(state["lease_remaining_ms"], [0])
+
     def test_pause_preserves_credit(self):
         self.request("ensure", name="One")
         self.request("adjust", operation="web/test/1", action="+15")

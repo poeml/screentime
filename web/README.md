@@ -165,3 +165,14 @@ explicitly reviewing every child mapping. No demo credits are transferred.
 See [ADR 0010](../docs/adr/0010-device-enrollment.md). Enrollment requires
 HTTPS, MQTT authority and an explicitly enabled local signing socket.
 Existing manual v1 clients are unchanged.
+
+## Live credit display (0.5.9)
+
+Visible overview cards refresh every 10 seconds, and on return to the page.
+Between server replies the browser estimates remaining credit from relative
+lease durations, never spending unreserved credit. It stops extrapolating
+when a request fails or the snapshot is 25 seconds old. Open reservations
+are not online presence; an offline lease can still be spent. All actions
+remain server-authoritative. Pending writes and reset confirmations are not
+replaced by polling. The current preview opens one short-lived MQTT RPC per
+child per refresh; batching/persistent connections are future scaling work.
