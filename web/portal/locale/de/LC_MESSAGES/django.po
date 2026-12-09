@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: Zeitfarm 0.5.4\n"
+"Project-Id-Version: Zeitfarm 0.5.5\n"
 "Language: de\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -53,7 +53,7 @@ msgid "Balance reset"
 msgstr "Guthaben auf null gesetzt"
 
 msgid "Usage suspended"
-msgstr "Nutzung ausgesetzt"
+msgstr "Nutzung gesperrt"
 
 msgid "Usage resumed"
 msgstr "Nutzung wieder freigegeben"
@@ -101,10 +101,10 @@ msgid "Deduct time"
 msgstr "Zeit abziehen"
 
 msgid "Resume usage"
-msgstr "Nutzung wieder freigeben"
+msgstr "Nutzung entsperren"
 
 msgid "Suspend usage"
-msgstr "Nutzung aussetzen"
+msgstr "Nutzung sperren"
 
 msgid "Reset balance to zero"
 msgstr "Guthaben auf null setzen"
@@ -171,3 +171,24 @@ msgstr "Eltern-Login"
 
 msgid "Sign in"
 msgstr "Anmelden"
+
+msgid "Invalid language."
+msgstr "Ungültige Sprache."
+
+msgid "Settings"
+msgstr "Einstellungen"
+
+msgid "Menu"
+msgstr "Menü"
+
+msgid "Choose your language"
+msgstr "Sprache wählen"
+
+msgid "No confirmation received. Retry the same request or reload to check the balance."
+msgstr "Keine Bestätigung erhalten. Dieselbe Anfrage erneut senden oder die Übersicht neu laden, um das Guthaben zu prüfen."
+
+msgid "Retry request"
+msgstr "Anfrage erneut senden"
+
+msgid "Reload overview"
+msgstr "Übersicht neu laden"

@@ -1,53 +1,16 @@
 {% extends "portal/base.html" %}{% load i18n time_display l10n %}
 {% block content %}
 {% if section == "overview" %}
-<div class="intro">
-<h1>{% trans "Family overview" %}</h1>
-</div>
+{% if choose_language %}
+<section class="language-intro">
+<h2>{% trans "Choose your language" %}</h2>
+{% include "portal/language_form.html" %}
+</section>
+{% endif %}
+<h1 class="page-title">{% trans "Family overview" %}</h1>
 <div class="accounts">
 {% for card in cards %}
-<section class="account">
-  <div class="account-heading"><div class="avatar" aria-hidden="true">{{ card.child.name|first|upper }}</div>
-    <div><p class="family">{{ card.child.family.name }}</p><h2>{{ card.child.name }}</h2></div>
-  </div>
-  {% if card.state %}
-  <p class="status {% if card.state.blocked %}blocked{% elif not card.state.left_seconds %}empty{% endif %}"><span class="dot"></span>
-  {% if card.state.blocked %}{% trans "Usage suspended" %}{% elif not card.state.left_seconds %}{% trans "No time credit" %}{% else %}{% trans "Usage not blocked" %}{% endif %}</p>
-  <div class="account-body">
-  <div class="dial {% if card.state.blocked %}paused{% elif not card.state.left_seconds %}empty{% endif %}">
-    <svg viewBox="0 0 220 220" aria-hidden="true" focusable="false"><circle cx="110" cy="110" r="103" fill="none" stroke-width="5"/></svg>
-    <div class="dial-content">
-      <span class="eyebrow">{% trans "Time credit" %}</span>
-      <strong class="balance">{{ card.state.left_seconds|duration }}</strong>
-      <span class="muted">{% if card.state.blocked %}{% trans "Credit retained" %}{% else %}{% trans "Across devices" %}{% endif %}</span>
-    </div>
-  </div>
-  <div class="controls">
-  <form method="post" action="{% url 'adjust' card.child.pk %}">
-    {% csrf_token %}<input type="hidden" name="operation" value="{{ card.operation }}">
-    <h3>{% trans "Grant time" %}</h3>
-    <div class="grants">
-    {% for minutes in grants %}<button name="action" value="+{{ minutes|unlocalize }}"><strong>+{{ minutes }}</strong> min</button>{% endfor %}
-    </div>
-    <h3>{% trans "Deduct time" %}</h3>
-    <div class="grants deductions">
-    {% for minutes in grants %}<button name="action" value="-{{ minutes|unlocalize }}"{% if not card.state.left_seconds or card.state.has_open_leases %} disabled{% endif %}><strong>−{{ minutes }}</strong> min</button>{% endfor %}
-    </div>
-    <div class="actions">
-    {% if card.state.blocked %}
-    <button class="permission" name="action" value="resume"{% if card.state.has_open_leases %} disabled{% endif %}>{% trans "Resume usage" %}</button>
-    {% else %}
-    <button class="permission" name="action" value="pause"{% if card.state.has_open_leases %} disabled{% endif %}>{% trans "Suspend usage" %}</button>
-    {% endif %}
-    {% if card.state.left_seconds and not card.state.has_open_leases %}<a class="reset" href="{% url 'confirm_reset' card.child.pk %}">{% trans "Reset balance to zero" %}</a>{% endif %}
-    </div>
-  </form>
-  {% if card.state.has_open_leases %}<p class="muted">{% trans "An open reservation prevents deductions or permission changes in this preview." %}</p>{% endif %}
-  {% if card.state.blocked %}<p class="muted">{% trans "Adding time does not resume usage." %}</p>{% endif %}
-  </div></div>
-  {% if card.state.entries %}<div class="latest"><span>{% trans "Last entry" %}: {{ card.state.entries.0.reason|booking_reason }}</span><a href="{% url 'history' %}">{% trans "Time account history" %}</a></div>{% endif %}
-  {% else %}<p role="alert">{% trans "Account unavailable. No changes were made." %}</p>{% endif %}
-</section>
+{% include "portal/account_card.html" %}
 {% empty %}<p>{% trans "No child accounts assigned to you." %}</p>{% endfor %}
 </div>
 {% elif section == "devices" %}
@@ -76,11 +39,4 @@
 {% empty %}<p>{% trans "No child accounts assigned to you." %}</p>{% endfor %}
 <p class="muted">{% trans "Last ten entries per child. Open reservations are not yet bookings." %}</p>
 {% endif %}
-{% endblock %}
-{% block navigation %}
-<nav class="bottom-nav" aria-label="{% trans 'Dashboard navigation' %}">
-<a href="{% url 'dashboard' %}"{% if section == "overview" %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3z"/></svg>{% trans "Overview" %}</a>
-<a href="{% url 'history' %}"{% if section == "history" %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>{% trans "Time account history" %}</a>
-<a href="{% url 'devices' %}"{% if section == "devices" %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>{% trans "Devices" %}</a>
-</nav>
 {% endblock %}

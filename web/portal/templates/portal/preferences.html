@@ -1,0 +1,10 @@
+{% extends "portal/base.html" %}{% load i18n %}
+{% block content %}
+<h1>{% trans "Settings" %}</h1>
+<section class="panel">
+<h2>{% trans "Language" %}</h2>
+<p>{{ user.get_full_name|default:user.username }}</p>
+{% include "portal/language_form.html" %}
+</section>
+<form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>{% trans "Sign out" %}</button></form>
+{% endblock %}

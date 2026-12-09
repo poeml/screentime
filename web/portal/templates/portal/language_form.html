@@ -1,0 +1,5 @@
+{% load i18n %}
+<form class="language-form" method="post" action="{% url 'preferences' %}">{% csrf_token %}
+<button name="language" value="de"{% if request.parent_language == "de" %} aria-current="true"{% endif %}>Deutsch</button>
+<button name="language" value="en"{% if request.parent_language == "en" %} aria-current="true"{% endif %}>English</button>
+</form>

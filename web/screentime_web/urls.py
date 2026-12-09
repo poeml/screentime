@@ -10,6 +10,7 @@ urlpatterns = [
     path("login/", auth_views.LoginView.as_view(), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("", views.dashboard, name="dashboard"),
+    path("settings/", views.preferences, name="preferences"),
     path("history/", views.dashboard, {"section": "history"}, name="history"),
     path("devices/", views.dashboard, {"section": "devices"}, name="devices"),
     path("i18n/", include("django.conf.urls.i18n")),

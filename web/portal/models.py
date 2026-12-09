@@ -27,3 +27,9 @@ class ChildAccount(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class ParentPreference(models.Model):
+    """Language belongs to the account, not to the current device."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    language = models.CharField(max_length=2, choices=[("de", "Deutsch"), ("en", "English")])

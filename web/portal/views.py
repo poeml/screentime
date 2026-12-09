@@ -5,13 +5,15 @@ import uuid
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.http import JsonResponse
+from django.template.loader import render_to_string
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from screentime.store import StoreError
 from . import ledger
-from .models import ChildAccount
+from .models import ChildAccount, ParentPreference
 
 log = logging.getLogger(__name__)
 GRANTS = (5, 15, 30)
@@ -40,16 +42,31 @@ def accessible_children(user):
     return ChildAccount.objects.filter(family__parentmembership__user=user)
 
 
+def _card(child):
+    try:
+        state = ledger.snapshot(child.ledger_child_id)
+    except (StoreError, sqlite3.Error, OSError, ValueError):
+        log.exception("Unable to read ledger account %s", child.pk)
+        state = None
+    return {"child": child, "state": state, "operation": uuid.uuid4()}
+
+
 def _cards(user):
-    cards = []
-    for child in accessible_children(user).select_related("family").order_by("family__name", "name"):
-        try:
-            state = ledger.snapshot(child.ledger_child_id)
-        except (StoreError, sqlite3.Error, OSError, ValueError):
-            log.exception("Unable to read ledger account %s", child.pk)
-            state = None
-        cards.append({"child": child, "state": state, "operation": uuid.uuid4()})
-    return cards
+    return [_card(child) for child in accessible_children(user).select_related("family").order_by("family__name", "name")]
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+def preferences(request):
+    if request.method == "POST":
+        language = request.POST.get("language")
+        if language not in ("de", "en"):
+            messages.error(request, _("Invalid language."))
+            return redirect("preferences")
+        ParentPreference.objects.update_or_create(user=request.user, defaults={"language": language})
+        return redirect("dashboard")
+    return render(request, "portal/preferences.html")
 
 
 @never_cache
@@ -61,6 +78,7 @@ def dashboard(request, section="overview"):
         raise Http404
     return render(request, "portal/dashboard.html", {
         "cards": _cards(request.user), "grants": GRANTS, "section": section,
+        "choose_language": section == "overview" and request.parent_language is None,
     })
 
 
@@ -83,20 +101,30 @@ def confirm_reset(request, pk):
     })
 
 
+def _respond(request, child, message, ok):
+    if request.headers.get("X-Zeitfarm-Fragment") == "1":
+        card = _card(child)
+        html = render_to_string("portal/account_card.html", {
+            "card": card, "grants": GRANTS, "feedback": message, "feedback_error": not ok,
+        }, request=request)
+        return JsonResponse({"html": html, "ok": ok})
+    (messages.success if ok else messages.error)(request, message)
+    return redirect("dashboard")
+
+
 def _apply(request, child, operation, action, expected=None):
     op = f"web/{request.user.pk}/{child.pk}/{operation}"
     try:
         ledger.adjust(child.ledger_child_id, op, action, expected)
     except ledger.OpenReservations:
-        messages.error(request, _("An open reservation prevents this change in the preview."))
+        return _respond(request, child, _("An open reservation prevents this change in the preview."), False)
     except ledger.BalanceChanged:
-        messages.error(request, _("The balance has changed. Please confirm the reset again."))
+        return _respond(request, child, _("The balance has changed. Please confirm the reset again."), False)
     except (StoreError, sqlite3.Error, OSError):
         log.exception("Unable to change account %s", child.pk)
-        messages.error(request, _("Change not confirmed. Check the balance before retrying."))
-    else:
-        messages.success(request, _("Change saved."))
-    return redirect("dashboard")
+        # Re-read the authority; the browser never guesses a new balance.
+        return _respond(request, child, _("Change not confirmed. Check the balance before retrying."), False)
+    return _respond(request, child, _("Change saved."), True)
 
 
 @never_cache
@@ -106,8 +134,7 @@ def adjust(request, pk):
     child = get_object_or_404(accessible_children(request.user), pk=pk)
     form = AdjustmentForm(request.POST)
     if not form.is_valid():
-        messages.error(request, _("Invalid request. No changes were made."))
-        return redirect("dashboard")
+        return _respond(request, child, _("Invalid request. No changes were made."), False)
     return _apply(request, child, **form.cleaned_data)
 
 
@@ -119,7 +146,6 @@ def credit(request, pk):
     child = get_object_or_404(accessible_children(request.user), pk=pk)
     form = CreditForm(request.POST)
     if not form.is_valid():
-        messages.error(request, _("Invalid request. No changes were made."))
-        return redirect("dashboard")
+        return _respond(request, child, _("Invalid request. No changes were made."), False)
     return _apply(request, child, form.cleaned_data["operation"],
                   f"+{form.cleaned_data['minutes']}")

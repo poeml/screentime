@@ -52,7 +52,7 @@ override_dh_auto_install:
 	# Web preview is opt-in. Install only source/templates/assets, never a
 	# developer's local settings, virtualenv or database.
 	install -D -m 755 web/manage.py debian/screentime-web/usr/share/screentime-web/manage.py
-	cd web && find portal screentime_web -type f \( -name '*.py' -o -name '*.html' -o -name '*.webmanifest' -o -name '*.css' -o -name '*.svg' -o -name '*.mo' -o -name '*.po' \) \
+	cd web && find portal screentime_web -type f \( -name '*.py' -o -name '*.html' -o -name '*.webmanifest' -o -name '*.css' -o -name '*.svg' -o -name '*.js' -o -name '*.mo' -o -name '*.po' \) \
 		-exec install -D -m 644 {} $(CURDIR)/debian/screentime-web/usr/share/screentime-web/{} \;
 	install -D -m 755 debian/bin/screentime-web debian/screentime-web/usr/bin/screentime-web
 	install -D -m 644 web/README.md debian/screentime-web/usr/share/doc/screentime-web/README.md

@@ -187,12 +187,48 @@ class ParentDashboardTests(TestCase):
         self.assertEqual(client.post(reverse("adjust", args=[self.child.pk]),
                                      {"action": "pause", "operation": uuid.uuid4()}).status_code, 403)
 
+    def test_fragment_booking_returns_only_updated_account(self):
+        self.client.force_login(self.parent)
+        url = reverse("adjust", args=[self.child.pk])
+        data = {"action": "+5", "operation": uuid.uuid4()}
+        response = self.client.post(url, data, HTTP_X_ZEITFARM_FRAGMENT="1")
+        self.assertEqual(response.status_code, 200)
+        result = response.json()
+        self.assertTrue(result["ok"])
+        self.assertIn("5 min", result["html"])
+        self.assertNotIn("<html", result["html"])
+        self.assertNotIn("Other child", result["html"])
+        self.assertNotIn(str(data["operation"]), result["html"])
+        self.client.post(url, data, HTTP_X_ZEITFARM_FRAGMENT="1")
+        self.assertEqual(self.state()["left_seconds"], 300)
+
+    def test_fragment_rejection_is_explicit(self):
+        self.client.force_login(self.parent)
+        url = reverse("adjust", args=[self.child.pk])
+        response = self.client.post(url, {"action": "reset", "operation": uuid.uuid4()},
+                                    HTTP_X_ZEITFARM_FRAGMENT="1")
+        self.assertFalse(response.json()["ok"])
+        self.assertEqual(self.state()["left_seconds"], 0)
+
+    def test_language_is_saved_per_account(self):
+        from .models import ParentPreference
+        self.client.force_login(self.parent)
+        self.assertContains(self.client.get(reverse("dashboard")), "Choose your language")
+        response = self.client.post(reverse("preferences"), {"language": "de"})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(ParentPreference.objects.get(user=self.parent).language, "de")
+        response = self.client.get(reverse("dashboard"), HTTP_ACCEPT_LANGUAGE="en")
+        self.assertContains(response, "Familienübersicht")
+        self.assertNotContains(response, "Sprache wählen")
+        self.client.post(reverse("preferences"), {"language": "en"})
+        self.assertContains(self.client.get(reverse("dashboard"), HTTP_ACCEPT_LANGUAGE="de"), "Family overview")
+
     def test_german_catalog(self):
         self.client.force_login(self.parent)
         response = self.client.get(reverse("dashboard"), HTTP_ACCEPT_LANGUAGE="de")
         self.assertContains(response, "Familienübersicht")
         self.assertContains(response, "Zeit gutschreiben")
-        self.assertContains(response, "Nutzung aussetzen")
+        self.assertContains(response, "Nutzung sperren")
 
 
 class ManagementHelpTests(TestCase):

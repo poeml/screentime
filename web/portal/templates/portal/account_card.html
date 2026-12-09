@@ -1,0 +1,56 @@
+{% load i18n time_display l10n %}
+<section class="account" id="account-{{ card.child.pk|unlocalize }}" data-account>
+  <div class="account-heading">
+    <div><p class="family">{{ card.child.family.name }}</p><h2>{{ card.child.name }}</h2></div>
+    {% if card.state %}
+    <div class="permission-state {% if card.state.blocked %}paused{% endif %}">
+      <span class="dot" aria-hidden="true"></span>
+      {% if card.state.blocked %}{% trans "Usage suspended" %}{% elif not card.state.left_seconds %}{% trans "No time credit" %}{% else %}{% trans "Usage not blocked" %}{% endif %}
+    </div>
+    {% endif %}
+  </div>
+  {% if card.state %}
+  <div class="balance-row">
+    <div><p class="eyebrow">{% trans "Time credit" %}</p>
+    <strong class="balance">{{ card.state.left_seconds|duration }}</strong></div>
+    <form method="post" action="{% url 'adjust' card.child.pk %}" data-adjust>
+      {% csrf_token %}<input type="hidden" name="operation" value="{{ card.operation }}">
+      <button class="permission {% if card.state.blocked %}resume{% endif %}" data-permission name="action" value="{% if card.state.blocked %}resume{% else %}pause{% endif %}"{% if card.state.has_open_leases %} disabled{% endif %}>
+        {% if card.state.blocked %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>{% trans "Resume usage" %}{% else %}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="4" height="16"/><rect x="15" y="4" width="4" height="16"/></svg>{% trans "Suspend usage" %}{% endif %}
+      </button>
+    </form>
+  </div>
+  <form method="post" action="{% url 'adjust' card.child.pk %}" data-adjust>
+    {% csrf_token %}<input type="hidden" name="operation" value="{{ card.operation }}">
+    <h3>{% trans "Grant time" %}</h3>
+    <div class="time-buttons">
+      {% for minutes in grants %}<button name="action" value="+{{ minutes|unlocalize }}"><strong>+{{ minutes }}</strong> min</button>{% endfor %}
+    </div>
+    <h3>{% trans "Deduct time" %}</h3>
+    <div class="time-buttons deductions">
+      {% for minutes in grants %}<button name="action" value="-{{ minutes|unlocalize }}"{% if not card.state.left_seconds or card.state.has_open_leases %} disabled{% endif %}><strong>−{{ minutes }}</strong> min</button>{% endfor %}
+    </div>
+  </form>
+  <div class="account-tools">
+    {% if card.state.left_seconds and not card.state.has_open_leases %}
+    <details class="reset-details">
+      <summary>{% trans "Reset balance to zero" %}</summary>
+      <p>{% trans "Reset balance to zero?" %} <strong>{{ card.state.left_seconds|duration }}</strong></p>
+      <form method="post" action="{% url 'adjust' card.child.pk %}" data-adjust>
+        {% csrf_token %}<input type="hidden" name="operation" value="{{ card.operation }}">
+        <input type="hidden" name="expected" value="{{ card.state.left_seconds|unlocalize }}">
+        <button class="danger" name="action" value="reset">{% trans "Confirm reset" %}</button>
+      </form>
+    </details>
+    {% else %}<span></span>{% endif %}
+    <a href="{% url 'history' %}">{% trans "Time account history" %}</a>
+  </div>
+  {% if card.state.has_open_leases %}<p class="muted">{% trans "An open reservation prevents deductions or permission changes in this preview." %}</p>{% endif %}
+  <div class="feedback{% if feedback_error %} error{% endif %}" role="status" aria-live="polite" data-feedback>{{ feedback|default:"" }}</div>
+  <div class="retry" hidden data-retry-area>
+    <p>{% trans "No confirmation received. Retry the same request or reload to check the balance." %}</p>
+    <button type="button" data-retry>{% trans "Retry request" %}</button>
+    <a href="{% url 'dashboard' %}">{% trans "Reload overview" %}</a>
+  </div>
+  {% else %}<p role="alert">{% trans "Account unavailable. No changes were made." %}</p>{% if feedback %}<p role="status">{{ feedback }}</p>{% endif %}{% endif %}
+</section>

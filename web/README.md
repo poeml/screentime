@@ -118,3 +118,15 @@ PostgreSQL integration tests and an Apache deployment with an unprivileged,
 narrowly scoped command boundary are still required. See the architecture
 decisions 0006 and 0007 under docs/adr in the repository or
 /usr/share/doc/screentime/docs/adr/ in the installed core package.
+
+
+## Parent interface
+
+Time adjustments progressively enhance the existing CSRF-protected POST
+forms with a same-origin fetch, returning a fresh server-rendered account
+card. There is no client-side balance calculation or automatic retry.
+A lost response locks other controls on that card until the parent retries
+the identical operation or reloads. Ordinary forms work without JavaScript.
+The language is a per-account preference (migration 0002), selected once
+and subsequently editable in Settings. Existing accounts are unchanged
+until the parent chooses a language.
