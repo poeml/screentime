@@ -29,7 +29,10 @@ curl -fsSL https://download.opensuse.org/repositories/home:/poeml/Debian_13/Rele
   | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/home_poeml.gpg > /dev/null
 
 sudo apt update
-sudo apt install screentime
+# on a child's machine
+sudo apt install screentime-client
+# on the server, which needs no client
+sudo apt install --no-install-recommends screentime
 ```
 
 For Debian 12 or testing, replace `Debian_13` with `Debian_12` or

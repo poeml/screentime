@@ -1,0 +1,27 @@
+#!/bin/sh
+set -e
+
+# debhelper appends the snippets it generates here: daemon-reload, enabling,
+# and the restart of the units its own statefile calls enabled.
+#DEBHELPER#
+
+# Why this is not redundant: dh_installsystemd asks deb-systemd-helper whether
+# a unit is enabled, and starts or restarts only the ones it says yes to.  A
+# unit enabled by hand with "systemctl enable --now" is not in that statefile,
+# so an upgrade stopped it in prerm and never started it again -- which here
+# would mean a child's machine came back from an upgrade without enforcement.
+#
+# dh also stops the units before unpacking, so by the time this runs they are
+# down either way.  try-restart therefore does nothing at all here; ask systemd
+# what it thinks instead: enabled means it must be running afterwards.
+if [ "$1" = configure ] && [ -n "$2" ] && [ -d /run/systemd/system ]; then
+	for unit in screentime-client.service; do
+		if systemctl is-enabled --quiet "$unit" 2>/dev/null; then
+			systemctl restart "$unit" >/dev/null 2>&1 || true
+		else
+			systemctl try-restart "$unit" >/dev/null 2>&1 || true
+		fi
+	done
+fi
+
+exit 0

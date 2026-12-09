@@ -12,17 +12,20 @@ Homepage: https://github.com/poeml/screentime
 
 Package: screentime
 Architecture: all
-Depends: ${misc:Depends}, ${python3:Depends}, python3-paho-mqtt, python3-dbus-next, openssl, ca-certificates
-# libnotify-bin (notify-send), launched by a transient systemd service,
-# puts the countdown on the child's screen;
-# without it the warnings only go to the journal.
+Depends: ${misc:Depends}, ${python3:Depends}, python3-paho-mqtt, openssl, ca-certificates
+# The client lives in its own package so that a host which only keeps the
+# account or serves the parent portal does not need dbus-next.  It is
+# recommended rather than depended upon, because every installation before
+# 0.6.1-2 had the client in this package: without the recommendation an upgrade
+# would silently remove a running client and stop enforcement.  A server-only
+# host opts out with --no-install-recommends.
 # Until 0.2.0 the probe carried its own copy of the module; this package now
 # carries the only copy.  Without these two lines dpkg refuses to unpack with
 # "trying to overwrite ... which is also in package screentime-probe", which is
 # exactly what happened on the first machine that tried the upgrade.
 Replaces: screentime-probe (<< 0.2.0)
 Breaks: screentime-probe (<< 0.2.0)
-Recommends: systemd, libnotify-bin
+Recommends: systemd, screentime-client
 Description: device-spanning screen time credits
  Part of the ScreenTime project: a child's screen time is one budget that
  follows the child from machine to machine.
@@ -32,8 +35,32 @@ Description: device-spanning screen time credits
  running is used with no network at all, so a train ride or a friend's guest
  wifi does not end a session; no new time is granted without a connection.
  .
- This package contains the shared library, the client that runs on the
- child's machine and the server that keeps the account.
+ This package contains the shared library, the server that keeps the account
+ and the administrative tools.  The client that runs on the child's machine
+ is in the screentime-client package.
+
+Package: screentime-client
+Architecture: all
+Depends: ${misc:Depends}, ${python3:Depends}, python3-dbus-next, screentime (= ${binary:Version})
+# libnotify-bin (notify-send), launched by a transient systemd service, puts
+# the countdown on the child's screen; without it the warnings only go to the
+# journal.  Both the notification and the session-bus listener are why
+# python3-dbus-next is here and not in the shared library package.
+Replaces: screentime (<< 0.6.1-2)
+Breaks: screentime (<< 0.6.1-2)
+Recommends: systemd, libnotify-bin
+Description: enforcement client for the ScreenTime project
+ Part of the ScreenTime project: a child's screen time is one budget that
+ follows the child from machine to machine.
+ .
+ This package contains the client that runs on the child's machine, the
+ pairing tool that registers the machine with the parent portal, and the
+ systemd units that start both the single configured client and one instance
+ per paired device.
+ .
+ The client is the only part of ScreenTime that talks to the session bus and
+ shows desktop notifications, which is why dbus-next is a dependency of this
+ package alone.
 
 Package: screentime-probe
 Architecture: all

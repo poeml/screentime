@@ -246,7 +246,7 @@ error rather than fixing it.
 ## The server on the house server
 
 ```bash
-sudo apt install screentime
+sudo apt install --no-install-recommends screentime
 sudo install -m 600 /etc/screentime/server.crt ...   # the four files from above
 sudoedit /etc/screentime/server.toml
 sudo systemctl enable --now screentime-server
@@ -257,6 +257,12 @@ The unit carries `ConditionPathExists=/etc/screentime/server.toml`: on a
 machine without a configuration it stays inactive instead of crash-looping.
 That matters because the *same package* is installed on the children's
 machines, where the server is not wanted.
+
+`--no-install-recommends` keeps the client off this host: since 0.6.1 the
+client is its own package, and `screentime` recommends it so that an upgrade
+from an older version does not silently remove a running client.  On a server
+there is nothing to enforce, so the recommendation is skipped and with it
+`python3-dbus-next`, which only the client needs.
 
 The unit runs under `DynamicUser=yes` with `StateDirectory=screentime`, so the
 ledger lives in `/var/lib/screentime/` and nothing outside it is writable.
@@ -276,7 +282,7 @@ sudo sqlite3 /var/lib/private/screentime/ledger.db '.tables'
 ## A client on a child's machine
 
 ```bash
-sudo apt install screentime
+sudo apt install screentime-client
 sudoedit /etc/screentime/client.toml    # child, device, user, broker, certs
 sudo systemctl restart screentime-client
 ```

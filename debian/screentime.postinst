@@ -15,7 +15,7 @@ set -e
 # down either way.  try-restart therefore does nothing at all here; ask systemd
 # what it thinks instead: enabled means it must be running afterwards.
 if [ "$1" = configure ] && [ -n "$2" ] && [ -d /run/systemd/system ]; then
-	for unit in screentime-client.service screentime-server.service; do
+	for unit in screentime-server.service; do
 		if systemctl is-enabled --quiet "$unit" 2>/dev/null; then
 			systemctl restart "$unit" >/dev/null 2>&1 || true
 		else

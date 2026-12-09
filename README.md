@@ -40,14 +40,19 @@ curl -fsSL https://download.opensuse.org/repositories/home:/poeml/Debian_13/Rele
   | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/home_poeml.gpg > /dev/null
 
 sudo apt update
-sudo apt install screentime
+# The client on a child's machine:
+sudo apt install screentime-client
+# The server, or on any machine that only keeps the account:
+sudo apt install --no-install-recommends screentime
 ```
 
 `Debian_12`, `Debian_13` and `Debian_Unstable` are published; substitute the
 name in **both** lines. If they disagree, `apt` stops with `NO_PUBKEY` — it
 looks up the key in a repository that was never added.
 
-The package contains all four programs. Which one runs is decided by
+The programs are spread over two packages: `screentime` carries the shared
+library, the server and the administrative tools, `screentime-client` the
+client, the pairing tool and its units. Which one runs is decided by
 configuration, not by package choice:
 
 | program | runs on | configured by |
@@ -56,6 +61,7 @@ configuration, not by package choice:
 | `screentime-server` | the house server | `/etc/screentime/server.toml` |
 | `screentime-admin` | the house server, by hand | `--config`, default above |
 | `screentime-client` | each child's machine | `/etc/screentime/client.toml` |
+| `screentime-pair` | each child's machine, once | the pairing code |
 
 A program without its configuration file stays inactive instead of
 crash-looping.
