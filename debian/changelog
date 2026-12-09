@@ -1,3 +1,13 @@
+screentime (0.6.2-1) unstable; urgency=medium
+
+  * Compose credit changes locally; show only the resulting balance and
+    Book/Discard controls. Commit one net adjustment and one credit push.
+  * Preserve drafts through live refreshes and keep exact retry payloads.
+  * Accept bounded five-minute net adjustments with server-side validation.
+  * Keep the existing safety restriction on reductions of open reservations.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Wed, 09 Dec 2026 22:00:00 +0100
+
 screentime (0.6.1-4) unstable; urgency=medium
 
   * Do not install the client on hosts that never asked for it.  0.6.1-2 made

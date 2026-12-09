@@ -176,3 +176,15 @@ are not online presence; an offline lease can still be spent. All actions
 remain server-authoritative. Pending writes and reset confirmations are not
 replaced by polling. The current preview opens one short-lived MQTT RPC per
 child per refresh; batching/persistent connections are future scaling work.
+
+## Composed bookings (0.6.2)
+
+The +/- buttons are local edits, not writes. The new balance is an estimate
+based on the current live reading. Book applies a single signed net change
+(up to 24 hours per operation in five-minute steps), and Discard clears it.
+Drafts survive refreshes of the card. The server still rejects a net debit
+while a reservation is open; subtracting from a positive draft is allowed.
+Permission controls are separate. A failed transport retries the exact
+original booking; the authority remains responsible for clamping debits to
+zero and deduplicating operation IDs. Without JavaScript a signed minutes
+field and Book submit the same operation.

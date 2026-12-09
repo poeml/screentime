@@ -83,6 +83,19 @@ def snapshot(store, child_id, now):
 
 
 
+# A single deliberate booking, in the same five-minute increments as the UI.
+MAX_BOOKING_MINUTES = 1440
+
+
+def booking_minutes(action):
+    if not isinstance(action, str) or not re.fullmatch(r"[+-][1-9][0-9]{0,3}", action):
+        return None
+    minutes = int(action)
+    if abs(minutes) > MAX_BOOKING_MINUTES or minutes % 5:
+        return None
+    return minutes
+
+
 class OpenReservations(StoreError):
     pass
 
@@ -98,9 +111,10 @@ def adjust(store, child_id, operation_id, action, expected=None):
     locally: the device might still be using it. Until the live cancellation protocol
     exists, reject reductions and changes of permission with open leases.
     """
-    if action in ("+5", "+15", "+30"):
-        return store.credit(operation_id, child_id, int(action) * 60, "parent web grant", _timestamp())
-    if action not in ("-5", "-15", "-30", "reset", "pause", "resume"):
+    minutes = booking_minutes(action)
+    if minutes is not None and minutes > 0:
+        return store.credit(operation_id, child_id, minutes * 60, "parent web grant", _timestamp())
+    if minutes is None and action not in ("reset", "pause", "resume"):
         raise StoreError("Unknown web action")
     if action == "reset" and (type(expected) is not int or expected < 0):
         raise StoreError("Reset requires a confirmed balance")

@@ -108,3 +108,10 @@ input:not([type=hidden]) { display: block; width: 100%; padding: .7rem; margin: 
 .live-state { display: block; font-size: .73rem; line-height: 1.25; color: var(--muted); }
 .live-state.stale { color: var(--pause); }
 .balance { font-variant-numeric: tabular-nums; }
+
+.batch-preview { text-align: center; padding: .65rem 0 .4rem; }
+.batch-preview small,.batch-preview strong { display: block; }
+.batch-preview strong { font-size: 1.7rem; color: var(--accent-text); font-variant-numeric: tabular-nums; }
+.batch-preview strong.negative { color: var(--danger); }
+.batch-actions { display: flex; gap: .4rem; margin-top: .35rem; }
+.batch-actions .primary { flex: 1; width: auto; }

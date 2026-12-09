@@ -7,6 +7,8 @@
     "use strict";
     const pending = new WeakMap();
     const readings = new WeakMap();
+    const drafts = new WeakMap();
+    const MAX_MINUTES = 1440;
     const refreshing = new WeakSet();
     const POLL_MS = 10000;
     const STALE_MS = 25000;
@@ -48,7 +50,8 @@
         const value = reading.valid
             ? Math.max(0, Math.floor(reading.available + remaining / 1000 + 0.000001))
             : reading.left;
-        const shown = duration(elapsed < 1 ? reading.left : value);
+        const current = elapsed < 1 ? reading.left : value;
+        const shown = duration(current);
         if (balance.textContent !== shown) balance.textContent = shown;
         const stale = reading.failedAt !== null || age >= STALE_MS;
         status.hidden = false;
@@ -57,6 +60,40 @@
             remaining > 0 ? status.dataset.running :
             spent > 0 ? status.dataset.wait : status.dataset.idle;
         status.classList.toggle("stale", stale);
+        paintDraft(card, current, stale);
+    }
+
+    function initDraft(card, delta = 0) {
+        const form = card.querySelector("[data-batch]");
+        if (!form) return;
+        drafts.set(card, delta);
+        form.querySelector("[data-batch-steps]").hidden = false;
+        form.querySelector("[data-batch-input]").hidden = true;
+        form.querySelector("[name=minutes]").type = "hidden";
+        form.querySelector("[data-discard]").hidden = false;
+        paint(card);
+    }
+
+    function paintDraft(card, current, stale) {
+        const form = card.querySelector("[data-batch]");
+        if (!form || !drafts.has(card)) return;
+        const delta = drafts.get(card);
+        const open = card.dataset.openReservations === "1";
+        const input = form.querySelector("[name=minutes]");
+        input.value = String(delta);
+        form.querySelector("[data-batch-preview]").hidden = !delta;
+        form.querySelector("[data-batch-actions]").hidden = !delta;
+        form.querySelector("[data-new-balance]").textContent = duration(Math.max(0, current + 60 * delta));
+        form.querySelector("[data-new-balance]").classList.toggle("negative", delta < 0);
+        const busy = pending.has(card);
+        form.querySelector("[data-discard]").disabled = busy;
+        form.querySelector("button[value=book]").disabled = busy || stale || !delta || (open && delta < 0);
+        for (const button of form.querySelectorAll("[data-step]")) {
+            const step = Number(button.dataset.step);
+            const next = delta + step;
+            button.disabled = busy || Math.abs(next) > MAX_MINUTES ||
+                (step < 0 && ((open && next < 0) || (current <= 0 && next < 0)));
+        }
     }
 
     function failReading(card) {
@@ -105,8 +142,10 @@
                 newFeedback.textContent = feedback.textContent;
                 newFeedback.classList.toggle("error", feedback.classList.contains("error"));
             }
+            const delta = drafts.get(card) || 0;
             card.replaceWith(next);
             read(next);
+            initDraft(next, delta);
             if (active && active.matches("button[name=action]")) {
                 const target = Array.from(next.querySelectorAll("button[name=action]"))
                     .find(button => button.value === active.value && !button.disabled);
@@ -126,7 +165,7 @@
         for (const card of document.querySelectorAll("[data-account]")) refresh(card);
     }
 
-    for (const card of document.querySelectorAll("[data-account]")) read(card);
+    for (const card of document.querySelectorAll("[data-account]")) { read(card); initDraft(card); }
     setInterval(() => {
         if (document.hidden) return;
         for (const card of document.querySelectorAll("[data-account]")) paint(card);
@@ -169,8 +208,10 @@
             // Preserve the viewport and return keyboard focus to the same
             // control where possible; avoid scrolling a newly focused button.
             const y = window.scrollY, x = window.scrollX;
+            const delta = drafts.get(card) || 0;
             card.replaceWith(next);
             read(next);
+            initDraft(next, job.action === "book" && data.ok ? 0 : delta);
             if (restoreFocus) {
                 const controls = Array.from(next.querySelectorAll("button[name=action]"));
                 const target = controls.find(b => b.value === job.action && !b.disabled)
@@ -200,7 +241,8 @@
         const submitter = event.submitter;
         if (!card || !submitter || submitter.name !== "action") return;
         event.preventDefault();
-        if (pending.has(card)) return;
+        if (pending.has(card) || submitter.disabled) return;
+        if (form.hasAttribute("data-batch") && (!drafts.get(card) || submitter.value !== "book")) return;
         const body = new FormData(form);
         body.set("action", submitter.value);
         // Named controls called "action" shadow HTMLFormElement.action.
@@ -212,6 +254,16 @@
     });
 
     document.addEventListener("click", event => {
+        const step = event.target.closest("[data-step]");
+        const discard = event.target.closest("[data-discard]");
+        if (step || discard) {
+            const control = step || discard;
+            const card = control.closest("[data-account]");
+            if (!card || pending.has(card) || control.disabled) return;
+            drafts.set(card, discard ? 0 : (drafts.get(card) || 0) + Number(step.dataset.step));
+            paint(card);
+            return;
+        }
         const button = event.target.closest("[data-retry]");
         if (!button) return;
         const card = button.closest("[data-account]");

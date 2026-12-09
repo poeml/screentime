@@ -1,5 +1,5 @@
 {% load i18n time_display l10n %}
-<section class="account" id="account-{{ card.child.pk|unlocalize }}" data-account data-refresh-url="{% url 'account_state' card.child.pk %}" data-live-key="{% if card.state %}{{ card.state.blocked|yesno:'1,0' }}:{{ card.state.has_open_leases|yesno:'1,0' }}:{% if card.state.has_open_leases %}{{ card.state.left_seconds|yesno:'1,0' }}{% else %}{{ card.state.left_seconds|unlocalize }}{% endif %}{% else %}missing{% endif %}">
+<section class="account" id="account-{{ card.child.pk|unlocalize }}" data-account data-open-reservations="{% if card.state.has_open_leases %}1{% else %}0{% endif %}" data-refresh-url="{% url 'account_state' card.child.pk %}" data-live-key="{% if card.state %}{{ card.state.blocked|yesno:'1,0' }}:{{ card.state.has_open_leases|yesno:'1,0' }}:{% if card.state.has_open_leases %}{{ card.state.left_seconds|yesno:'1,0' }}{% else %}{{ card.state.left_seconds|unlocalize }}{% endif %}{% else %}missing{% endif %}">
   <div class="account-heading">
     <div><p class="family">{{ card.child.family.name }}</p><h2>{{ card.child.name }}</h2></div>
 
@@ -20,13 +20,26 @@
       </button>
     </form>
   </div>
-  <form method="post" action="{% url 'adjust' card.child.pk %}" data-adjust>
+  <form method="post" action="{% url 'adjust' card.child.pk %}" data-adjust data-batch>
     {% csrf_token %}<input type="hidden" name="operation" value="{{ card.operation }}">
-    <div class="time-buttons" role="group" aria-label="{% trans 'Grant time' %}">
-      {% for minutes in grants %}<button name="action" value="+{{ minutes|unlocalize }}"><strong>+{{ minutes }}</strong> min</button>{% endfor %}
+    <div data-batch-steps hidden>
+      <div class="time-buttons" role="group" aria-label="{% trans 'Grant time' %}">
+        {% for minutes in grants %}<button type="button" data-step="{{ minutes|unlocalize }}"><strong>+{{ minutes }}</strong> min</button>{% endfor %}
+      </div>
+      <div class="time-buttons deductions" role="group" aria-label="{% trans 'Deduct time' %}">
+        {% for minutes in grants %}<button type="button" data-step="-{{ minutes|unlocalize }}"><strong>−{{ minutes }}</strong> min</button>{% endfor %}
+      </div>
     </div>
-    <div class="time-buttons deductions" role="group" aria-label="{% trans 'Deduct time' %}">
-      {% for minutes in grants %}<button name="action" value="-{{ minutes|unlocalize }}"{% if not card.state.left_seconds or card.state.has_open_leases %} disabled{% endif %}><strong>−{{ minutes }}</strong> min</button>{% endfor %}
+    <label data-batch-input>{% trans "Change in minutes" %}
+      <input type="number" name="minutes" value="0" min="{% if card.state.has_open_leases %}0{% else %}-1440{% endif %}" max="1440" step="5" required>
+    </label>
+    <div data-batch-preview hidden class="batch-preview" aria-live="polite">
+      <small>{% trans "New balance" %}</small>
+      <strong data-new-balance></strong>
+    </div>
+    <div class="batch-actions" data-batch-actions>
+      <button type="button" data-discard hidden>{% trans "Discard" %}</button>
+      <button class="primary" name="action" value="book">{% trans "Book" %}</button>
     </div>
   </form>
   <div class="account-tools">

@@ -12,6 +12,7 @@ from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from screentime.store import StoreError
+from screentime.accounts import booking_minutes, MAX_BOOKING_MINUTES
 from . import ledger
 from .models import ChildAccount, ParentPreference
 
@@ -28,11 +29,20 @@ class CreditForm(forms.Form):
 
 class AdjustmentForm(forms.Form):
     operation = forms.UUIDField()
-    action = forms.ChoiceField(choices=[(a, a) for a in ACTIONS])
+    action = forms.CharField(max_length=8)
+    minutes = forms.IntegerField(required=False, min_value=-MAX_BOOKING_MINUTES,
+                                 max_value=MAX_BOOKING_MINUTES)
     expected = forms.IntegerField(required=False, min_value=0)
 
     def clean(self):
         data = super().clean()
+        action = data.get("action")
+        minutes = data.pop("minutes", None)
+        if action == "book" and minutes is not None:
+            action = f"{minutes:+d}"
+            data["action"] = action
+        if action not in ("reset", "pause", "resume") and booking_minutes(action) is None:
+            raise forms.ValidationError(_("Invalid request. No changes were made."))
         if data.get("action") == "reset" and data.get("expected") is None:
             raise forms.ValidationError(_("Confirm the balance before resetting it."))
         return data

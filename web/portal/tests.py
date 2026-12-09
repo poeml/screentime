@@ -107,6 +107,21 @@ class ParentDashboardTests(TestCase):
         from .ledger import snapshot
         return snapshot("one")
 
+    def test_batch_books_one_net_change_and_retries_once(self):
+        self.client.force_login(self.parent)
+        op = uuid.uuid4()
+        self.action("book", op, minutes=85)
+        self.action("book", op, minutes=85)
+        self.action("book", op, minutes=90)
+        self.assertEqual(self.state()["left_seconds"], 5100)
+        self.assertEqual(len(self.state()["entries"]), 1)
+        self.action("book", minutes=-35)
+        self.assertEqual(self.state()["left_seconds"], 3000)
+        for minutes in (0, 7, 1445, -1445, "invalid"):
+            self.action("book", minutes=minutes)
+        self.assertEqual(self.state()["left_seconds"], 3000)
+        self.assertEqual(self.action("book", child=self.other, minutes=85).status_code, 404)
+
     def test_debit_clamps_and_retries_do_not_repeat(self):
         self.client.force_login(self.parent)
         self.action("+15")

@@ -348,3 +348,15 @@ msgstr "Letzter bekannter Stand – Aktualisierung nicht verfügbar"
 
 msgid "Waiting for server update"
 msgstr "Warte auf Serverabgleich"
+
+msgid "Change in minutes"
+msgstr "Änderung in Minuten"
+
+msgid "New balance"
+msgstr "Neues Guthaben"
+
+msgid "Discard"
+msgstr "Verwerfen"
+
+msgid "Book"
+msgstr "Buchen"

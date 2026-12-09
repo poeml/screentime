@@ -97,3 +97,20 @@ class WebRPCTest(unittest.TestCase):
         self.request("adjust", operation="web/test/resume", action="resume")
         self.assertTrue(self.broker.last(topic)["resumed"])
         self.assertFalse(self.broker.last(topic)["blocked"])
+
+
+    def test_batch_credit_is_one_entry_and_one_push(self):
+        from screentime import wire
+        self.request("ensure", name="One")
+        self.store.add_device("d1", "pc", "PC")
+        self.store.authorise("a1", "pc", "one")
+        topic = wire.topic_down("one", "pc")
+        for _ in range(2):
+            self.assertTrue(self.request("adjust", operation="web/test/batch", action="+85")["ok"])
+        self.assertEqual(self.store.balance("one").available, 5100)
+        self.assertEqual(len(self.broker.of(topic)), 1)
+        self.assertEqual(self.broker.last(topic)["credited_s"], 5100)
+        self.assertEqual(len(self.request("snapshot")["data"]["entries"]), 1)
+        for action in ("+0", "+7", "+1445", "-1445", "+005"):
+            self.assertFalse(self.request("adjust", operation="web/test/" + action, action=action)["ok"])
+        self.assertEqual(self.store.balance("one").available, 5100)
