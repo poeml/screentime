@@ -29,7 +29,7 @@ class DaemonTest(unittest.TestCase):
         self.addCleanup(Path(handle.name).unlink)
         return handle.name
 
-    def run_loop(self, answers, sleeps=2, patch=()):
+    def run_loop(self, answers, sleeps=2, patch=(), deny=False):
         """Drive ``client_main`` for a few turns with a scripted logind."""
         said = []
         turns = iter(answers)
@@ -49,6 +49,8 @@ class DaemonTest(unittest.TestCase):
 
             def tick(self):
                 said.append("tick")
+                if deny:
+                    self.locked = True
 
             def goodbye(self):
                 said.append("goodbye")
@@ -69,10 +71,15 @@ class DaemonTest(unittest.TestCase):
             def subscribe(self, topic, handler):
                 pass
 
+            def stop(self):
+                said.append("stop")
+
         slept = []
+        now = [0.0]
 
         def sleep(seconds):
             slept.append(seconds)
+            now[0] += seconds
             if len(slept) >= sleeps:
                 raise Stop()
 
@@ -95,6 +102,7 @@ class DaemonTest(unittest.TestCase):
         patches.set(daemon, "desktop_notifier", lambda user: None)
         patches.set(daemon.signal, "signal", lambda *args: None)
         patches.set(daemon.time, "sleep", sleep)
+        patches.set(daemon.SystemClock, "boottime", lambda self: now[0])
         for owner, name, value in patch:
             patches.set(owner, name, value)
         try:
@@ -126,6 +134,20 @@ class DaemonTest(unittest.TestCase):
         session = SimpleNamespace(id="3", user="ada")
         said, _ = self.run_loop([session, None])
         self.assertIn("goodbye", said)
+
+
+    def test_denied_dry_run_closes_link_and_backs_off(self):
+        session = SimpleNamespace(id="3", user="ada")
+        said, _ = self.run_loop([session] * 35, sleeps=35, deny=True)
+        self.assertEqual(said.count("new"), 2)
+        self.assertEqual(said.count("stop"), 2)
+
+    def test_new_session_does_not_inherit_dry_run_backoff(self):
+        one = SimpleNamespace(id="3", user="ada")
+        two = SimpleNamespace(id="4", user="ada")
+        said, _ = self.run_loop([one, None, two], sleeps=3, deny=True)
+        self.assertEqual(said.count("new"), 2)
+        self.assertEqual(said.count("stop"), 2)
 
 
 class ActiveSessionTest(unittest.TestCase):

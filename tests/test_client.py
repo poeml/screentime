@@ -139,6 +139,17 @@ class ClientTest(unittest.TestCase):
         self.assertTrue(self.client.locked)
         self.assertEqual(self.locked, ["no time left"])
 
+    def test_duplicate_lock_and_late_grant_are_terminal(self):
+        self.client.tick()
+        refusal = lease(action="lock", remaining=0.0, granted=0.0, available=0.0, lease=None)
+        for _ in range(10):
+            self.deliver(refusal)
+        self.deliver(lease())
+        self.client.tick()
+        self.assertEqual(self.locked, ["no time left"])
+        self.assertTrue(self.client.locked)
+        self.assertIsNone(self.client.deadline)
+
     def test_a_lapsed_lease_locks_without_asking(self):
         self.client.tick()
         self.deliver(lease(remaining=60.0, granted=60.0))

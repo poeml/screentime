@@ -77,3 +77,40 @@ class SignerTest(unittest.TestCase):
             self.assertNotIn(PRINCIPAL, fragments[-1])
             with self.assertRaises(ValueError):
                 pair_signer.handle(data, base, refresh)
+
+
+class PairPreflightTest(unittest.TestCase):
+    def test_legacy_config_rejected_before_any_prompt(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from screentime import pair_client
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root)
+            (base / "client.toml").write_text("")
+            with patch.object(pair_client, "ROOT", base), \
+                 patch.object(pair_client.os, "geteuid", return_value=0), \
+                 patch.object(pair_client.os, "umask"), \
+                 patch("builtins.input") as login, \
+                 patch.object(pair_client.getpass, "getpass") as code:
+                with self.assertRaisesRegex(ValueError, "Existing legacy"):
+                    pair_client.pair(SimpleNamespace(user=None))
+                login.assert_not_called()
+                code.assert_not_called()
+
+    def test_existing_login_rejected_before_code_prompt(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from screentime import pair_client
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root)
+            pair = base / "pairs" / ("zf-pair-" + "a" * 32)
+            pair.mkdir(parents=True)
+            (pair / "client.toml").write_text('[client]\nuser="ada"\n')
+            with patch.object(pair_client, "ROOT", base), \
+                 patch.object(pair_client.os, "geteuid", return_value=0), \
+                 patch.object(pair_client.os, "umask"), \
+                 patch.object(pair_client.pwd, "getpwnam", return_value=SimpleNamespace(pw_uid=1000)), \
+                 patch.object(pair_client.getpass, "getpass") as code:
+                with self.assertRaisesRegex(ValueError, "already configured"):
+                    pair_client.pair(SimpleNamespace(user="ada"))
+                code.assert_not_called()

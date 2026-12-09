@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import logging
 import secrets
+from threading import Lock
 from typing import Any, Callable, Protocol
 
 from . import wire
@@ -133,6 +134,7 @@ class Client:
         self.lease_started = 0.0
         self.available = 0.0
         self.locked = False
+        self._lock_guard = Lock()
 
         self._pending_id: str | None = None
         self._pending_at: float = 0.0
@@ -201,6 +203,14 @@ class Client:
 
     # -- the loop ----------------------------------------------------------
 
+    def _lock_once(self, reason: str) -> None:
+        # The daemon tick and the MQTT callback run on different threads.
+        with self._lock_guard:
+            if self.locked:
+                return
+            self.locked = True
+        self._lock_hook(reason)
+
     def tick(self) -> None:
         """One pass: ask for time, renew, or expire.  Call this every second."""
         now = self.clock.boottime()
@@ -210,8 +220,7 @@ class Client:
             # The lease ran out with no answer.  That is not a server refusal,
             # it is simply the end of what was granted, and it ends the session
             # exactly as a lock would — the child was told when it started.
-            self.locked = True
-            self._lock_hook("grant expired")
+            self._lock_once("grant expired")
             return
 
         self._check_notifications(now)
@@ -224,8 +233,7 @@ class Client:
                 # failure" case: that promise is about a deadline already
                 # held.  Before the first grant, waiting forever would mean
                 # free use for anyone who can keep the broker away.
-                self.locked = True
-                self._lock_hook("no answer to the first hello in 30s")
+                self._lock_once("no answer to the first hello in 30s")
             else:
                 self._ask(wire.HELLO, now)
         elif not self.no_more_time and self.remaining() <= self.chunk * RENEW_FRACTION:
@@ -375,6 +383,8 @@ class Client:
             self.on_lease(message)
 
     def on_lease(self, message: dict[str, Any]) -> None:
+        if self.locked:
+            return  # terminal for this instance, even on duplicate delivery
         # A duplicate of the reply already applied: QoS 1 may deliver it
         # twice, and applying "renewed" twice would move the deadline again.
         reply_id = message.get("id")
@@ -389,8 +399,8 @@ class Client:
         remaining = wire.seconds(message.get("remaining_s"), "remaining_s")
 
         if action == wire.LOCK and remaining <= 0:
-            self.locked = True
-            self._lock_hook("no time left" if not message.get("available_s") else "refused")
+            self._last_reply_id = reply_id if isinstance(reply_id, str) else None
+            self._lock_once("no time left" if not message.get("available_s") else "refused")
             return
         if action == wire.LOCK:
             # The server refused a renewal but named a deadline in the

@@ -35,6 +35,8 @@ from .store import Store
 
 log = logging.getLogger("screentime")
 
+DRY_RUN_RETRY_SECONDS = 30.0
+
 
 class SystemClock:
     """The real clocks, in the shape the lease code expects."""
@@ -179,7 +181,23 @@ def client_main(argv: list[str] | None = None) -> int:
         enforce.lock_session(session.id)
 
     client: Client | None = None
+    link: MqttLink | None = None
+    denied_session: str | None = None
+    retry_at = 0.0
+    dry_run = args.dry_run or not config.enforce
     stopping = False
+
+    def close_client():
+        nonlocal client, link, known_session
+        try:
+            if client is not None:
+                client.goodbye()
+        finally:
+            if link is not None:
+                link.stop()
+            client = None
+            link = None
+            known_session = None
 
     def stop(*_):
         nonlocal stopping
@@ -218,20 +236,26 @@ def client_main(argv: list[str] | None = None) -> int:
 
         if session is None:
             if client is not None:
-                client.goodbye()
+                close_client()
                 log.info("session ended, client stopped")
-                client = None
+            denied_session = None
             time.sleep(2)
             continue
 
+        if dry_run and denied_session == session.id and clock.boottime() < retry_at:
+            time.sleep(1)
+            continue
         if client is None or client.session != session.id:
             if client is not None:
-                client.goodbye()
+                close_client()
+            denied_session = None
             link = MqttLink(_broker(config.broker))
             try:
                 link.connect()
                 link.loop_start()
             except (MqttUnavailable, OSError) as exc:
+                link.stop()
+                link = None
                 # Retried every ten seconds; reported like the client's failing
                 # sends, so an outage that lasts an evening is a handful of
                 # lines rather than one every ten seconds.
@@ -268,13 +292,14 @@ def client_main(argv: list[str] | None = None) -> int:
 
         client.tick()
         if client.locked:
-            log.info("client locked, waiting for the session to end")
-            client = None
-            known_session = None
+            log.info("client denied further use; closing MQTT link")
+            if dry_run:
+                denied_session = session.id
+                retry_at = clock.boottime() + DRY_RUN_RETRY_SECONDS
+            close_client()
         time.sleep(1)
 
-    if client is not None:
-        client.goodbye()
+    close_client()
     return 0
 
 

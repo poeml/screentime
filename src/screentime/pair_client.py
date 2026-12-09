@@ -53,29 +53,39 @@ def redeem(url, code, csr):
     return data
 
 
+def check_legacy():
+    if (ROOT / "client.toml").exists():
+        raise ValueError("Existing legacy client.toml; stop and migrate that client explicitly first")
+
+
+def check_login(pairs, user):
+    for cfg in pairs.glob("zf-pair-*/client.toml"):
+        with cfg.open("rb") as stream:
+            current = tomllib.load(stream)
+        if current["client"]["user"] == user:
+            raise ValueError("This Linux login is already configured; do not run two clients for it")
+
+
 def pair(args):
     if os.geteuid() != 0:
         raise ValueError("Run screentime-pair as root")
     os.umask(0o077)
+    check_legacy()  # before asking even for the login
     user = args.user or input("Local Linux login of the child: ").strip()
     if not user or pwd.getpwnam(user).pw_uid < 1000:
         raise ValueError("Select an existing, non-system Linux account")
-    code = getpass.getpass("Pairing code: ").strip()
-    if not re.fullmatch(r"[A-Za-z0-9_-]{32}", code):
-        raise ValueError("Invalid pairing code")
     ROOT.mkdir(mode=0o755, exist_ok=True)
     pairs = ROOT / "pairs"
     pairs.mkdir(mode=0o700, exist_ok=True)
     with (pairs / ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        # Do not silently change a computer that is already using bramble.
-        if (ROOT / "client.toml").exists():
-            raise ValueError("Existing legacy client.toml; stop and migrate that client explicitly first")
-        for cfg in pairs.glob("zf-pair-*/client.toml"):
-            with cfg.open("rb") as stream:
-                current = tomllib.load(stream)
-            if current["client"]["user"] == user:
-                raise ValueError("This Linux login is already configured; do not run two clients for it")
+        # Repeat under the lock, so concurrent pairing cannot create two
+        # clients for the same login. Only ask for a code after preflight.
+        check_legacy()
+        check_login(pairs, user)
+        code = getpass.getpass("Pairing code: ").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{32}", code):
+            raise ValueError("Invalid pairing code")
         pending = pairs / (".pending-" + hashlib.sha256(code.encode()).hexdigest())
         pending.mkdir(mode=0o700, exist_ok=True)
         meta = pending / "request.json"
