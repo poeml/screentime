@@ -14,18 +14,21 @@ Package: screentime
 Architecture: all
 Depends: ${misc:Depends}, ${python3:Depends}, python3-paho-mqtt, openssl, ca-certificates
 # The client lives in its own package so that a host which only keeps the
-# account or serves the parent portal does not need dbus-next.  It is
-# recommended rather than depended upon, because every installation before
-# 0.6.1-2 had the client in this package: without the recommendation an upgrade
-# would silently remove a running client and stop enforcement.  A server-only
-# host opts out with --no-install-recommends.
+# account or serves the parent portal does not need dbus-next.
+#
+# It is only *suggested*, never recommended: apt installs Recommends by
+# default, so 0.6.1-2 recommend it and every server-only host pulled the client
+# in on a plain apt upgrade.  Suggests keeps the hint visible in apt show
+# without installing anything.  Hosts that had the client before the split
+# need one explicit "apt install screentime-client" -- see debian/NEWS.
 # Until 0.2.0 the probe carried its own copy of the module; this package now
 # carries the only copy.  Without these two lines dpkg refuses to unpack with
 # "trying to overwrite ... which is also in package screentime-probe", which is
 # exactly what happened on the first machine that tried the upgrade.
 Replaces: screentime-probe (<< 0.2.0)
 Breaks: screentime-probe (<< 0.2.0)
-Recommends: systemd, screentime-client
+Recommends: systemd
+Suggests: screentime-client
 Description: device-spanning screen time credits
  Part of the ScreenTime project: a child's screen time is one budget that
  follows the child from machine to machine.

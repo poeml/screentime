@@ -1,0 +1,26 @@
+screentime (0.6.1-4) unstable; urgency=medium
+
+  The client has its own package: screentime-client
+
+  The enforcement client, its systemd units and the screentime-pair tool
+  moved out of the screentime package into screentime-client.  A host that
+  only keeps the account or serves the parent portal no longer needs
+  python3-dbus-next.
+
+  Machines that run the client need one explicit install step.  In 0.6.1-2
+  and 0.6.1-3 the client was pulled in as a Recommends, which apt also does
+  on a host that never wanted it: 0.6.1-4 turns that into a Suggests, so
+  nothing is pulled in by itself any more.
+
+  On a machine where the client runs (the child's machine), do this once:
+
+      sudo apt install screentime-client
+      sudo apt-mark manual screentime-client
+
+  The second line matters.  If the client arrived as a Recommends, apt
+  marked it as automatically installed; without the mark a later
+  "apt autoremove" would remove it and stop enforcement.  On all other
+  machines nothing is needed; if the client was already removed, it stays
+  removed.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Wed, 09 Dec 2026 21:30:00 +0100

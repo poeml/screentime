@@ -1,3 +1,15 @@
+screentime (0.6.1-4) unstable; urgency=medium
+
+  * Do not install the client on hosts that never asked for it.  0.6.1-2 made
+    screentime recommend screentime-client, but apt installs Recommends by
+    default, so a plain "apt upgrade" on a server-only host pulled the client
+    in.  It is a Suggests now: visible in "apt show", installed by nobody.
+  * Document the one-time install on machines that run the client, including
+    "apt-mark manual": a client that arrived as a Recommends is marked
+    automatically installed and a later autoremove would take it away.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Wed, 09 Dec 2026 21:30:00 +0100
+
 screentime (0.6.1-3) unstable; urgency=medium
 
   * Fix a packaging regression from 0.6.1-2: debhelper was no longer told the
