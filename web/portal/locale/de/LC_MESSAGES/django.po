@@ -318,3 +318,15 @@ msgstr "Code und lokalen Linux-Benutzernamen des Kindes eingeben. Bei gemeinsam 
 
 msgid "Pairing initially runs without screen locking; it still measures and charges time."
 msgstr "Die Kopplung startet zunächst ohne Bildschirmsperre. Zeit wird trotzdem erfasst und abgebucht."
+
+msgid "Revocation not confirmed. Retry revocation."
+msgstr "Widerruf nicht bestätigt. Bitte erneut widerrufen."
+
+msgid "Access revoked. Outstanding offline time may last until its deadline."
+msgstr "Zugriff widerrufen. Bereits reservierte Offline-Zeit kann bis zum Ablauf weiterlaufen."
+
+msgid "Revoke access"
+msgstr "Zugriff widerrufen"
+
+msgid "Outstanding offline time may last until its deadline."
+msgstr "Bereits reservierte Offline-Zeit kann bis zum Ablauf weiterlaufen."

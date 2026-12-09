@@ -131,23 +131,41 @@ def adjust(store, child_id, operation_id, action, expected=None):
 
 
 
-def register_device(store, child_id, device_id, name):
-    """Provision one authorized pair atomically, idempotent on retry."""
+
+def _device_identity(device_id, principal):
     if not isinstance(device_id, str) or not re.fullmatch(r"zf-dev-[0-9a-f]{32}", device_id):
         raise StoreError("Invalid managed device ID")
+    if not isinstance(principal, str) or not re.fullmatch(r"zf-pair-[0-9a-f]{32}", principal):
+        raise StoreError("Invalid credential ID")
+
+
+def register_device(store, child_id, device_id, name, principal):
+    """One idempotent authorization per credential. Never revive a revoked one."""
+    _device_identity(device_id, principal)
     if not isinstance(name, str) or not name.strip() or len(name) > 100:
         raise StoreError("Invalid device name")
-    store._begin()
-    try:
+    def body():
         store._require_child(child_id)
+        if store._conn.execute("SELECT 1 FROM commands WHERE operation_id = ?",
+                               ("web/device-revoke/" + principal,)).fetchone():
+            raise StoreError("Credential already revoked")
         store._conn.execute(
             "INSERT INTO devices (device_id, display_name) VALUES (?, ?) "
             "ON CONFLICT(device_id) DO NOTHING", (device_id, name))
         store._conn.execute(
             "INSERT INTO device_children (device_id, child_id) VALUES (?, ?) "
             "ON CONFLICT(device_id, child_id) DO NOTHING", (device_id, child_id))
-        store._conn.execute("COMMIT")
-    except BaseException:
-        store._conn.execute("ROLLBACK")
-        raise
-    return {"device_id": device_id, "child_id": child_id}
+        return {"device_id": device_id, "child_id": child_id}
+    return store._mutate("web/device-register/" + principal,
+                         {"child": child_id, "device": device_id}, body)
+
+
+def revoke_device(store, child_id, device_id, principal):
+    """Refuse future renewals; never release an outstanding offline lease."""
+    _device_identity(device_id, principal)
+    def body():
+        store._conn.execute("DELETE FROM device_children WHERE device_id = ? AND child_id = ?",
+                            (device_id, child_id))
+        return {"device_id": device_id, "child_id": child_id}
+    return store._mutate("web/device-revoke/" + principal,
+                         {"child": child_id, "device": device_id}, body)

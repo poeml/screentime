@@ -57,6 +57,7 @@ class DeviceAccess(models.Model):
     csr_hash = models.CharField(max_length=64, blank=True, default="")
     issued_at = models.DateTimeField(null=True, blank=True)
     revoked = models.BooleanField(default=False)
+    revocation_confirmed = models.BooleanField(default=False)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["device", "child"], name="one_device_child_access")]

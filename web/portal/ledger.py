@@ -53,7 +53,13 @@ def adjust(child_id, operation_id, action, expected=None):
         return accounts.adjust(store, child_id, operation_id, action, expected)
 
 
-def register_device(child_id, device_id, name):
+def register_device(child_id, device_id, name, principal):
     if settings.SCREENTIME_AUTHORITY != "mqtt":
         raise StoreError("Device pairing requires the MQTT authority")
-    return _call("register_device", child_id, device=device_id, name=name)
+    return _call("register_device", child_id, device=device_id, name=name, principal=principal)
+
+
+def revoke_device(child_id, device_id, principal):
+    if settings.SCREENTIME_AUTHORITY != "mqtt":
+        raise StoreError("Device pairing requires the MQTT authority")
+    return _call("revoke_device", child_id, device=device_id, principal=principal)

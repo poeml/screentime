@@ -22,7 +22,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
 from screentime.store import StoreError
-from screentime.pair_signer import request_certificate
+from screentime.pair_signer import request_certificate, revoke_certificate
 from . import ledger
 from .families import own_families
 from .models import ChildAccount, Device, DeviceAccess
@@ -126,13 +126,19 @@ def issue_code(request, pk):
         return redirect("devices")
     with transaction.atomic():
         access = get_object_or_404(scoped_access(request.user).select_for_update(of=("self",)), pk=pk)
-        if access.device.family_id != access.child.family_id or access.revoked or access.csr_hash:
+        if access.device.family_id != access.child.family_id or (access.revoked and not access.revocation_confirmed) or (access.csr_hash and not access.revoked):
             messages.error(request, _("This access has already been claimed."))
             return redirect("devices")
+        if access.revocation_confirmed:
+            access.credential = uuid.uuid4()
+            access.csr_hash = ""
+            access.issued_at = None
+            access.revoked = access.revocation_confirmed = False
         code = secrets.token_urlsafe(24)
         access.code_hash = digest(code)
         access.expires_at = timezone.now() + timedelta(minutes=15)
-        access.save(update_fields=["code_hash", "expires_at"])
+        access.save(update_fields=["code_hash", "expires_at", "credential", "csr_hash",
+                                   "issued_at", "revoked", "revocation_confirmed"])
     response = render(request, "portal/pair_code.html", {"access": access, "code": code})
     response["Referrer-Policy"] = "no-referrer"
     return response
@@ -177,7 +183,7 @@ def redeem(request):
             if access.revoked or access.expires_at <= timezone.now() or access.csr_hash != fingerprint:
                 return JsonResponse({"error": "invalid_or_expired_code"}, status=404)
             child_id, device_id = access.child.ledger_child_id, access.device.ledger_id
-            ledger.register_device(child_id, device_id, access.device.name)
+            ledger.register_device(child_id, device_id, access.device.name, access.principal)
             bundle = request_certificate(settings.SCREENTIME_PAIR_SOCKET,
                                          access.principal, child_id, device_id, csr)
             if access.issued_at is None:
@@ -190,3 +196,36 @@ def redeem(request):
     return JsonResponse({"v": 1, "child": child_id, "device": device_id,
                          "principal": access.principal, "host": broker["host"], "port": broker["port"],
                          "certificate": bundle["certificate"], "ca": bundle["ca"]})
+
+
+@never_cache
+@login_required
+@require_POST
+def revoke_access(request, pk):
+    if not enabled():
+        messages.error(request, _("Device pairing is not enabled on this server."))
+        return redirect("devices")
+    # Persist the refusal before remote operations, including across failures.
+    with transaction.atomic():
+        access = get_object_or_404(scoped_access(request.user).select_for_update(of=("self",)), pk=pk)
+        if access.device.family_id != access.child.family_id:
+            return JsonResponse({"error": "invalid_access"}, status=404)
+        access.revoked = True
+        access.code_hash = ""
+        access.save(update_fields=["revoked", "code_hash"])
+    try:
+        with transaction.atomic():
+            access = DeviceAccess.objects.select_for_update().get(pk=pk)
+            if access.revocation_confirmed or not access.revoked:
+                return redirect("devices")
+            ledger.revoke_device(access.child.ledger_child_id, access.device.ledger_id, access.principal)
+            revoke_certificate(settings.SCREENTIME_PAIR_SOCKET, access.principal,
+                               access.child.ledger_child_id, access.device.ledger_id)
+            access.revocation_confirmed = True
+            access.save(update_fields=["revocation_confirmed"])
+    except (StoreError, OSError, ValueError, RuntimeError):
+        log.exception("Revocation not confirmed for access %s", pk)
+        messages.error(request, _("Revocation not confirmed. Retry revocation."))
+    else:
+        messages.success(request, _("Access revoked. Outstanding offline time may last until its deadline."))
+    return redirect("devices")

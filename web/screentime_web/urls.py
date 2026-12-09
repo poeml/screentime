@@ -22,6 +22,7 @@ urlpatterns = [
     path("devices/family/<int:pk>/add/", devices.create, name="create_device"),
     path("devices/<int:pk>/access/", devices.add_access, name="add_device_access"),
     path("devices/access/<int:pk>/code/", devices.issue_code, name="issue_pair_code"),
+    path("devices/access/<int:pk>/revoke/", devices.revoke_access, name="revoke_device_access"),
     path("api/v1/pair/", devices.redeem, name="redeem_pair_code"),
     path("i18n/", include("django.conf.urls.i18n")),
     path("children/<int:pk>/adjust/", views.adjust, name="adjust"),

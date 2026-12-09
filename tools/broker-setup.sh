@@ -95,7 +95,9 @@ cmd_client() {
     # "server" and "homeassistant" are not devices: their rights come from the
     # fixed blocks at the top of the ACL, and they are named in it already.
     local principal=no
-    case "$id" in server|homeassistant) principal=yes;; esac
+    case "$id" in server|homeassistant) principal=yes;;
+        zeitfarm-web-authority|zf-pair-*) die "reserved managed service identity";;
+    esac
     if [ "$principal" = no ]; then
         [ -n "$CHILD" ] || die "client needs --child (whose time this device spends)"
         [ -n "$DEVICE" ] || die "client needs --device (the name in the topic, e.g. laptop)"
@@ -131,6 +133,7 @@ cmd_client() {
 cmd_revoke() {
     local id=${1:-}
     [ -n "$id" ] || die "revoke needs an identity"
+    case "$id" in zf-pair-*) die "managed device: revoke through the web portal";; esac
     rm -f "$DIR/private/$id.key" "$DIR/$id.key"
     if [ -f "$DIR/private/$id.crt" ]; then
         mv "$DIR/private/$id.crt" "$DIR/private/$id.crt.revoked"
@@ -187,12 +190,19 @@ topic write screentime/v1/+/+/down
 topic write screentime/v1/+/state
 topic read  screentime/v1/+/cmd
 topic write screentime/v1/+/ack
+topic read  screentime/web/v1/request/+
+topic write screentime/web/v1/reply/+
 
 # Home Assistant commands and observes, nothing else.
 user homeassistant
 topic write screentime/v1/+/cmd
 topic read  screentime/v1/+/ack
 topic read  screentime/v1/+/state
+
+# Dedicated web authority; no device certificate has this identity.
+user zeitfarm-web-authority
+topic write screentime/web/v1/request/+
+topic read screentime/web/v1/reply/+
 ACL
         # One block per device certificate.  A device speaks only for itself:
         # its own /up and /down, never a sibling's, never /cmd.
@@ -204,6 +214,7 @@ ACL
                     "$cn" "$child" "$device" "$child" "$device"
             done <"$DIR/devices"
         fi
+        python3 -m screentime.pair_signer --acl-fragment "$DIR"
     } >"$DIR/acl"
     # Not world-readable, but the broker user must still be able to read it:
     # 640 root:mosquitto, the same rule as the key file.
@@ -418,6 +429,15 @@ done
 if [ "$CMD" = install ]; then
     die "there is no 'install' command.  To install the service and the server's own identity:
     screentime-broker-setup init --host <dns-name> --install"
+fi
+
+if [ "$CMD" = init ]; then
+    install -d -m 755 "$DIR"
+fi
+# Same lock as the local signer, including during CA/ACL initialization.
+if [ -d "$DIR" ]; then
+    exec 9>>"$DIR/.pairing.lock"
+    flock -x 9
 fi
 
 case "$CMD" in

@@ -104,3 +104,7 @@ if SCREENTIME_AUTHORITY == "mqtt":
     }
     if not all(SCREENTIME_WEB_BROKER.values()) or not 1 <= SCREENTIME_WEB_BROKER["port"] <= 65535:
         raise RuntimeError("MQTT authority requires host, port, CA, certificate and key")
+
+SCREENTIME_PAIR_SOCKET = CONFIG.get("PAIR_SOCKET", "")
+if SCREENTIME_PAIR_SOCKET and not Path(SCREENTIME_PAIR_SOCKET).is_absolute():
+    raise RuntimeError("PAIR_SOCKET must be an absolute local Unix socket path")

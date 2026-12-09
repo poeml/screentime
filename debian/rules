@@ -27,6 +27,8 @@ override_dh_auto_install:
 	install -m 644 src/screentime/*.py \
 		debian/screentime/usr/lib/python3/dist-packages/screentime/
 	install -D -m 755 debian/bin/screentime-client debian/screentime/usr/bin/screentime-client
+	install -D -m 755 debian/bin/screentime-pair debian/screentime/usr/bin/screentime-pair
+	install -D -m 644 debian/screentime-client@.service debian/screentime/usr/lib/systemd/system/screentime-client@.service
 	install -D -m 755 debian/bin/screentime-server debian/screentime/usr/bin/screentime-server
 	install -D -m 755 debian/bin/screentime-probe debian/screentime-probe/usr/bin/screentime-probe
 	# The broker setup script runs once, on the internet-facing host, and is
@@ -59,13 +61,15 @@ override_dh_auto_install:
 	install -D -m 644 web/README.md debian/screentime/usr/share/doc/screentime/web/README.md
 	install -D -m 644 web/deployment.md debian/screentime/usr/share/doc/screentime/web/deployment.md
 	install -D -m 644 web/deployment.md debian/screentime-web/usr/share/doc/screentime-web/deployment.md
+	install -D -m 644 debian/screentime-pair-sign.socket debian/screentime-web/usr/lib/systemd/system/screentime-pair-sign.socket
+	install -D -m 644 debian/screentime-pair-sign@.service debian/screentime-web/usr/lib/systemd/system/screentime-pair-sign@.service
 	install -d debian/screentime-web/usr/share/doc/screentime-web/examples
 	install -m 644 web/deployment/* debian/screentime-web/usr/share/doc/screentime-web/examples/
 
 override_dh_auto_test:
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
 	PYTHONPATH=src python3 web/manage.py test portal --settings=screentime_web.test_settings
-	PYTHONPATH=src:tests python3 -m unittest test_web_rpc test_server
+	PYTHONPATH=src:tests python3 -m unittest test_web_rpc test_server test_pairing
 endif
 
 # Directories the daemons expect are created by systemd-tmpfiles, so a stopped

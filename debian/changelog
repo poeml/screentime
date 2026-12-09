@@ -1,3 +1,14 @@
+screentime (0.5.8-1) unstable; urgency=medium
+
+  * Family-scoped device inventory, per-child access, short-lived
+    pairing codes and retryable revocation.
+  * Add HTTPS enrollment with local key generation, restricted CA
+    signer socket, persistent per-pair ACLs and separate client units.
+  * Keep legacy clients and existing MQTT device protocol unchanged.
+    Pairing is explicitly enabled; new clients default to dry-run.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Wed, 09 Dec 2026 18:00:00 +0100
+
 screentime (0.5.7-1) unstable; urgency=medium
 
   * Experimental opt-in MQTT authority: share account operations with the

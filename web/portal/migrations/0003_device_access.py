@@ -21,6 +21,7 @@ class Migration(migrations.Migration):
             ("csr_hash", models.CharField(blank=True, default="", max_length=64)),
             ("issued_at", models.DateTimeField(blank=True, null=True)),
             ("revoked", models.BooleanField(default=False)),
+            ("revocation_confirmed", models.BooleanField(default=False)),
             ("device", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="accesses", to="portal.device")),
             ("child", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to="portal.childaccount")),
         ]),

@@ -5,14 +5,14 @@ Maintainer: Dr. Peter Pöml <peter@poeml.de>
 # python3-psycopg2 is a runtime dependency of the web package, but the
 # build-time tests start manage.py with the real settings module, which names
 # the PostgreSQL backend; without the module that import fails the build.
-Build-Depends: debhelper-compat (= 13), dh-python, python3-all, python3-django (>= 3:4.2), python3-psycopg2, gettext
+Build-Depends: debhelper-compat (= 13), dh-python, python3-all, python3-django (>= 3:4.2), python3-psycopg2, gettext, openssl
 Standards-Version: 4.7.0
 Rules-Requires-Root: no
 Homepage: https://github.com/poeml/screentime
 
 Package: screentime
 Architecture: all
-Depends: ${misc:Depends}, ${python3:Depends}, python3-paho-mqtt
+Depends: ${misc:Depends}, ${python3:Depends}, python3-paho-mqtt, openssl, ca-certificates
 # libnotify-bin (notify-send) puts the countdown on the child's screen;
 # without it the warnings only go to the journal.
 # Until 0.2.0 the probe carried its own copy of the module; this package now

@@ -177,6 +177,12 @@ class LeaseKeeper:
         deterministic ids, so a heartbeat repeated after a lost reply cannot
         reserve twice.
         """
+        # Check the pairing even when a lease exists or an operation is replayed.
+        # Revocation must not free a still usable offline reservation.
+        if not self.store._conn.execute(
+                "SELECT 1 FROM device_children WHERE child_id = ? AND device_id = ?",
+                (child_id, device_id)).fetchone():
+            raise NotAuthorised(f"{child_id} may not use {device_id}")
         now = self.clock.boottime()
         lease = self._open_lease(child_id, device_id, session)
 
