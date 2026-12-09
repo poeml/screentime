@@ -1,0 +1,79 @@
+"""Pairing authority, actual OpenSSL issuance, ACL and tombstone regressions."""
+import tempfile
+from pathlib import Path
+import subprocess
+import unittest
+
+from screentime import accounts, pair_signer
+from screentime.store import Store, NotAuthorised, StoreError
+from screentime.protocol import LeaseKeeper
+from test_protocol import FakeClock
+
+DEVICE = "zf-dev-" + "a" * 32
+PRINCIPAL = "zf-pair-" + "b" * 32
+
+
+class PairAuthorityTest(unittest.TestCase):
+    def test_register_shared_device_and_revoke_without_refunding(self):
+        with Store() as store:
+            store.migrate()
+            store.add_child("c1", "one", "One")
+            store.add_child("c2", "two", "Two")
+            store.credit("credit", "one", 3600, "test", "2026-12-09T12:00:00Z")
+            accounts.register_device(store, "one", DEVICE, "PC", PRINCIPAL)
+            accounts.register_device(store, "one", DEVICE, "PC", PRINCIPAL)
+            accounts.register_device(store, "two", DEVICE, "PC", "zf-pair-" + "c"*32)
+            keeper = LeaseKeeper(store, FakeClock())
+            keeper.keep_alive("grant", "one", DEVICE, "s1")
+            reserved = store.balance("one").reserved
+            accounts.revoke_device(store, "one", DEVICE, PRINCIPAL)
+            accounts.register_device(store, "one", DEVICE, "PC", PRINCIPAL)  # old replay
+            self.assertEqual(store.balance("one").reserved, reserved)
+            with self.assertRaises(NotAuthorised):
+                keeper.keep_alive("next", "one", DEVICE, "s1")
+            self.assertEqual(accounts.snapshot(store, "one", 0)["devices"], [])
+            self.assertEqual(len(accounts.snapshot(store, "two", 0)["devices"]), 1)
+
+    def test_revoke_before_registration_prevents_late_creation(self):
+        with Store() as store:
+            store.migrate()
+            store.add_child("c1", "one", "One")
+            accounts.revoke_device(store, "one", DEVICE, PRINCIPAL)
+            with self.assertRaises(StoreError):
+                accounts.register_device(store, "one", DEVICE, "PC", PRINCIPAL)
+
+
+class SignerTest(unittest.TestCase):
+    def test_signing_overrides_csr_identity_and_preserves_acl(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root)
+            (base / "private").mkdir()
+            def openssl(*args):
+                return subprocess.run(["openssl", *map(str, args)], check=True,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
+            openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                    "-subj", "/CN=Test CA", "-addext", "basicConstraints=critical,CA:TRUE",
+                    "-keyout", base/"private/ca.key", "-out", base/"ca.crt")
+            openssl("req", "-new", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=server",
+                    "-addext", "basicConstraints=critical,CA:TRUE",
+                    "-keyout", base/"key", "-out", base/"csr")
+            csr = (base/"csr").read_text()
+            data = {"action": "issue", "principal": PRINCIPAL, "child": "one",
+                    "device": DEVICE, "csr": csr}
+            fragments = []
+            refresh = lambda base: fragments.append(pair_signer.acl_fragment(base))
+            reply = pair_signer.handle(data, base, refresh)
+            self.assertEqual(reply, pair_signer.handle(data, base, refresh))
+            (base/"cert").write_text(reply["certificate"])
+            subject = openssl("x509", "-in", base/"cert", "-noout", "-subject").decode()
+            self.assertIn(PRINCIPAL, subject)
+            self.assertNotIn("CN = server", subject)
+            openssl("verify", "-purpose", "sslclient", "-CAfile", base/"ca.crt", base/"cert")
+            self.assertIn("topic write screentime/v1/one/" + DEVICE + "/up", fragments[-1])
+            self.assertNotIn("/cmd", fragments[-1])
+            with self.assertRaises(ValueError):
+                pair_signer.handle(dict(data, csr=csr+"\n"), base, refresh)
+            pair_signer.handle(dict(data, action="revoke"), base, refresh)
+            self.assertNotIn(PRINCIPAL, fragments[-1])
+            with self.assertRaises(ValueError):
+                pair_signer.handle(data, base, refresh)

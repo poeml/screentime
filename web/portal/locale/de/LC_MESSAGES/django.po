@@ -330,3 +330,9 @@ msgstr "Zugriff widerrufen"
 
 msgid "Outstanding offline time may last until its deadline."
 msgstr "Bereits reservierte Offline-Zeit kann bis zum Ablauf weiterlaufen."
+
+msgid "This access has changed. Reload the page."
+msgstr "Diese Berechtigung wurde geändert. Bitte die Seite neu laden."
+
+msgid "The client is not started automatically. When started, it measures and charges time, but screen locking is disabled."
+msgstr "Der Client wird nicht automatisch gestartet. Nach dem Start erfasst und bucht er Zeit ab, sperrt den Bildschirm aber noch nicht."

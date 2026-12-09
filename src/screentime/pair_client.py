@@ -121,6 +121,7 @@ def pair(args):
         print("Dry run: time IS charged, but screen locking is disabled.")
         print(f"To start: systemctl enable --now {unit}")
         if args.start:
+            subprocess.run(["/usr/bin/systemctl", "daemon-reload"], check=True)
             subprocess.run(["/usr/bin/systemctl", "enable", "--now", unit], check=True)
 
 

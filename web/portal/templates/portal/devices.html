@@ -11,6 +11,7 @@
 {% for access in device.accesses.all %}
 <div class="device-access"><strong>{{ access.child.name }}</strong>
 {% if access.revoked %}<small>{% if access.revocation_confirmed %}{% trans "Access revoked" %}{% else %}{% trans "Revocation not confirmed. Retry revocation." %}{% endif %}</small>
+{% elif access.pk in active_accesses %}<small>{% trans "Open time reservation" %}</small>
 {% elif access.issued_at %}<small>{% trans "Credential issued (connection not verified)" %}</small>
 {% elif access.csr_hash %}<small>{% trans "Pairing started. Retry with the same code and key." %}</small>
 {% elif access.expires_at and access.expires_at > now %}<small>{% trans "Waiting for pairing" %}</small>
@@ -21,7 +22,7 @@
 {% if access.code_hash or access.csr_hash and not access.revocation_confirmed or access.revoked and not access.revocation_confirmed %}
 <details><summary>{% trans "Revoke access" %}</summary>
 <p class="muted">{% trans "Outstanding offline time may last until its deadline." %}</p>
-<form method="post" action="{% url 'revoke_device_access' access.pk %}">{% csrf_token %}<button>{% trans "Revoke access" %}</button></form>
+<form method="post" action="{% url 'revoke_device_access' access.pk %}">{% csrf_token %}<input type="hidden" name="credential" value="{{ access.credential }}"><button>{% trans "Revoke access" %}</button></form>
 </details>{% endif %}{% endif %}
 </div>
 {% endfor %}

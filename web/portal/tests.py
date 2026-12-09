@@ -398,3 +398,64 @@ class FileSettingsTests(TestCase):
             with patch.dict("os.environ", {"SCREENTIME_WEB_CONFIG": directory + "/missing"}, clear=True):
                 with self.assertRaises(RuntimeError):
                     load()
+
+
+class DeviceEnrollmentTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.user = User.objects.create_user(username="family-parent")
+        self.family = Family.objects.create(name="Our family")
+        self.other_family = Family.objects.create(name="Other family")
+        ParentMembership.objects.create(user=self.user, family=self.family)
+        self.child = ChildAccount.objects.create(family=self.family, name="One", ledger_child_id="one")
+        self.sibling = ChildAccount.objects.create(family=self.family, name="Two", ledger_child_id="two")
+        self.other = ChildAccount.objects.create(family=self.other_family, name="Other", ledger_child_id="other")
+        self.client.force_login(self.user)
+
+    def test_device_is_family_scoped_and_shared(self):
+        from .models import Device, DeviceAccess
+        url = reverse("create_device", args=[self.family.pk])
+        self.client.post(url, {"name": "PC", "operation": uuid.uuid4(), "children": [self.other.pk]})
+        self.assertEqual(Device.objects.count(), 0)
+        data = {"name": "PC", "operation": uuid.uuid4(), "children": [self.child.pk, self.sibling.pk]}
+        self.client.post(url, data)
+        self.client.post(url, data)
+        self.assertEqual(Device.objects.count(), 1)
+        self.assertEqual(DeviceAccess.objects.count(), 2)
+        self.assertEqual(self.client.post(reverse("create_device", args=[self.other_family.pk]), data).status_code, 404)
+
+    def test_token_binds_to_one_csr_and_revocation(self):
+        from unittest.mock import patch
+        from .models import Device, DeviceAccess
+        device = Device.objects.create(family=self.family, name="Shared PC")
+        access = DeviceAccess.objects.create(device=device, child=self.child)
+        with self.settings(SCREENTIME_AUTHORITY="mqtt", SCREENTIME_PAIR_SOCKET="/run/test.sock",
+                           SCREENTIME_WEB_BROKER={"host": "mqtt.example.org", "port": 8883}):
+            response = self.client.post(reverse("issue_pair_code", args=[access.pk]))
+            self.assertEqual(response.status_code, 200)
+            code = response.context["code"]
+            access.refresh_from_db()
+            self.assertNotEqual(access.code_hash, code)
+            def redeem(csr, secure=True):
+                return self.client.post(reverse("redeem_pair_code"),
+                    {"code": code, "csr": csr}, content_type="application/json", secure=secure)
+            with patch("portal.devices.ledger.register_device") as register, \
+                 patch("portal.devices.request_certificate", return_value={"certificate": "cert", "ca": "ca"}):
+                self.assertEqual(redeem("first", secure=False).status_code, 503)
+                register.assert_not_called()
+                self.assertEqual(redeem("first").status_code, 200)
+                self.assertEqual(redeem("different").status_code, 404)
+                self.assertEqual(redeem("first").status_code, 200)
+                self.assertEqual(register.call_count, 2)
+            with patch("portal.devices.ledger.revoke_device"), patch("portal.devices.revoke_certificate"):
+                response = self.client.post(reverse("revoke_device_access", args=[access.pk]),
+                                            {"credential": str(access.credential)})
+                self.assertEqual(response.status_code, 302)
+            access.refresh_from_db()
+            self.assertTrue(access.revocation_confirmed)
+            self.assertEqual(redeem("first").status_code, 404)
+            old_credential = access.credential
+            response = self.client.post(reverse("issue_pair_code", args=[access.pk]))
+            self.assertEqual(response.status_code, 200)
+            access.refresh_from_db()
+            self.assertNotEqual(access.credential, old_credential)

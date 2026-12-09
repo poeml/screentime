@@ -45,6 +45,7 @@ from .store import (
     InsufficientFunds,
     Lease,
     LeaseConflict,
+    NotAuthorised,
     Store,
     StoreError,
 )
@@ -179,6 +180,7 @@ class LeaseKeeper:
         """
         # Check the pairing even when a lease exists or an operation is replayed.
         # Revocation must not free a still usable offline reservation.
+        self.store._require_child(child_id)
         if not self.store._conn.execute(
                 "SELECT 1 FROM device_children WHERE child_id = ? AND device_id = ?",
                 (child_id, device_id)).fetchone():

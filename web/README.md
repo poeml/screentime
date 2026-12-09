@@ -158,3 +158,10 @@ The existing device protocol and client settings are unchanged. See
 [the integration instructions](../docs/adr/0009-web-authority.md).
 Do not switch a populated demo database to a live authority without
 explicitly reviewing every child mapping. No demo credits are transferred.
+
+
+## Managed devices (0.5.8)
+
+See [ADR 0010](../docs/adr/0010-device-enrollment.md). Enrollment requires
+HTTPS, MQTT authority and an explicitly enabled local signing socket.
+Existing manual v1 clients are unchanged.

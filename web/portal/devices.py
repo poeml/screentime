@@ -13,6 +13,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
+from django.db.models import Prefetch
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -62,7 +63,9 @@ def overview(request):
     families = []
     now = timezone.now()
     for family in own_families(request.user).order_by("name"):
-        devices = Device.objects.filter(family=family).prefetch_related("accesses__child").order_by("name")
+        devices = Device.objects.filter(family=family).prefetch_related(
+            Prefetch("accesses", queryset=DeviceAccess.objects.filter(child__family=family)
+                     .select_related("child"))).order_by("name")
         families.append({"family": family, "devices": devices,
                          "children": family.childaccount_set.order_by("name"),
                          "operation": uuid.uuid4()})
@@ -70,13 +73,20 @@ def overview(request):
     registered_ids = {d.ledger_id for group in families for d in group["devices"]}
     # Keep visibility of manually configured v1 devices; don't duplicate managed ones.
     legacy = []
+    active_pairs = set()
     for card in cards:
         if card["state"]:
             for device in card["state"]["devices"]:
+                if device.get("reserved"):
+                    active_pairs.add((card["child"].pk, device.get("id")))
                 if device.get("id") not in registered_ids:
                     legacy.append({"child": card["child"], "device": device})
+    active_accesses = {access.pk for group in families for device in group["devices"]
+                       for access in device.accesses.all()
+                       if (access.child_id, device.ledger_id) in active_pairs}
     return render(request, "portal/devices.html", {
         "families": families, "legacy": legacy, "pairing_enabled": enabled(), "now": now,
+        "active_accesses": active_accesses,
     })
 
 
@@ -210,6 +220,9 @@ def revoke_access(request, pk):
         access = get_object_or_404(scoped_access(request.user).select_for_update(of=("self",)), pk=pk)
         if access.device.family_id != access.child.family_id:
             return JsonResponse({"error": "invalid_access"}, status=404)
+        if request.POST.get("credential") != str(access.credential):
+            messages.error(request, _("This access has changed. Reload the page."))
+            return redirect("devices")
         access.revoked = True
         access.code_hash = ""
         access.save(update_fields=["revoked", "code_hash"])

@@ -180,6 +180,8 @@ CONF
 }
 
 write_acl() {
+    local tmp
+    tmp=$(mktemp "$DIR/.acl.XXXXXX")
     {
         cat <<'ACL'
 # The house server reads every device and answers it.  Its certificate has CN
@@ -214,8 +216,13 @@ ACL
                     "$cn" "$child" "$device" "$child" "$device"
             done <"$DIR/devices"
         fi
-        python3 -m screentime.pair_signer --acl-fragment "$DIR"
-    } >"$DIR/acl"
+        /usr/bin/python3 -m screentime.pair_signer --acl-fragment "$DIR"
+    } >"$tmp"
+    if [ -e "$DIR/acl" ]; then
+        chown --reference="$DIR/acl" "$tmp"
+    fi
+    chmod 640 "$tmp"
+    mv -f "$tmp" "$DIR/acl"
     # Not world-readable, but the broker user must still be able to read it:
     # 640 root:mosquitto, the same rule as the key file.
     chmod 640 "$DIR/acl"
@@ -362,15 +369,16 @@ cmd_check() {
         done <"$DIR/devices"
     fi
 
-    if command -v mosquitto >/dev/null; then
-        # Load the config once in the foreground; it exits on a syntax error and
-        # on a missing key, which is exactly what we want to know now rather
-        # than at 7am when a child's laptop cannot reach the broker.
-        if mosquitto -c "$DIR/screentime.conf" -v -d >/tmp/st-broker-check.log 2>&1; then
+    if systemctl is-active --quiet screentime-broker 2>/dev/null; then
+        say "broker already running; skipped temporary listener check"
+    elif command -v mosquitto >/dev/null; then
+        # Run in foreground with a deadline; never pkill a production broker.
+        local status=0
+        timeout 2s mosquitto -c "$DIR/screentime.conf" -v >/tmp/st-broker-check.log 2>&1 || status=$?
+        if [ "$status" = 124 ]; then
             say "mosquitto accepted the configuration"
-            pkill -f "mosquitto -c $DIR/screentime.conf" 2>/dev/null || true
         else
-            say "BROKEN   mosquitto rejected the configuration:"
+            say "BROKEN   mosquitto exited during the configuration test:"
             tail -3 /tmp/st-broker-check.log | sed 's/^/      /'
             bad=1
         fi
