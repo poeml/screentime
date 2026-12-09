@@ -1,0 +1,94 @@
+"""Exercise the new runtime without a broker, logind or graphical session."""
+import unittest
+from types import SimpleNamespace as NS
+from screentime import wire, notify
+from screentime.config import ClientConfig
+from screentime.client_runtime import Meter
+from screentime.session_bus import from_properties
+from test_client import FakeLink, lease
+from test_protocol import FakeClock
+from unittest.mock import patch
+
+
+class MeterTest(unittest.TestCase):
+    def setUp(self):
+        self.clock = FakeClock()
+        self.link = FakeLink()
+        self.denials = []
+        self.m = Meter(ClientConfig(child="ada", device="pc", user="ada"),
+                       self.clock, self.link, True,
+                       lambda sid, reason: self.denials.append((sid, reason)),
+                       lambda *args: None)
+
+    def session(self, sid="3"):
+        self.m.observe(True, NS(id=sid))
+        self.m.step()
+
+    def reply(self, **fields):
+        op = self.link.last("hello")["id"]
+        data = lease(op=op, **fields)
+        self.m.receive(wire.topic_down("ada", "pc"), wire.encode(data))
+
+    def test_unknown_snapshot_does_not_settle(self):
+        self.session()
+        self.reply()
+        c = self.m.client
+        self.m.observe(False, None)
+        self.m.step()
+        self.assertIs(self.m.client, c)
+        self.assertEqual(self.link.count("bye"), 0)
+        self.m.observe(True, None)
+        self.assertEqual(self.link.count("bye"), 1)
+
+    def test_denial_retries_same_link_after_thirty_seconds(self):
+        self.session()
+        self.reply(action="lock", remaining=0, granted=0, available=0, lease=None)
+        self.m.step()
+        self.assertEqual(len(self.denials), 1)
+        self.clock.advance(29)
+        self.m.step()
+        self.assertEqual(self.link.count("hello"), 1)
+        self.clock.advance(1)
+        self.m.step()
+        self.assertEqual(self.link.count("hello"), 2)
+
+    def test_late_old_session_reply_ignored(self):
+        self.session()
+        old = self.link.last("hello")["id"]
+        self.session("4")
+        self.m.receive(wire.topic_down("ada", "pc"), wire.encode(lease(op=old)))
+        self.assertIsNone(self.m.client.deadline)
+        self.reply()
+        self.assertTrue(self.m.client.running)
+
+    def test_offline_start_expires_without_connect(self):
+        self.link.fail = True
+        self.session()
+        self.clock.advance(31)
+        self.m.step()
+        self.assertEqual(len(self.denials), 1)
+
+
+class SessionPropertiesTest(unittest.TestCase):
+    def test_native_variants(self):
+        values = {k: NS(value=v) for k, v in {
+            "Id":"3", "User":[1000, "/user"], "Name":"ada",
+            "Seat":["seat0", "/seat"], "Type":"wayland", "Class":"user",
+            "Active":True, "State":"active", "Remote":False, "LockedHint":False,
+        }.items()}
+        session = from_properties(values)
+        self.assertEqual(session.uid, 1000)
+        self.assertEqual(session.seat, "seat0")
+        self.assertIs(session.locked_hint, False)
+
+
+class NotifyTest(unittest.TestCase):
+    def test_manager_launches_unprivileged_notifier(self):
+        with patch.object(notify, "_channel", return_value=("/usr/bin/notify-send", 1000, "unix:path=/run/user/1000/bus")), \
+             patch.object(notify.subprocess, "run", return_value=NS(returncode=0)) as run:
+            self.assertTrue(notify.deliver("ada", "title", "$literal")[0])
+            args, kw = run.call_args
+            self.assertEqual(args[0][0], "/usr/bin/systemd-run")
+            self.assertIn("--uid=1000", args[0])
+            self.assertIn("--expand-environment=no", args[0])
+            self.assertNotIn("user", kw)

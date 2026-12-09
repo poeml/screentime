@@ -17,6 +17,7 @@ you.
 
 - [deployment.md](deployment.md) — the deployment as a whole, and the
   alternatives that were not chosen.
+- [client-runtime.md](client-runtime.md) — event-driven Linux client and rollout checks.
 - [ledger.md](ledger.md) — the time account: credits, leases, idempotency.
 - [wire.md](wire.md) — topics, envelopes, and why deadlines travel as
   durations.

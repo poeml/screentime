@@ -68,6 +68,8 @@ def deliver(user: str, summary: str, body: str) -> tuple[bool, str]:
     if channel is None:
         return False, "not delivered: nothing to send with (see the reason above)"
     binary, uid, bus = channel
+    if uid < 1000:
+        return False, "not delivered: refusing notification as a system account"
     env = {
         "DBUS_SESSION_BUS_ADDRESS": bus,
         "XDG_RUNTIME_DIR": f"/run/user/{uid}",
@@ -75,19 +77,26 @@ def deliver(user: str, summary: str, body: str) -> tuple[bool, str]:
     }
     try:
         result = subprocess.run(
-            [binary, "--expire-time", str(EXPIRES_SECONDS * 1000), summary, body],
-            user=uid,
-            env=env,
-            timeout=10,
+            ["/usr/bin/systemd-run", "--wait", "--collect", "--quiet",
+             "--expand-environment=no", f"--uid={uid}",
+             "--property=NoNewPrivileges=yes", "--property=RuntimeMaxSec=10s",
+             "--property=PrivateTmp=yes", "--property=ProtectSystem=strict",
+             "--property=WorkingDirectory=/",
+             f"--setenv=DBUS_SESSION_BUS_ADDRESS={bus}",
+             f"--setenv=XDG_RUNTIME_DIR=/run/user/{uid}",
+             "--", binary, "--expire-time", str(EXPIRES_SECONDS * 1000),
+             "--", summary, body],
+            env={"PATH": env["PATH"]},
+            timeout=15,
             check=False,
             capture_output=True,
             text=True,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        return False, f"not delivered: could not run {binary}: {exc}"
+        return False, f"not delivered: could not launch notification service: {exc}"
     if result.returncode != 0:
         return False, (
-            f"not delivered: notify-send exited {result.returncode}: "
+            f"not delivered: notification service exited {result.returncode}: "
             f"{(result.stderr or '').strip() or 'no message'}"
         )
     return True, f"delivered as {user} over {bus}"
@@ -96,9 +105,8 @@ def deliver(user: str, summary: str, body: str) -> tuple[bool, str]:
 def desktop_notifier(user: str):
     """Return a ``notify(summary, body)`` callable, or a log-only stand-in.
 
-    The client runs as root, so the call must land in *the user's* session:
-    notify-send is run as that user, with the DBus address of the session bus
-    that logind set up under /run/user/<uid>.
+    The system manager launches notify-send as the target user in a transient
+    service. The meter never changes its own UID or needs CAP_SETUID.
     """
 
     def send(summary: str, body: str) -> None:

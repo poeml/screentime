@@ -1,3 +1,13 @@
+screentime (0.6.0-1) unstable; urgency=medium
+
+  * Replace loginctl polling with asynchronous logind D-Bus monitoring.
+  * Keep one MQTT connection across sessions and serialize lease updates.
+  * Launch notifications as the desktop user via transient systemd services.
+  * Restore outstanding lease deadlines on a refused renewal after restart.
+  * Add client runtime and D-Bus snapshot regression tests.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Wed, 09 Dec 2026 19:45:00 +0100
+
 screentime (0.5.9-1) unstable; urgency=medium
 
   * Refresh parent account cards in the foreground every ten seconds.

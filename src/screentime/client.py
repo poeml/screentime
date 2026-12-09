@@ -402,19 +402,6 @@ class Client:
             self._last_reply_id = reply_id if isinstance(reply_id, str) else None
             self._lock_once("no time left" if not message.get("available_s") else "refused")
             return
-        if action == wire.LOCK:
-            # The server refused a renewal but named a deadline in the
-            # future.  What is granted keeps running to that deadline; the
-            # child gets the normal warnings and the session ends when the
-            # block ends.  Locking at once would revoke granted time.
-            self.no_more_time = True
-            self._last_reply_id = reply_id if isinstance(reply_id, str) else None
-            self._pending_id = None
-            log.info(
-                "no further time for %s; the block runs to its deadline in %.0fs",
-                message.get("lease"), remaining,
-            )
-            return
 
         # ``granted_s`` is the lease's whole reservation, which grows with
         # every renewal; ``chunk_s`` is one block.  The renew threshold is a
@@ -431,7 +418,8 @@ class Client:
             return
 
         if action == wire.GRANTED or lease_id != self.lease_id:
-            self.lease_started = now
+            # A restart may recover a lease already partly spent.
+            self.lease_started = now - max(0.0, granted - remaining)
             # A fresh grant means a fresh story to tell.  A renewal of the
             # same lease keeps what was already said, and keeps the peak:
             # the child was never above the renewed remaining time.
@@ -439,8 +427,17 @@ class Client:
         self.lease_id = lease_id
         self.chunk = block
         self.reserved = granted
+        previous_deadline = self.deadline
         self.deadline = now + remaining
+        if action == wire.LOCK and previous_deadline is not None:
+            self.deadline = min(previous_deadline, self.deadline)
+        self.no_more_time = action == wire.LOCK
         self._last_reply_id = reply_id if isinstance(reply_id, str) else None
+        if action == wire.LOCK:
+            self._peak = max(self._peak, self.total_remaining())
+            log.info("no further time for %s; the block runs to its deadline in %.0fs",
+                     lease_id, self.remaining())
+            return
         if action == wire.CONTINUED:
             # No extension came back.  Wait half a minute before asking again:
             # if the server is going to keep saying "continued", a request per

@@ -123,6 +123,7 @@ class _Connection:
         self._handlers: list[tuple[str, Callable[[str, bytes], None]]] = []
         self._client = None
         self._client_id = client_id or settings.client_id
+        self._closing = False
 
     def _build(self):
         mqtt = _paho()
@@ -138,8 +139,14 @@ class _Connection:
             client.username_pw_set(self.settings.username, self.settings.password)
         client.on_connect = self._on_connect
         client.on_message = self._on_message
-        client.on_disconnect = lambda *a: log.warning("broker connection lost")
+        client.on_disconnect = self._on_disconnect
         return client
+
+    def _on_disconnect(self, client, userdata, reason_code, *args):
+        if not self._closing:
+            log.warning("broker connection lost: %s", reason_code)
+        else:
+            log.debug("broker disconnected normally")
 
     def _on_connect(self, client, userdata, flags, reason_code, properties=None):
         if getattr(reason_code, "is_failure", False):
@@ -151,7 +158,7 @@ class _Connection:
 
     def _on_message(self, client, userdata, message):
         # Never execute retained administrative requests on subscription.
-        if getattr(message, "retain", False) and message.topic.startswith("screentime/web/v1/request/"):
+        if getattr(message, "retain", False) and (message.topic.startswith("screentime/web/v1/request/") or message.topic.endswith("/down")):
             return
         for topic, handler in self._handlers:
             if _matches(topic, message.topic):
@@ -209,8 +216,9 @@ class _Connection:
 
     def stop(self) -> None:
         if self._client is not None:
-            self._client.loop_stop()
+            self._closing = True
             self._client.disconnect()
+            self._client.loop_stop()
 
 
 def _matches(pattern: str, topic: str) -> bool:
@@ -235,10 +243,37 @@ class MqttBroker(_Connection):
 
 
 class MqttLink(_Connection):
-    """The client's side.  ``send`` must not block the lease loop."""
+    """One asynchronous client connection, kept across local sessions."""
+    def __init__(self, settings, client_id=None):
+        super().__init__(settings, client_id)
+        self._ready = False
+
+    def _on_disconnect(self, client, userdata, reason_code, *args):
+        self._ready = False
+        super()._on_disconnect(client, userdata, reason_code, *args)
+
+    def _on_connect(self, client, userdata, flags, reason_code, properties=None):
+        self._ready = False
+        super()._on_connect(client, userdata, flags, reason_code, properties)
+
+    def _on_subscribe(self, client, userdata, mid, granted_qos, *args):
+        self._ready = all(not getattr(code, "is_failure", False)
+                          and (not isinstance(code, int) or code < 128)
+                          for code in granted_qos)
+
+    def start_persistent(self):
+        if not self.settings.host:
+            raise MqttUnavailable("no broker host configured")
+        self._client = self._build()
+        self._client.on_subscribe = self._on_subscribe
+        self._client.reconnect_delay_set(min_delay=1, max_delay=30)
+        self._client.connect_async(self.settings.host, self.settings.port,
+                                   self.settings.keepalive)
+        self._client.loop_start()
 
     def send(self, topic: str, payload: str) -> None:
-        try:
-            self.publish(topic, payload)
-        except MqttUnavailable as exc:
-            raise OSError(str(exc)) from exc
+        if self._client is None or not self._ready or not self._client.is_connected():
+            raise OSError("broker subscription not ready")
+        result = self._client.publish(topic, payload, qos=1, retain=False)
+        if result.rc != 0:
+            raise OSError(f"MQTT publish failed: {result.rc}")

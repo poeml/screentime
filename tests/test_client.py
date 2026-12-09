@@ -150,6 +150,20 @@ class ClientTest(unittest.TestCase):
         self.assertTrue(self.client.locked)
         self.assertIsNone(self.client.deadline)
 
+    def test_recover_refused_renewal_restores_deadline_and_usage(self):
+        self.client.tick()
+        self.deliver(lease(action="lock", remaining=99, granted=300, available=0))
+        self.assertFalse(self.client.locked)
+        self.assertTrue(self.client.no_more_time)
+        self.assertAlmostEqual(self.client.remaining(), 99)
+        self.assertEqual(self.client.used_seconds(), 201)
+        self.clock.advance(60)
+        self.client.tick()
+        self.assertEqual(self.link.count("hello"), 1)
+        self.clock.advance(39)
+        self.client.tick()
+        self.assertTrue(self.client.locked)
+
     def test_a_lapsed_lease_locks_without_asking(self):
         self.client.tick()
         self.deliver(lease(remaining=60.0, granted=60.0))
