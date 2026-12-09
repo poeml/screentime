@@ -1,0 +1,3 @@
+#!/usr/bin/python3
+from screentime.pair_client import main
+raise SystemExit(main())

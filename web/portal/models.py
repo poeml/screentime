@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+import uuid
 from django.conf import settings
 from django.db import models
 
@@ -33,3 +34,33 @@ class ParentPreference(models.Model):
     """Language belongs to the account, not to the current device."""
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     language = models.CharField(max_length=2, choices=[("de", "Deutsch"), ("en", "English")])
+
+
+class Device(models.Model):
+    """One physical device, scoped to a family, independent of child identities."""
+    family = models.ForeignKey(Family, on_delete=models.PROTECT)
+    name = models.CharField(max_length=100)
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+
+    @property
+    def ledger_id(self):
+        return "zf-dev-" + self.public_id.hex
+
+
+class DeviceAccess(models.Model):
+    """v1 credentials are per child/device pair, not per physical machine."""
+    device = models.ForeignKey(Device, related_name="accesses", on_delete=models.PROTECT)
+    child = models.ForeignKey(ChildAccount, on_delete=models.PROTECT)
+    credential = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    code_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    csr_hash = models.CharField(max_length=64, blank=True, default="")
+    issued_at = models.DateTimeField(null=True, blank=True)
+    revoked = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["device", "child"], name="one_device_child_access")]
+
+    @property
+    def principal(self):
+        return "zf-pair-" + self.credential.hex

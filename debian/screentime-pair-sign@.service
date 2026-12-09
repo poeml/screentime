@@ -1,0 +1,24 @@
+[Unit]
+Description=Zeitfarm constrained certificate signer
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -m screentime.pair_signer
+User=root
+Group=root
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=40s
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/mosquitto/screentime
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+SystemCallArchitectures=native

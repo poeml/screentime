@@ -1,0 +1,14 @@
+[Unit]
+Description=Zeitfarm local certificate signing socket
+
+[Socket]
+ListenStream=/run/screentime-pair-sign.sock
+SocketUser=root
+SocketGroup=screentimeapp
+SocketMode=0660
+Accept=yes
+MaxConnections=16
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

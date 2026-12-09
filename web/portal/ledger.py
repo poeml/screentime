@@ -51,3 +51,9 @@ def adjust(child_id, operation_id, action, expected=None):
         return _call("adjust", child_id, operation=operation_id, action=action, expected=expected)
     with open_ledger() as store:
         return accounts.adjust(store, child_id, operation_id, action, expected)
+
+
+def register_device(child_id, device_id, name):
+    if settings.SCREENTIME_AUTHORITY != "mqtt":
+        raise StoreError("Device pairing requires the MQTT authority")
+    return _call("register_device", child_id, device=device_id, name=name)

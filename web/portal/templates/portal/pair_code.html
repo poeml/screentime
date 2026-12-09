@@ -1,0 +1,14 @@
+{% extends "portal/base.html" %}{% load i18n %}
+{% block content %}
+<h1>{% trans "Pair device" %}</h1>
+<section class="panel family-settings">
+<h2>{{ access.device.name }} · {{ access.child.name }}</h2>
+<p>{% trans "This code is valid for 15 minutes. Do not share it." %}</p>
+<p class="pair-code"><code>{{ code }}</code></p>
+<p>{% trans "On the Linux PC, install the current screentime package and run as root:" %}</p>
+<p><code>screentime-pair</code></p>
+<p>{% trans "Enter the code and the child's local Linux login. Repeat for each child on a shared PC." %}</p>
+<p>{% trans "Pairing initially runs without screen locking; it still measures and charges time." %}</p>
+<p><a href="{% url 'devices' %}">{% trans "Devices" %}</a></p>
+</section>
+{% endblock %}

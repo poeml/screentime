@@ -258,3 +258,63 @@ msgstr "Zeitkonto verwalten"
 
 msgid "Development preview"
 msgstr "Entwicklungsversion"
+
+msgid "Device pairing is not enabled on this server."
+msgstr "Die Gerätekopplung ist auf diesem Server noch nicht aktiviert."
+
+msgid "Enter a device name and select children from your family."
+msgstr "Bitte einen Gerätenamen eingeben und Kinder aus eurer Familie auswählen."
+
+msgid "This access has already been claimed."
+msgstr "Diese Berechtigung wurde bereits zur Kopplung verwendet."
+
+msgid "Access revoked"
+msgstr "Zugriff widerrufen"
+
+msgid "Credential issued (connection not verified)"
+msgstr "Zertifikat ausgestellt (Verbindung noch nicht nachgewiesen)"
+
+msgid "Pairing started. Retry with the same code and key."
+msgstr "Kopplung begonnen. Mit demselben Code und Schlüssel erneut versuchen."
+
+msgid "Waiting for pairing"
+msgstr "Wartet auf Kopplung"
+
+msgid "Not paired"
+msgstr "Nicht gekoppelt"
+
+msgid "Generate pairing code"
+msgstr "Kopplungscode erzeugen"
+
+msgid "Allow another child"
+msgstr "Weiteres Kind berechtigen"
+
+msgid "Allow access"
+msgstr "Zugriff erlauben"
+
+msgid "Add device"
+msgstr "Gerät hinzufügen"
+
+msgid "Device name"
+msgstr "Gerätename"
+
+msgid "Children who may use this device"
+msgstr "Kinder, die dieses Gerät nutzen dürfen"
+
+msgid "Previously configured devices"
+msgstr "Bisher konfigurierte Geräte"
+
+msgid "Pair device"
+msgstr "Gerät koppeln"
+
+msgid "This code is valid for 15 minutes. Do not share it."
+msgstr "Dieser Code ist 15 Minuten gültig. Nicht weitergeben."
+
+msgid "On the Linux PC, install the current screentime package and run as root:"
+msgstr "Auf dem Linux-PC das aktuelle screentime-Paket installieren und als root ausführen:"
+
+msgid "Enter the code and the child's local Linux login. Repeat for each child on a shared PC."
+msgstr "Code und lokalen Linux-Benutzernamen des Kindes eingeben. Bei gemeinsam genutzten PCs für jedes Kind wiederholen."
+
+msgid "Pairing initially runs without screen locking; it still measures and charges time."
+msgstr "Die Kopplung startet zunächst ohne Bildschirmsperre. Zeit wird trotzdem erfasst und abgebucht."

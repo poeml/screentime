@@ -1,0 +1,44 @@
+{% extends "portal/base.html" %}{% load i18n %}
+{% block content %}
+<h1 class="page-title">{% trans "Devices" %}</h1>
+{% if not pairing_enabled %}<p class="notice">{% trans "Device pairing is not enabled on this server." %}</p>{% endif %}
+{% for group in families %}
+<section class="panel family-settings device-settings">
+<h2>{{ group.family.name }}</h2>
+{% for device in group.devices %}
+<div class="child-setting">
+<h3>{{ device.name }}</h3>
+{% for access in device.accesses.all %}
+<div class="device-access"><strong>{{ access.child.name }}</strong>
+{% if access.revoked %}<small>{% trans "Access revoked" %}</small>
+{% elif access.issued_at %}<small>{% trans "Credential issued (connection not verified)" %}</small>
+{% elif access.csr_hash %}<small>{% trans "Pairing started. Retry with the same code and key." %}</small>
+{% elif access.expires_at and access.expires_at > now %}<small>{% trans "Waiting for pairing" %}</small>
+{% else %}<small>{% trans "Not paired" %}</small>{% endif %}
+{% if pairing_enabled and not access.csr_hash and not access.revoked %}
+<form method="post" action="{% url 'issue_pair_code' access.pk %}">{% csrf_token %}
+<button>{% trans "Generate pairing code" %}</button></form>{% endif %}
+</div>
+{% endfor %}
+<details><summary>{% trans "Allow another child" %}</summary>
+<form method="post" action="{% url 'add_device_access' device.pk %}">{% csrf_token %}
+<label>{% trans "Children" %}<select name="child" required>{% for child in group.children %}<option value="{{ child.pk }}">{{ child.name }}</option>{% endfor %}</select></label>
+<button>{% trans "Allow access" %}</button></form></details>
+</div>
+{% empty %}<p class="muted">{% trans "No devices registered" %}</p>{% endfor %}
+{% if group.children %}
+<details class="add-child"><summary>{% trans "Add device" %}</summary>
+<form method="post" action="{% url 'create_device' group.family.pk %}">{% csrf_token %}
+<input type="hidden" name="operation" value="{{ group.operation }}">
+<label>{% trans "Device name" %}<input name="name" required maxlength="100" autocomplete="off"></label>
+<fieldset><legend>{% trans "Children who may use this device" %}</legend>
+{% for child in group.children %}<label class="child-choice"><input type="checkbox" name="children" value="{{ child.pk }}"> {{ child.name }}</label>{% endfor %}
+</fieldset><button class="primary">{% trans "Add device" %}</button></form></details>
+{% else %}<p><a href="{% url 'families' %}">{% trans "Add child" %}</a></p>{% endif %}
+</section>
+{% empty %}<p><a href="{% url 'families' %}">{% trans "Create family" %}</a></p>{% endfor %}
+{% if legacy %}
+<section class="panel"><h2>{% trans "Previously configured devices" %}</h2>
+{% for row in legacy %}<div class="item"><div>{{ row.device.name }}<small>{{ row.child.name }} · {% if row.device.reserved %}{% trans "Open time reservation" %}{% else %}{% trans "No active reservation" %}{% endif %}</small></div></div>{% endfor %}
+</section>{% endif %}
+{% endblock %}

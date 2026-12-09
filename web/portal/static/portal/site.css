@@ -95,3 +95,11 @@ input:not([type=hidden]) { display: block; width: 100%; padding: .7rem; margin: 
 .family-settings h3 { margin-top: 1rem; }
 .child-setting,.add-child { border-top: 1px solid var(--line); padding: .65rem 0; }
 .family-settings form { margin-top: .5rem; }
+
+.device-settings h3 { font-size: 1.05rem; color: var(--text); }
+.device-access { margin: .55rem 0; padding: .5rem; border-radius: .5rem; background: var(--soft); }
+.device-access small { display: block; }
+.device-settings fieldset { border: 1px solid var(--line); border-radius: .5rem; margin: .65rem 0; padding: .5rem; }
+.child-choice { display: flex; align-items: center; gap: .5rem; min-height: 44px; }
+.child-choice input { width: 1.25rem; min-height: 1.25rem; }
+.pair-code { overflow-wrap: anywhere; user-select: all; padding: .8rem; background: var(--soft); font-size: 1.1rem; }

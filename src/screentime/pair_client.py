@@ -1,0 +1,142 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Root-only Linux enrollment. Generate the private key on the device."""
+import argparse
+import fcntl
+import getpass
+import hashlib
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import subprocess
+import sys
+import tomllib
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from .pair_signer import atomic_write, run, validate_identity
+
+ROOT = Path("/etc/screentime")
+DEFAULT_URL = "https://app.zeitfarm.de"
+MAX_REPLY = 65536
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        raise ValueError("Enrollment endpoint redirected; refusing to send the code elsewhere")
+
+
+def redeem(url, code, csr):
+    parsed = urllib.parse.urlsplit(url)
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
+            or parsed.path not in ("", "/") or parsed.query or parsed.fragment):
+        raise ValueError("Use the HTTPS base URL of your Zeitfarm portal")
+    req = urllib.request.Request(url.rstrip("/") + "/api/v1/pair/",
+          data=json.dumps({"code": code, "csr": csr}).encode(),
+          headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(req, timeout=40) as response:
+            raw = response.read(MAX_REPLY + 1)
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"Pairing refused (HTTP {exc.code}); check the code or retry") from None
+    if len(raw) > MAX_REPLY:
+        raise ValueError("Pairing reply too large")
+    data = json.loads(raw)
+    if data.get("v") != 1:
+        raise ValueError("Unknown enrollment response")
+    validate_identity(data["principal"], data["child"], data["device"])
+    if (not isinstance(data["host"], str) or not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", data["host"])
+            or type(data["port"]) is not int or not 1 <= data["port"] <= 65535):
+        raise ValueError("Invalid broker address")
+    return data
+
+
+def pair(args):
+    if os.geteuid() != 0:
+        raise ValueError("Run screentime-pair as root")
+    os.umask(0o077)
+    user = args.user or input("Local Linux login of the child: ").strip()
+    if not user or pwd.getpwnam(user).pw_uid < 1000:
+        raise ValueError("Select an existing, non-system Linux account")
+    code = getpass.getpass("Pairing code: ").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{32}", code):
+        raise ValueError("Invalid pairing code")
+    ROOT.mkdir(mode=0o755, exist_ok=True)
+    pairs = ROOT / "pairs"
+    pairs.mkdir(mode=0o700, exist_ok=True)
+    with (pairs / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        # Do not silently change a computer that is already using bramble.
+        if (ROOT / "client.toml").exists():
+            raise ValueError("Existing legacy client.toml; stop and migrate that client explicitly first")
+        for cfg in pairs.glob("zf-pair-*/client.toml"):
+            with cfg.open("rb") as stream:
+                current = tomllib.load(stream)
+            if current["client"]["user"] == user:
+                raise ValueError("This Linux login is already configured; do not run two clients for it")
+        pending = pairs / (".pending-" + hashlib.sha256(code.encode()).hexdigest())
+        pending.mkdir(mode=0o700, exist_ok=True)
+        meta = pending / "request.json"
+        identity = {"user": user, "url": args.url.rstrip("/")}
+        if meta.exists() and json.loads(meta.read_text()) != identity:
+            raise ValueError("Retry with the same portal and local Linux login")
+        atomic_write(meta, json.dumps(identity).encode())
+        key, csr = pending / "client.key", pending / "client.csr"
+        if not key.exists():
+            if csr.exists():
+                raise ValueError("Incomplete saved enrollment")
+            run(["/usr/bin/openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt",
+                 "rsa_keygen_bits:3072", "-out", str(key)])
+        if not csr.exists():
+            run(["/usr/bin/openssl", "req", "-new", "-key", str(key), "-out", str(csr),
+                 "-subj", "/CN=Zeitfarm enrollment"])
+        data = redeem(args.url, code, csr.read_text())
+        atomic_write(pending / "client.crt", data["certificate"].encode("ascii"))
+        atomic_write(pending / "ca.crt", data["ca"].encode("ascii"))
+        run(["/usr/bin/openssl", "verify", "-purpose", "sslclient", "-CAfile",
+             str(pending / "ca.crt"), str(pending / "client.crt")])
+        pub = run(["/usr/bin/openssl", "pkey", "-in", str(key), "-pubout"])
+        certpub = run(["/usr/bin/openssl", "x509", "-in", str(pending / "client.crt"), "-pubkey", "-noout"])
+        if pub != certpub:
+            raise ValueError("Returned certificate does not match local key")
+        principal = data["principal"]
+        final = pairs / principal
+        if final.exists():
+            raise ValueError("Credential already installed")
+        q = lambda value: json.dumps(str(value), ensure_ascii=False)
+        config = ("[client]\n"
+                  f"child = {q(data['child'])}\ndevice = {q(data['device'])}\n"
+                  f"user = {q(user)}\nenforce = false\n\n"
+                  "[broker]\n"
+                  f"host = {q(data['host'])}\nport = {data['port']}\n"
+                  f"ca_file = {q(final / 'ca.crt')}\n"
+                  f"cert_file = {q(final / 'client.crt')}\n"
+                  f"key_file = {q(final / 'client.key')}\n")
+        atomic_write(pending / "client.toml", config.encode())
+        os.rename(pending, final)
+        unit = f"screentime-client@{principal}.service"
+        print(f"Paired {user}. Configuration: {final / 'client.toml'}")
+        print("Dry run: time IS charged, but screen locking is disabled.")
+        print(f"To start: systemctl enable --now {unit}")
+        if args.start:
+            subprocess.run(["/usr/bin/systemctl", "enable", "--now", unit], check=True)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--url", default=DEFAULT_URL)
+    parser.add_argument("--user", help="Existing local Linux username")
+    parser.add_argument("--start", action="store_true", help="Start metering immediately (without locking)")
+    args = parser.parse_args(argv)
+    try:
+        pair(args)
+    except (OSError, ValueError, RuntimeError, KeyError, subprocess.SubprocessError) as exc:
+        print(f"screentime-pair: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

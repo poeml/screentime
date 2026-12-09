@@ -32,6 +32,8 @@ def dispatch(store, now, raw):
         return accounts.snapshot(store, child, now)
     if method == "ensure":
         return accounts.ensure_child(store, child, raw.get("name"))
+    if method == "register_device":
+        return accounts.register_device(store, child, raw.get("device"), raw.get("name"))
     if method == "adjust":
         op = raw.get("operation")
         if not isinstance(op, str) or not op.startswith("web/") or len(op) > 200:

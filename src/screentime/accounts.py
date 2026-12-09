@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Parent account operations shared by the demo and the MQTT authority."""
 from datetime import datetime, timezone
+import re
 from .store import StoreError
 
 
@@ -69,7 +70,7 @@ def snapshot(store, child_id, now):
             "seconds": left % 60,
             "blocked": store.is_blocked(child_id),
             "has_open_leases": bool(leases),
-            "devices": [{"name": d["display_name"], "reserved": d["device_id"] in active}
+            "devices": [{"id": d["device_id"], "name": d["display_name"], "reserved": d["device_id"] in active}
                         for d in devices],
             "entries": history,
         }
@@ -128,3 +129,25 @@ def adjust(store, child_id, operation_id, action, expected=None):
                          {"child": child_id, "web_action": action, "expected": expected},
                          body)
 
+
+
+def register_device(store, child_id, device_id, name):
+    """Provision one authorized pair atomically, idempotent on retry."""
+    if not isinstance(device_id, str) or not re.fullmatch(r"zf-dev-[0-9a-f]{32}", device_id):
+        raise StoreError("Invalid managed device ID")
+    if not isinstance(name, str) or not name.strip() or len(name) > 100:
+        raise StoreError("Invalid device name")
+    store._begin()
+    try:
+        store._require_child(child_id)
+        store._conn.execute(
+            "INSERT INTO devices (device_id, display_name) VALUES (?, ?) "
+            "ON CONFLICT(device_id) DO NOTHING", (device_id, name))
+        store._conn.execute(
+            "INSERT INTO device_children (device_id, child_id) VALUES (?, ?) "
+            "ON CONFLICT(device_id, child_id) DO NOTHING", (device_id, child_id))
+        store._conn.execute("COMMIT")
+    except BaseException:
+        store._conn.execute("ROLLBACK")
+        raise
+    return {"device_id": device_id, "child_id": child_id}
