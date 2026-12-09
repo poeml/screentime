@@ -25,9 +25,10 @@ implementation of an interface rather than the only way to run the code.
 from __future__ import annotations
 
 import logging
+from threading import RLock
 from typing import Any, Protocol
 
-from . import wire
+from . import wire, web_rpc
 from .protocol import GRANULARITY_SECONDS, TTL_SECONDS, LeaseKeeper
 from .store import NotAuthorised, NotFound, Store, StoreError
 
@@ -53,11 +54,14 @@ class Server:
         clock,
         broker: Broker,
         default_chunk: int = TTL_SECONDS,
+        web_commands: bool = False,
     ) -> None:
         self.store = store
         self.clock = clock
         self.broker = broker
         self.keeper = LeaseKeeper(store, clock, ttl=default_chunk)
+        self.web_commands = web_commands
+        self._lock = RLock()
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -65,17 +69,28 @@ class Server:
         """Subscribe, then settle whatever lapsed while this process was down."""
         self.broker.subscribe(f"{wire.TOPIC_ROOT}/v{wire.PROTOCOL_VERSION}/+/+/up", self.on_message)
         self.broker.subscribe(f"{wire.TOPIC_ROOT}/v{wire.PROTOCOL_VERSION}/+/cmd", self.on_message)
-        for result in self.keeper.recover():
-            log.info("settled lapsed lease at startup: %s", result)
+        if self.web_commands:
+            self.broker.subscribe(web_rpc.REQUEST + "+", self.on_message)
+        with self._lock:
+            for result in self.keeper.recover():
+                log.info("settled lapsed lease at startup: %s", result)
 
     def sweep(self) -> None:
         """Charge leases whose deadline passed.  Call this every few seconds."""
-        for _ in self.keeper.sweep():
-            pass
+        with self._lock:
+            for _ in self.keeper.sweep():
+                pass
 
     # -- dispatch ----------------------------------------------------------
 
     def on_message(self, topic: str, payload: bytes | str) -> None:
+        with self._lock:
+            if self.web_commands and topic.startswith(web_rpc.REQUEST):
+                web_rpc.respond(self.store, self.clock.boottime(), topic, payload, self.broker)
+                return
+            self._dispatch(topic, payload)
+
+    def _dispatch(self, topic: str, payload: bytes | str) -> None:
         try:
             parts = wire.parse_topic(topic)
         except wire.WireError as exc:

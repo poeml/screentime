@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Parent account operations shared by the demo and the MQTT authority."""
+from datetime import datetime, timezone
+from .store import StoreError
+
+
+def _timestamp():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _event(row):
+    row = dict(row)
+    stamp = datetime.fromisoformat(row["recorded_at"])
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=timezone.utc)
+    row["recorded_at"] = stamp.astimezone(timezone.utc).isoformat()
+    return row
+
+
+def ensure_child(store, child_id, name):
+    """Provision at zero; an existing account's balance and name are untouched."""
+    if not isinstance(child_id, str) or not child_id or len(child_id) > 128:
+        raise StoreError("Invalid child ID")
+    if not isinstance(name, str) or not name.strip() or len(name) > 100:
+        raise StoreError("Invalid child name")
+    store._begin()
+    try:
+        store._conn.execute(
+            "INSERT INTO children (child_id, display_name) VALUES (?, ?) "
+            "ON CONFLICT(child_id) DO NOTHING", (child_id, name))
+        store._conn.execute("COMMIT")
+    except BaseException:
+        store._conn.execute("ROLLBACK")
+        raise
+    return {"child_id": child_id}
+
+
+def snapshot(store, child_id, now):
+    store._conn.execute("BEGIN")
+    try:
+        left = max(0, store.left(child_id, now))
+        leases = store.open_leases(child_id)
+        active = {lease.device_id for lease in leases if lease.remaining(now) > 0}
+        devices = store._conn.execute(
+            "SELECT d.device_id, d.display_name FROM devices d "
+            "JOIN device_children dc ON dc.device_id = d.device_id "
+            "WHERE dc.child_id = ? ORDER BY d.display_name", (child_id,)
+        ).fetchall()
+        entries = store._conn.execute(
+            "SELECT seconds, reason, recorded_at FROM ledger "
+            "WHERE child_id = ? ORDER BY julianday(recorded_at) DESC, rowid DESC LIMIT 10",
+            (child_id,)
+        ).fetchall()
+        events = store._conn.execute(
+            "SELECT 0 AS seconds, json_extract(result, '$.web_event') AS reason, "
+            "json_extract(result, '$.recorded_at') AS recorded_at FROM commands "
+            "WHERE json_extract(result, '$.child_id') = ? "
+            "AND json_extract(result, '$.web_event') IN ('pause', 'resume') "
+            "ORDER BY julianday(json_extract(result, '$.recorded_at')) DESC, rowid DESC LIMIT 10",
+            (child_id,)
+        ).fetchall()
+        history = sorted([_event(row) for row in [*entries, *events]],
+                         key=lambda row: row["recorded_at"], reverse=True)[:10]
+        return {
+            "left_seconds": left,
+            "left_minutes": left // 60,
+            "hours": left // 3600,
+            "minutes": left // 60 % 60,
+            "seconds": left % 60,
+            "blocked": store.is_blocked(child_id),
+            "has_open_leases": bool(leases),
+            "devices": [{"name": d["display_name"], "reserved": d["device_id"] in active}
+                        for d in devices],
+            "entries": history,
+        }
+    finally:
+        store._conn.execute("ROLLBACK")
+
+
+
+class OpenReservations(StoreError):
+    pass
+
+
+class BalanceChanged(StoreError):
+    pass
+
+
+def adjust(store, child_id, operation_id, action, expected=None):
+    """Atomic, idempotent parent controls.
+
+    Never release or revoke an open lease
+    locally: the device might still be using it. Until the live cancellation protocol
+    exists, reject reductions and changes of permission with open leases.
+    """
+    if action in ("+5", "+15", "+30"):
+        return store.credit(operation_id, child_id, int(action) * 60, "parent web grant", _timestamp())
+    if action not in ("-5", "-15", "-30", "reset", "pause", "resume"):
+        raise StoreError("Unknown web action")
+    if action == "reset" and (type(expected) is not int or expected < 0):
+        raise StoreError("Reset requires a confirmed balance")
+    def body():
+        store._require_child(child_id)
+        if store.open_leases(child_id):
+            raise OpenReservations("Open leases cannot be changed by this preview")
+        left = max(0, store.balance(child_id).available)
+        if action == "reset" and expected != left:
+            raise BalanceChanged("Balance changed after confirmation")
+        now = _timestamp()
+        result = {"child_id": child_id, "seconds": 0}
+        if action in ("pause", "resume"):
+            blocked = action == "pause"
+            if store.is_blocked(child_id) != blocked:
+                store._conn.execute(
+                    "UPDATE children SET blocked = ? WHERE child_id = ?",
+                    (int(blocked), child_id),
+                )
+                result.update(web_event=action, recorded_at=now)
+        else:
+            amount = left if action == "reset" else min(left, -int(action) * 60)
+            if amount:
+                store._append_ledger(operation_id, child_id, -amount,
+                                     "parent web reset" if action == "reset" else "parent web debit",
+                                     now, None)
+                result["seconds"] = -amount
+        return result
+    return store._mutate(operation_id,
+                         {"child": child_id, "web_action": action, "expected": expected},
+                         body)
+

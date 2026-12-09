@@ -74,7 +74,8 @@ def server_main(argv: list[str] | None = None) -> int:
     store = Store(config.database)
     store.migrate()
     broker = MqttBroker(_broker(config.broker))
-    server = Server(store, SystemClock(), broker, default_chunk=config.chunk_seconds)
+    server = Server(store, SystemClock(), broker, default_chunk=config.chunk_seconds,
+                    web_commands=config.web_commands)
 
     stopping = False
     failures = 0

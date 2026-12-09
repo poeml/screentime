@@ -150,6 +150,9 @@ class _Connection:
         log.info("connected to %s:%s", self.settings.host, self.settings.port)
 
     def _on_message(self, client, userdata, message):
+        # Never execute retained administrative requests on subscription.
+        if getattr(message, "retain", False) and message.topic.startswith("screentime/web/v1/request/"):
+            return
         for topic, handler in self._handlers:
             if _matches(topic, message.topic):
                 try:
