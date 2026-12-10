@@ -1,3 +1,22 @@
+screentime (0.7.2-7) unstable; urgency=medium
+
+  * New upstream source: device-initiated QR enrollment.  A device shows a
+    code, a parent account approves it in the portal, and the graphical setup
+    assistant can finish the pairing locally without typing a 32-character
+    code.  Off by default: the portal only offers the flow when DEVICE_PAIRING
+    is set to "1", so an upgraded deployment behaves exactly as before.
+  * Ship the purge_pair_requests management command and the new
+    DevicePairing migration 0005.  The postinst already runs migrate before
+    collectstatic, so an upgraded host picks the new tables up on install.
+  * The setup assistant gains python3-qrcode and python3-pil: it renders the
+    enrollment QR itself.  The PolicyKit helper stays a fixed operation that
+    takes no arguments; it now also accepts an empty code for the QR flow and
+    reports cancellation separately (exit 2 expired, 3 declined, 4 unavailable,
+    5) instead of a single generic failure.
+  * 326 pytest and 48 Django tests pass in the build.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Thu, 10 Dec 2026 22:20:00 +0100
+
 screentime (0.7.2-6) unstable; urgency=medium
 
   * New upstream source: graphical GTK4 pairing assistant (screentime-setup,
