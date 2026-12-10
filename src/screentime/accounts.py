@@ -77,6 +77,7 @@ def snapshot(store, child_id, now, *, live=False):
             "live_controls": live,
             "pending_action": (pending["action"] if pending else None),
             "has_open_leases": bool(leases),
+            "has_provisional_usage": store.has_provisional_usage(child_id) if live else False,
             "devices": [{"id": d["device_id"], "name": d["display_name"], "reserved": d["device_id"] in active}
                         for d in devices],
             "entries": history,

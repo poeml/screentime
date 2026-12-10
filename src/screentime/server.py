@@ -153,6 +153,19 @@ class Server:
                 self._publish_lock(child_id, device_id, message["id"])
             return
 
+        # A queued heartbeat for an abandoned lease must not create another
+        # reservation after its durable final report was accepted.
+        if kind == wire.BEAT and message.get("durable_usage") is True:
+            lease_id = message.get("lease")
+            try:
+                old = self.store.lease(lease_id) if isinstance(lease_id, str) else None
+            except NotFound:
+                old = None
+            if (old is None or old.state != "open" or
+                    (old.child_id, old.device_id) != (child_id, device_id)):
+                self._publish_lock(child_id, device_id, message["id"])
+                return
+
         # ``hello`` and ``beat`` are the same request to the server.  Keeping
         # them distinct on the wire lets the client say what it thinks is
         # happening without the server having to guess, and lets a future

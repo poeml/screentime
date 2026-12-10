@@ -699,6 +699,13 @@ class Store:
             "SELECT 1 FROM metered_leases WHERE lease_id = ?", (lease_id,)
         ).fetchone() is not None
 
+    def has_provisional_usage(self, child_id):
+        return self._conn.execute(
+            "SELECT 1 FROM metered_leases m JOIN leases l USING(lease_id) "
+            "JOIN ledger b ON b.entry_id = l.lease_id || '/unclear' "
+            "WHERE l.child_id=? AND m.refund_allowed=1 AND m.final_used IS NULL LIMIT 1",
+            (child_id,)).fetchone() is not None
+
     def cancel_old_refunds(self, child_id):
         """Called inside the same transaction that resets a child's balance."""
         self._conn.execute(

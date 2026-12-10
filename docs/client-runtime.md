@@ -110,3 +110,52 @@ normal credit from temporary adult use; the latter needs explicit expiry,
 visible status, audit and automatic restoration of the child policy. Do
 not cache an administrator password or silently bypass offline accounting.
 No local override is implemented yet.
+
+
+## Durable usage accounting (0.7.1)
+
+The client and server negotiate durable_usage for **new** reservations.
+The client records the first accepted reply and later renewals immediately,
+checkpoints every five awake seconds, and persists final consumption before
+sending usage/final. The root-owned state directory is
+`/var/lib/screentime-client` (0700); each child/device identity has its own
+0600 SQLite outbox and exclusive writer lock. The systemd units allow writes
+there despite ProtectSystem=strict. Do not remove the outbox on upgrade.
+
+The meter uses CLOCK_MONOTONIC for consumption within a chargeable session.
+The existing CLOCK_BOOTTIME deadline is still a hard offline entitlement.
+A detected suspend gap retires the old grant; on wake a final report is
+sent before asking for a fresh grant. A normal screen lock, user switch or
+shutdown also closes the metering interval. No sleep delay inhibitor is
+required for correctness. If offline, the report survives reboot and is
+retried every two seconds when the daemon can run. A new lease is withheld
+until the previous report is acknowledged. The normal thirty-second initial
+denial grace and the three-second live debit handoff are not new grants.
+
+The authority still conservatively charges an expired unreturned grant in
+full. For a negotiated metered lease, an authenticated final report can
+correct that provisional charge, even if it arrives after expiry. Only the
+same child/device may report. There is one immutable final report per lease;
+the report and any correction commit atomically, before the ACK. Corrections
+are append-only positive ledger entries linked to the original lease,
+reducing reported spent time, not increasing parent-given credit. A parent
+reset invalidates the refund rights of all earlier leases in its transaction,
+including a zero-balance reset when provisional charges exist.
+
+The protocol trusts the root-owned meter and device key; it does not claim
+to resist a compromised root account. An unclean process restart on the
+same kernel boot conservatively includes awake time since the checkpoint.
+If an active checkpoint survives an abrupt reboot or unknown boot ID,
+the last confirmed reservation is charged in full: the missing interval
+cannot be reconstructed safely. A normal shutdown persists the final
+report instead, so a normal reboot need not lose credit. A missed session
+signal can still introduce up to the monitor's reconciliation interval
+of uncertainty. No automatic retroactive refund of pre-0.7.1 leases occurs.
+While a device is offline, the portal can temporarily show the conservative
+balance; the correction appears on reconnect. A capped parent debit is not
+retroactively expanded by a later correction; explicit reset does cancel
+old refunds. Existing dry-run and GNOME lock limitations remain.
+
+Upgrade server and web first (back up the SQLite ledger before automatic
+schema 6 migration), then clients. Legacy clients continue the old settlement
+path; existing legacy grants retain their old semantics until closed.

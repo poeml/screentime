@@ -1,5 +1,5 @@
 {% load i18n time_display l10n %}
-<section class="account" id="account-{{ card.child.pk|unlocalize }}" data-account data-open-reservations="{% if card.state.has_open_leases %}1{% else %}0{% endif %}" data-live-controls="{{ card.state.live_controls|yesno:'1,0,0' }}" data-adjustment-pending="{% if card.state.pending_action %}1{% else %}0{% endif %}" data-refresh-url="{% url 'account_state' card.child.pk %}" data-live-key="{% if card.state %}{{ card.state.live_controls|yesno:'1,0,0' }}:{% if card.state.pending_action %}{{ card.state.pending_action }}{% else %}ready{% endif %}:{{ card.state.blocked|yesno:'1,0' }}:{{ card.state.has_open_leases|yesno:'1,0' }}:{% if card.state.has_open_leases %}{{ card.state.left_seconds|yesno:'1,0' }}{% else %}{{ card.state.left_seconds|unlocalize }}{% endif %}{% else %}missing{% endif %}">
+<section class="account" id="account-{{ card.child.pk|unlocalize }}" data-account data-open-reservations="{% if card.state.has_open_leases %}1{% else %}0{% endif %}" data-live-controls="{{ card.state.live_controls|yesno:'1,0,0' }}" data-adjustment-pending="{% if card.state.pending_action %}1{% else %}0{% endif %}" data-refresh-url="{% url 'account_state' card.child.pk %}" data-live-key="{% if card.state %}{{ card.state.has_provisional_usage|yesno:'1,0,0' }}:{{ card.state.live_controls|yesno:'1,0,0' }}:{% if card.state.pending_action %}{{ card.state.pending_action }}{% else %}ready{% endif %}:{{ card.state.blocked|yesno:'1,0' }}:{{ card.state.has_open_leases|yesno:'1,0' }}:{% if card.state.has_open_leases %}{{ card.state.left_seconds|yesno:'1,0' }}{% else %}{{ card.state.left_seconds|unlocalize }}{% endif %}{% else %}missing{% endif %}">
   <div class="account-heading">
     <div><p class="family">{{ card.child.family.name }}</p><h2>{{ card.child.name }}</h2></div>
 
@@ -43,7 +43,7 @@
     </div>
   </form>
   <div class="account-tools">
-    {% if card.state.left_seconds and not card.state.pending_action and card.state.live_controls or card.state.left_seconds and not card.state.pending_action and not card.state.has_open_leases %}
+    {% if card.state.left_seconds and not card.state.pending_action and card.state.live_controls or card.state.left_seconds and not card.state.pending_action and not card.state.has_open_leases or card.state.has_provisional_usage and not card.state.pending_action %}
     <details class="reset-details">
       <summary>{% trans "Reset balance to zero" %}</summary>
       <p>{% trans "Reset balance to zero?" %} <strong>{{ card.state.left_seconds|duration }}</strong></p>

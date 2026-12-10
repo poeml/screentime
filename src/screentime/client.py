@@ -87,6 +87,9 @@ class Clock(Protocol):
     def boottime(self) -> float:
         ...
 
+    def monotonic(self) -> float:
+        ...
+
     def realtime(self) -> str:
         ...
 

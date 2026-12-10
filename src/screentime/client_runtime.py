@@ -116,19 +116,23 @@ class Meter:
             self._return_step(now)
             self._flush_usage()
             return
-        if self._flush_usage():
-            # Never acquire a second grant before the previous final report
-            # has been acknowledged. No local entitlement while waiting.
-            if (self.session is not None and now - self.usage_wait_since >= RETRY_SECONDS
-                    and (self.denied != self.session or now >= self.relock_at)):
-                self._deny(self.session, "waiting for usage settlement")
-            return
         if self.handoff_until is not None and now >= self.handoff_until:
             self.handoff_until = None
             if self.session is not None and (self.client is None or not self.client.running):
                 self.close()
                 self._deny(self.session, "replacement grant not confirmed")
                 self.retry_at = now + RETRY_SECONDS
+        if self._flush_usage():
+            # Do not let an unconfirmed replacement run unmetered while
+            # an older report waits for its acknowledgement.
+            if self.client is not None:
+                self.close()
+            # Never acquire a second grant before the previous final report
+            # has been acknowledged. No local entitlement while waiting.
+            if (self.session is not None and now - self.usage_wait_since >= RETRY_SECONDS
+                    and (self.denied != self.session or now >= self.relock_at)):
+                self._deny(self.session, "waiting for usage settlement")
+            return
         if self.client is not None and self.client.locked:
             self.close()
             self.retry_at = now + RETRY_SECONDS

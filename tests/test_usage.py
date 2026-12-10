@@ -1,0 +1,263 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Metered usage: independent authority/client clocks, durable outbox and retries."""
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+from screentime import accounts, wire
+from screentime.client_runtime import Meter
+from screentime.config import ClientConfig
+from screentime.server import Server
+from screentime.store import Store, StoreError, NotAuthorised
+from screentime.usage_journal import UsageJournal
+from test_client import FakeLink
+from test_protocol import FakeClock
+from test_server import FakeBroker
+
+STAMP = "2026-12-10T08:00:00Z"
+
+
+class UsageTest(unittest.TestCase):
+    def setUp(self):
+        self.store = Store()
+        self.store.migrate()
+        self.addCleanup(self.store.close)
+        self.store.add_child("c", "ada", "Ada")
+        self.store.add_device("d", "pc", "PC")
+        self.store.authorise("a", "pc", "ada")
+        self.store.credit("credit", "ada", 3600, "test", STAMP)
+        self.server_clock = FakeClock()
+        self.clock = FakeClock(boot=4000)
+        self.broker = FakeBroker()
+        self.server = Server(self.store, self.server_clock, self.broker)
+        self.server.start()
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.path = Path(self.temp.name) / "usage.db"
+        self.journal = None
+        self.addCleanup(self.close_journal)
+        self.link = FakeLink()
+        self.denials = []
+        self.up_index = self.down_index = 0
+        self.make_meter()
+        self.enter()
+        self.old = self.m.client.lease_id
+        self.assertTrue(self.store.is_metered(self.old))
+
+    def close_journal(self):
+        if self.journal is not None:
+            self.journal.close()
+            self.journal = None
+
+    def make_meter(self, boot="boot-a"):
+        self.journal = UsageJournal(self.path, self.clock, boot_id=boot)
+        self.m = Meter(ClientConfig(child="ada", device="pc", user="ada"),
+                       self.clock, self.link, True, lambda *x: self.denials.append(x),
+                       lambda *x: None, journal=self.journal)
+
+    def advance(self, seconds):
+        self.clock.advance(seconds)
+        self.server_clock.advance(seconds)
+
+    def sleep(self, seconds):
+        self.clock.suspend(seconds)
+        self.server_clock.advance(seconds)
+        self.server.sweep()
+
+    def pump(self, drop_ack=False):
+        for _ in range(50):
+            progressed = False
+            while self.up_index < len(self.link.sent):
+                topic, payload = self.link.sent[self.up_index]
+                self.up_index += 1
+                self.server.on_message(topic, wire.encode(payload))
+                progressed = True
+            while self.down_index < len(self.broker.published):
+                topic, payload, _ = self.broker.published[self.down_index]
+                self.down_index += 1
+                if topic == wire.topic_down("ada", "pc"):
+                    if not (drop_ack and wire.decode(payload)["type"] == wire.USAGE_ACK):
+                        self.m.receive(topic, payload)
+                progressed = True
+            if not progressed:
+                return
+        self.fail("message loop did not become quiescent")
+
+    def enter(self):
+        self.m.observe(True, NS(id="3"))
+        self.m.step()
+        self.pump()
+        self.assertTrue(self.m.client.running)
+
+    def left(self):
+        return self.store.left("ada", self.server_clock.boottime())
+
+    def test_suspend_after_renewal_refunds_only_unused_time(self):
+        self.advance(600)
+        self.m.step()
+        self.pump()
+        self.assertEqual(self.m.client.reserved, 1800)
+        self.advance(84)
+        self.sleep(9840)
+        self.assertEqual(self.store.lease(self.old).settled_seconds, 1800)
+        self.m.step()
+        self.assertIsNone(self.m.client)
+        self.pump()
+        self.assertEqual(self.store.lease(self.old).settled_seconds, 684)
+        self.assertEqual(self.left(), 2916)
+        self.m.step()
+        self.pump()
+        self.assertTrue(self.m.client.running)
+        self.assertNotEqual(self.m.client.lease_id, self.old)
+        self.assertEqual(self.m.client.total_remaining(), 2916)
+        self.assertEqual(self.store.balance("ada").credited, 3600)
+        self.assertEqual(self.store.balance("ada").spent, 684)
+        self.assertEqual(self.store.check_invariants(), [])
+
+    def test_screen_lock_preserves_credit_without_sleep(self):
+        self.advance(120)
+        self.m.observe(True, None)
+        self.m.step()
+        self.pump()
+        self.assertEqual(self.left(), 3480)
+        self.advance(3600)
+        self.enter()
+        self.assertEqual(self.left(), 3480)
+
+    def test_offline_lock_final_report_survives_reboot_and_lost_ack(self):
+        self.advance(120)
+        self.link.fail = True
+        self.m.observe(True, None)
+        self.m.step()
+        self.assertEqual(self.journal.pending(), [(self.old, 120)])
+        self.close_journal()
+        self.sleep(3600)
+        self.clock = FakeClock(boot=10)
+        self.link.fail = False
+        self.make_meter("boot-b")
+        self.m.observe(True, NS(id="3"))
+        self.m.step()
+        self.assertIsNone(self.m.client)
+        self.pump(drop_ack=True)
+        self.assertEqual(self.left(), 3480)
+        self.assertEqual(self.journal.pending(), [(self.old, 120)])
+        self.advance(2)
+        self.m.step()
+        self.pump()
+        self.assertEqual(self.journal.pending(), [])
+        self.enter()
+        self.assertEqual(self.left(), 3480)
+        self.assertEqual(self.store.check_invariants(), [])
+
+    def test_clean_shutdown_before_reboot(self):
+        self.advance(42)
+        self.m.close()  # run_client finally queues the final report
+        self.close_journal()
+        self.sleep(7200)
+        self.clock = FakeClock(boot=5)
+        self.make_meter("boot-b")
+        self.m.step()
+        self.pump()
+        self.assertEqual(self.left(), 3558)
+        self.enter()
+        self.assertEqual(self.left(), 3558)
+
+    def test_unclean_restart_same_boot_counts_only_awake_gap(self):
+        self.advance(15)
+        self.m.step()
+        self.close_journal()  # no clean finalization
+        self.sleep(3600)
+        self.advance(5)
+        self.make_meter()
+        self.m.step()
+        self.pump()
+        self.assertEqual(self.left(), 3580)
+        self.assertEqual(self.store.check_invariants(), [])
+
+    def test_unclean_reboot_keeps_conservative_charge(self):
+        self.advance(15)
+        self.m.step()
+        self.close_journal()
+        self.sleep(3600)
+        self.clock = FakeClock(boot=5)
+        self.make_meter("boot-b")
+        self.m.step()
+        self.pump()
+        self.assertEqual(self.left(), 2700)
+
+    def test_reset_after_expiry_cancels_late_refund(self):
+        self.advance(120)
+        self.m.close()
+        self.sleep(3600)
+        self.assertTrue(self.store.has_provisional_usage("ada"))
+        accounts.adjust_live(self.store, "ada", "reset", "reset", 2700,
+                             self.server_clock.boottime())
+        self.assertEqual(self.left(), 0)
+        self.m.step()
+        self.pump()
+        self.assertEqual(self.left(), 0)
+        self.assertEqual(self.journal.pending(), [])
+        self.assertEqual(self.store.check_invariants(), [])
+
+    def test_live_pause_retains_unused_and_waits_for_observed_lock(self):
+        self.advance(120)
+        self.m.dry_run = False
+        accounts.adjust_live(self.store, "ada", "pause", "pause", None,
+                             self.server_clock.boottime())
+        self.server._advance_adjustment("ada")
+        self.pump()
+        self.assertTrue(self.denials)
+        self.assertEqual(self.store.lease(self.old).state, "open")
+        self.assertEqual(self.journal.pending(), [])
+        self.advance(2)
+        self.m.observe(True, None)
+        self.m.step()
+        self.pump()
+        self.assertEqual(self.left(), 3478)
+        self.assertIsNone(self.store.pending_adjustment("ada"))
+        self.assertTrue(self.store.is_blocked("ada"))
+        self.assertEqual(self.store.check_invariants(), [])
+
+    def test_same_report_twice_cannot_credit_twice_or_change_amount(self):
+        self.sleep(3600)
+        first = self.store.final_usage("ada", "pc", self.old, 120, STAMP)
+        again = self.store.final_usage("ada", "pc", self.old, 120, STAMP)
+        self.assertEqual(first, again)
+        self.assertEqual(self.left(), 3480)
+        with self.assertRaises(StoreError):
+            self.store.final_usage("ada", "pc", self.old, 0, STAMP)
+        with self.assertRaises(StoreError):
+            self.store.final_usage("ada", "other", self.old, 120, STAMP)
+        self.assertEqual(self.left(), 3480)
+        self.assertEqual(self.store.check_invariants(), [])
+
+    def test_late_heartbeat_cannot_reopen_finalized_lease(self):
+        self.advance(120)
+        self.m.close()
+        self.m.step()
+        self.pump()
+        self.server.on_message(wire.topic_up("ada", "pc"), wire.encode(
+            wire.message(wire.BEAT, "stale-beat", lease=self.old, session="3",
+                         durable_usage=True)))
+        self.assertEqual(self.store.open_leases("ada"), [])
+        self.assertEqual(self.left(), 3480)
+
+    def test_legacy_grant_cannot_be_refunded(self):
+        self.store.add_device("old-device", "old", "Old")
+        self.store.authorise("old-a", "old", "ada")
+        result = self.server.keeper.keep_alive("old-hello", "ada", "old", "4")
+        self.assertFalse(self.store.is_metered(result.lease_id))
+        self.sleep(3600)
+        with self.assertRaises(StoreError):
+            self.store.final_usage("ada", "old", result.lease_id, 0, STAMP)
+
+    def test_zero_balance_reset_invalidates_provisional_refund(self):
+        self.store.credit("debit", "ada", -2700, "test", STAMP)
+        self.sleep(3600)
+        self.assertEqual(self.left(), 0)
+        accounts.adjust_live(self.store, "ada", "reset-zero", "reset", 0,
+                             self.server_clock.boottime())
+        self.store.final_usage("ada", "pc", self.old, 120, STAMP)
+        self.assertEqual(self.left(), 0)
+        self.assertEqual(self.store.check_invariants(), [])
