@@ -19,3 +19,11 @@ on app.zeitfarm.de do not transfer to the new origin. Validate login, logout,
 CSRF, static resources, all controls, PWA manifest and enrollment at the new
 mount before retiring the old hostname. No live server settings are changed
 by this source change.
+
+After upgrading, optionally set COOKIE_PATH = "/app/" in settings.toml.
+The session, CSRF, language and message cookies then use the portal path.
+New session, CSRF and language cookie names avoid collisions with previous
+root-path cookies; users must sign in again. Clear old root-scoped cookies
+in the browser (or expire them in a controlled migration); a path change
+alone does not remove existing cookies. Root-mounted self-hosters omit the
+setting. Do not set it while also serving the portal at the root on another host.
