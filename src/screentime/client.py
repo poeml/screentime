@@ -62,8 +62,8 @@ SEND_WARNING_SECONDS = 60.0
 
 
 def format_duration(seconds: float) -> str:
-    """Compact human-readable duration, rounded down to whole seconds."""
-    minutes, seconds = divmod(max(0, int(seconds)), 60)
+    """Compact human-readable duration, rounded to whole seconds for display only."""
+    minutes, seconds = divmod(max(0, round(seconds)), 60)
     hours, minutes = divmod(minutes, 60)
     parts = []
     if hours:

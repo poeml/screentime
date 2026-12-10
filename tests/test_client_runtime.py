@@ -50,6 +50,17 @@ class MeterTest(unittest.TestCase):
         self.assertEqual(notices[-1], ("Zeitfarm", "Screen time available: 30 min."))
         self.assertEqual(len(notices), 2)
 
+    def test_entry_waits_for_known_session(self):
+        notices = []
+        self.m.notification = lambda title, body: notices.append(body)
+        self.session()
+        self.m.observe(False, None)
+        self.reply(remaining=900, granted=900, available=1500)
+        self.assertEqual(notices, [])
+        self.m.observe(True, NS(id="3"))
+        self.m.step()
+        self.assertEqual(notices, ["Screen time available: 40 min."])
+
     def test_entry_in_last_minute_prefers_urgent_warning(self):
         normal, urgent = [], []
         self.m.notification = lambda *args: normal.append(args)

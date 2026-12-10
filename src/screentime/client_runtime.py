@@ -100,6 +100,7 @@ class Meter:
             )
             log.info("watching session %s of %s", sid, self.config.user)
         self.client.tick()
+        self._entry_notice()
         if self.client.locked:
             self.close()
             self.retry_at = now + RETRY_SECONDS
@@ -135,15 +136,20 @@ class Meter:
         if self.client.running and not self.client.locked:
             self.denied = None
             self.handoff_until = None
-            if self.entry_notice_pending and self.known and self.session is not None:
-                self.entry_notice_pending = False
-                total = self.client.total_remaining()
-                # The existing urgent final-minute warning takes priority;
-                # a welcome and a critical warning must not arrive together.
-                if total > 0 and not (total <= 60 and 1 in self.config.notifications.warn_minutes):
-                    self.notification("Zeitfarm",
-                                      f"Screen time available: {format_duration(total)}.")
+            self._entry_notice()
 
+    def _entry_notice(self):
+        if not (self.entry_notice_pending and self.known and self.session is not None
+                and self.client is not None and self.client.running
+                and self.client.remaining() > 0):
+            return
+        self.entry_notice_pending = False
+        total = self.client.total_remaining()
+        # The existing urgent final-minute warning takes priority;
+        # a welcome and a critical warning must not arrive together.
+        if total > 0 and not (total <= 60 and 1 in self.config.notifications.warn_minutes):
+            self.notification("Zeitfarm",
+                              f"Screen time available: {format_duration(total)}.")
 
     def _begin_return(self, message):
         op, lease_id, action = (message.get(k) for k in ("operation", "lease", "action"))
