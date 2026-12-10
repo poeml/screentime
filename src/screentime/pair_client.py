@@ -67,7 +67,9 @@ def check_login(pairs, user):
             raise ValueError("This Linux login is already configured; do not run two clients for it")
 
 
-def pair(args, *, read_code=None, progress=None, quiet=False):
+def pair(args, *, read_code=None, progress=None, quiet=False, redeemer=None):
+    device_flow = redeemer is not None
+    redeemer = redeemer or redeem
     report = progress or (lambda step: None)
     read_code = read_code or (lambda: getpass.getpass("Pairing code: "))
     if os.geteuid() != 0:
@@ -81,13 +83,16 @@ def pair(args, *, read_code=None, progress=None, quiet=False):
     pairs = ROOT / "pairs"
     pairs.mkdir(mode=0o700, exist_ok=True)
     with (pairs / ".lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | (fcntl.LOCK_NB if device_flow else 0))
+        except BlockingIOError:
+            raise RuntimeError("Another enrollment is in progress") from None
         # Repeat under the lock, so concurrent pairing cannot create two
         # clients for the same login. Only ask for a code after preflight.
         check_legacy()
         check_login(pairs, user)
         code = read_code().strip()
-        if not re.fullmatch(r"[A-Za-z0-9_-]{32}", code):
+        if not re.fullmatch(r"[A-Za-z0-9_-]{43}" if device_flow else r"[A-Za-z0-9_-]{32}", code):
             raise ValueError("Invalid pairing code")
         pending = pairs / (".pending-" + hashlib.sha256(code.encode()).hexdigest())
         pending.mkdir(mode=0o700, exist_ok=True)
@@ -106,7 +111,7 @@ def pair(args, *, read_code=None, progress=None, quiet=False):
             run(["/usr/bin/openssl", "req", "-new", "-key", str(key), "-out", str(csr),
                  "-subj", "/CN=Zeitfarm enrollment"])
         report("key")
-        data = redeem(args.url, code, csr.read_text())
+        data = redeemer(args.url, code, csr.read_text())
         atomic_write(pending / "client.crt", data["certificate"].encode("ascii"))
         atomic_write(pending / "ca.crt", data["ca"].encode("ascii"))
         run(["/usr/bin/openssl", "verify", "-purpose", "sslclient", "-CAfile",
@@ -149,9 +154,14 @@ def main(argv=None):
     parser.add_argument("--url", default=DEFAULT_URL)
     parser.add_argument("--user", help="Existing local Linux username")
     parser.add_argument("--start", action="store_true", help="Start metering immediately (without locking)")
+    parser.add_argument("--qr", action="store_true", help="Request approval on the parent smartphone")
     args = parser.parse_args(argv)
     try:
-        pair(args)
+        if args.qr:
+            from .device_pair import pair_qr
+            pair_qr(args, lambda url, code: print(f"Open {url} on your phone. Check code: {code}", flush=True))
+        else:
+            pair(args)
     except (OSError, ValueError, RuntimeError, KeyError, subprocess.SubprocessError) as exc:
         print(f"screentime-pair: {exc}", file=sys.stderr)
         return 1

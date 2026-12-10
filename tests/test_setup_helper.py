@@ -19,7 +19,7 @@ class SetupTests(unittest.TestCase):
         events = []
         with patch("screentime.setup_helper.pair_client.pair", side_effect=RuntimeError("secret")):
             self.assertEqual(execute(self.request(), lambda *event: events.append(event)), 1)
-        self.assertEqual(events, [("admin", "ok"), ("admin", "failed")])
+        self.assertEqual(events, [("admin", "ok"), ("key", "failed")])
         self.assertIsNone(parse_event('{"step":"secret","status":"ok"}'))
 
     def test_success_without_start(self):
@@ -28,3 +28,11 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(execute(self.request(), lambda *event: events.append(event)), 0)
         self.assertIn(("service", "skipped"), events)
         self.assertIn(("broker", "ok"), events)
+
+
+    def test_blank_code_selects_qr(self):
+        data = self.request()
+        data["code"] = ""
+        with patch("screentime.setup_helper.device_pair.pair_qr", return_value=Path("/fake")) as qr, patch("screentime.setup_helper.broker_check"):
+            self.assertEqual(execute(data, lambda *event: None), 0)
+            qr.assert_called_once()

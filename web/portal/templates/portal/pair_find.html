@@ -1,0 +1,10 @@
+{% extends "portal/base.html" %}{% load i18n %}
+{% block content %}
+<h1 class="page-title">{% trans "Connect a new computer" %}</h1>
+<section class="panel family-settings">
+<p>{% trans "Enter the six-digit code shown on the computer." %}</p>
+<form method="post">{% csrf_token %}
+<input name="code" inputmode="numeric" autocomplete="off" maxlength="7" required aria-label="{% trans 'Pairing code' %}">
+<button class="primary">{% trans "Find computer" %}</button></form>
+</section>
+{% endblock %}

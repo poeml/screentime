@@ -432,3 +432,66 @@ msgstr "Widerrufe zuerst alle bereits beanspruchten Gerätezugänge."
 
 msgid "Device deleted. Time history is retained."
 msgstr "Gerät gelöscht. Der Zeitverlauf bleibt erhalten."
+
+msgid "Connect a new computer"
+msgstr "Neuen Rechner verbinden"
+
+msgid "Enter the six-digit code shown on the computer."
+msgstr "Gib den sechsstelligen Code vom Rechner ein."
+
+msgid "Find computer"
+msgstr "Rechner suchen"
+
+msgid "No active pairing request found."
+msgstr "Keine aktive Kopplungsanfrage gefunden."
+
+msgid "Too many attempts. Try again later."
+msgstr "Zu viele Versuche. Bitte später erneut versuchen."
+
+msgid "Compare this code with the computer before approving."
+msgstr "Vergleiche diesen Code mit dem Rechner, bevor du bestätigst."
+
+msgid "Local Linux account"
+msgstr "Lokales Linux-Konto"
+
+msgid "Choose child"
+msgstr "Kind auswählen"
+
+msgid "New device"
+msgstr "Neues Gerät"
+
+msgid "Use an existing device instead (optional)"
+msgstr "Vorhandenes Gerät verwenden (optional)"
+
+msgid "I have compared the code and recognise this computer."
+msgstr "Ich habe den Code verglichen und erkenne diesen Rechner."
+
+msgid "Connect computer"
+msgstr "Rechner verbinden"
+
+msgid "Decline"
+msgstr "Ablehnen"
+
+msgid "Pairing request approved. Continue on the computer."
+msgstr "Kopplung bestätigt. Fahre am Rechner fort."
+
+msgid "Pairing request closed."
+msgstr "Kopplungsanfrage abgeschlossen."
+
+msgid "This device access is already in use. Revoke it first."
+msgstr "Dieser Gerätezugang ist bereits in Verwendung. Widerrufe ihn zuerst."
+
+msgid "Invalid selection."
+msgstr "Ungültige Auswahl."
+
+msgid "Pairing requests are visible to signed-in parents."
+msgstr "Kopplungsanfragen sind für angemeldete Eltern sichtbar."
+
+msgid "Request approved"
+msgstr "Anfrage bestätigt"
+
+msgid "Continue on the computer to complete setup."
+msgstr "Fahre am Rechner fort, um die Einrichtung abzuschließen."
+
+msgid "Back to devices"
+msgstr "Zur Geräteübersicht"

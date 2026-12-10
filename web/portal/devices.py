@@ -87,6 +87,7 @@ def overview(request):
     return render(request, "portal/devices.html", {
         "families": families, "legacy": legacy, "pairing_enabled": enabled(), "now": now,
         "active_accesses": active_accesses,
+        "device_pairing_enabled": enabled() and settings.SCREENTIME_DEVICE_PAIRING,
     })
 
 
@@ -197,16 +198,25 @@ def redeem(request):
             access = DeviceAccess.objects.select_for_update().get(pk=pk)
             if access.revoked or access.device.retired or access.expires_at <= timezone.now() or access.csr_hash != fingerprint:
                 return JsonResponse({"error": "invalid_or_expired_code"}, status=404)
-            child_id, device_id = access.child.ledger_child_id, access.device.ledger_id
-            ledger.register_device(child_id, device_id, access.device.name, access.principal)
-            bundle = request_certificate(settings.SCREENTIME_PAIR_SOCKET,
-                                         access.principal, child_id, device_id, csr)
-            if access.issued_at is None:
-                access.issued_at = timezone.now()
-                access.save(update_fields=["issued_at"])
+            return issue_bound_access(access, csr)
     except (StoreError, OSError, ValueError, RuntimeError):
         log.exception("Enrollment failed for access %s", pk)
         return JsonResponse({"error": "try_same_code_again"}, status=503)
+
+
+def issue_bound_access(access, csr):
+    """Issue only for an already validated, row-locked access and exact CSR.
+
+    Both enrollment flows share this idempotent authority/CA operation.
+    Callers must validate expiry, revocation, family and credential binding.
+    """
+    child_id, device_id = access.child.ledger_child_id, access.device.ledger_id
+    ledger.register_device(child_id, device_id, access.device.name, access.principal)
+    bundle = request_certificate(settings.SCREENTIME_PAIR_SOCKET,
+                                 access.principal, child_id, device_id, csr)
+    if access.issued_at is None:
+        access.issued_at = timezone.now()
+        access.save(update_fields=["issued_at"])
     broker = settings.SCREENTIME_WEB_BROKER
     return JsonResponse({"v": 1, "child": child_id, "device": device_id,
                          "principal": access.principal, "host": broker["host"], "port": broker["port"],

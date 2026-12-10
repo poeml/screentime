@@ -1,0 +1,9 @@
+{% extends "portal/base.html" %}{% load i18n %}
+{% block content %}
+<h1 class="page-title">{% trans "Request approved" %}</h1>
+<section class="panel family-settings">
+<h2>{{ pair.hostname }} · {{ pair.access.child.name }}</h2>
+<p>{% trans "Continue on the computer to complete setup." %}</p>
+<p><a href="{% url 'devices' %}">{% trans "Back to devices" %}</a></p>
+</section>
+{% endblock %}

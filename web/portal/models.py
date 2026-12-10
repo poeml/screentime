@@ -66,3 +66,24 @@ class DeviceAccess(models.Model):
     @property
     def principal(self):
         return "zf-pair-" + self.credential.hex
+
+
+class PairRequest(models.Model):
+    """Short-lived device-initiated enrollment; public handle is not a credential."""
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    token_hash = models.CharField(max_length=64, unique=True)
+    csr_hash = models.CharField(max_length=64)
+    code = models.CharField(max_length=6, unique=True)
+    hostname = models.CharField(max_length=100)
+    login = models.CharField(max_length=128)
+    expires_at = models.DateTimeField(db_index=True)
+    last_poll = models.DateTimeField(null=True, blank=True)
+    access = models.ForeignKey(DeviceAccess, null=True, blank=True, on_delete=models.PROTECT)
+    credential = models.UUIDField(null=True, blank=True)
+    rejected = models.BooleanField(default=False)
+
+
+class PairRate(models.Model):
+    key = models.CharField(max_length=64, primary_key=True)
+    window = models.DateTimeField(db_index=True)
+    count = models.PositiveIntegerField(default=0)

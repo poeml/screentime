@@ -1,0 +1,21 @@
+{% extends "portal/base.html" %}{% load i18n %}
+{% block content %}
+<h1 class="page-title">{% trans "Connect a new computer" %}</h1>
+<section class="panel family-settings">
+<h2>{{ pair.hostname }} · Linux</h2>
+<p>{% trans "Local Linux account" %}: {{ pair.login }}</p>
+<p>{% trans "Compare this code with the computer before approving." %}</p>
+<p class="pair-code"><code>{{ pair.code|slice:":3" }} {{ pair.code|slice:"3:" }}</code></p>
+<form method="post">{% csrf_token %}
+<label>{% trans "Choose child" %}<select name="child" required><option value="">—</option>
+{% for child in children %}<option value="{{ child.pk }}">{{ child.family.name }} · {{ child.name }}</option>{% endfor %}
+</select></label>
+<label>{% trans "Use an existing device instead (optional)" %}<select name="device">
+<option value="">{% trans "New device" %}</option>
+{% for device in devices %}<option value="{{ device.pk }}">{{ device.family.name }} · {{ device.name }}</option>{% endfor %}
+</select></label>
+<label class="child-choice"><input type="checkbox" name="compare" value="yes" required>{% trans "I have compared the code and recognise this computer." %}</label>
+<button class="primary" name="action" value="approve">{% trans "Connect computer" %}</button></form>
+<form method="post">{% csrf_token %}<button name="action" value="decline">{% trans "Decline" %}</button></form>
+</section>
+{% endblock %}

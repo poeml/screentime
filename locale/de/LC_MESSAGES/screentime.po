@@ -150,3 +150,39 @@ msgstr "Rechner erfolgreich eingerichtet"
 
 msgid "Setup not completed. Check the technical details. If configuration was saved, ask an administrator to check the existing installation before retrying."
 msgstr "Einrichtung nicht abgeschlossen. Prüfe die technischen Details. Wurde die Konfiguration gespeichert, lass die vorhandene Installation vor einem neuen Versuch prüfen."
+
+msgid "Optional old pairing code"
+msgstr "Optionaler bisheriger Kopplungscode"
+
+msgid "Select a local account."
+msgstr "Bitte ein lokales Benutzerkonto auswählen."
+
+msgid "Scan with your parent's phone. Compare the code:"
+msgstr "Mit dem Eltern-Smartphone scannen. Kontrollcode vergleichen:"
+
+msgid "Waiting for approval…"
+msgstr "Warte auf Bestätigung …"
+
+msgid "Use an existing pairing code instead"
+msgstr "Stattdessen vorhandenen Kopplungscode verwenden"
+
+msgid "Stop waiting"
+msgstr "Warten abbrechen"
+
+msgid "Computer connected. Time metering has not been started."
+msgstr "Rechner verbunden. Die Zeitmessung wurde noch nicht gestartet."
+
+msgid "Waiting stopped. You can resume the same request before it expires."
+msgstr "Warten beendet. Du kannst dieselbe Anfrage vor ihrem Ablauf fortsetzen."
+
+msgid "The pairing request expired. Start a new request."
+msgstr "Die Kopplungsanfrage ist abgelaufen. Starte eine neue Anfrage."
+
+msgid "The pairing request was declined."
+msgstr "Die Kopplungsanfrage wurde abgelehnt."
+
+msgid "QR pairing is unavailable. Try again or use an existing pairing code."
+msgstr "QR-Kopplung ist nicht verfügbar. Versuche es erneut oder verwende einen vorhandenen Kopplungscode."
+
+msgid "Scan the QR code with the parent phone, or enter this code in Devices → Connect a new computer:"
+msgstr "Scanne den QR-Code mit dem Eltern-Smartphone oder gib diesen Code unter Geräte → Neuen Rechner verbinden ein:"

@@ -34,6 +34,24 @@ def parse_event(line):
         pass
     return None
 
+def parse_pair(line):
+    import re
+    from urllib.parse import urlsplit
+    try:
+        obj = json.loads(line)
+        if set(obj) != {"pair_url", "control_code"}:
+            return None
+        url, code = obj["pair_url"], obj["control_code"]
+        parsed = urlsplit(url)
+        if (len(url) <= 1200 and parsed.scheme == "https" and parsed.hostname
+                and not parsed.username and not parsed.password and not parsed.query and not parsed.fragment
+                and re.fullmatch(r"/(?:[A-Za-z0-9_-]+/)*pair/[0-9a-f-]{36}/", parsed.path)
+                and re.fullmatch(r"[0-9]{6}", code)):
+            return url, code
+    except (ValueError, TypeError, KeyError, AttributeError):
+        pass
+    return None
+
 def main():
     if os.geteuid() == 0:
         raise SystemExit("Run the setup assistant as a regular desktop user.")
@@ -69,14 +87,19 @@ def main():
             title.add_css_class("title-1")
             box.append(title)
             self.url = Adw.EntryRow(title=_("Portal URL"), text=DEFAULT_URL)
-            self.code = Adw.PasswordEntryRow(title=_("Pairing code"))
+            self.code = Adw.PasswordEntryRow(title=_("Optional old pairing code"))
             self.users = local_users()
             self.user = Adw.ComboRow(title=_("Child's Linux account"),
                                      model=Gtk.StringList.new(self.users))
             fields = Adw.PreferencesGroup()
-            for widget in (self.url, self.code, self.user):
+            for widget in (self.url, self.user):
                 fields.add(widget)
             box.append(fields)
+            legacy = Gtk.Expander(label=_("Use an existing pairing code instead"))
+            legacy_fields = Adw.PreferencesGroup()
+            legacy_fields.add(self.code)
+            legacy.set_child(legacy_fields)
+            box.append(legacy)
             self.start = Gtk.CheckButton(label=_("Start metering immediately"))
             self.start.set_active(False)
             box.append(self.start)
@@ -87,6 +110,17 @@ def main():
             self.go.connect("clicked", self.begin)
             self.go.set_sensitive(bool(self.users))
             box.append(self.go)
+            self.qr_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, halign=Gtk.Align.CENTER)
+            self.qr_box.set_visible(False)
+            self.qr_image = Gtk.Picture()
+            self.qr_image.set_size_request(240, 240)
+            self.qr_box.append(self.qr_image)
+            self.qr_label = Gtk.Label(wrap=True, justify=Gtk.Justification.CENTER, selectable=True)
+            self.qr_box.append(self.qr_label)
+            self.cancel_button = Gtk.Button(label=_("Stop waiting"))
+            self.cancel_button.connect("clicked", self.stop_waiting)
+            self.qr_box.append(self.cancel_button)
+            box.append(self.qr_box)
             self.rows = {}
             for key, (label, technical) in STEPS.items():
                 row = Gtk.Label(label="○  " + _(label), xalign=0, wrap=True)
@@ -112,13 +146,16 @@ def main():
 
         def begin(self, *_):
             index = self.user.get_selected()
-            if index >= len(self.users) or not self.code.get_text().strip():
-                self.result.set_text(_("Select an account and enter a pairing code."))
+            if index >= len(self.users):
+                self.result.set_text(_("Select a local account."))
                 return
             data = {"url": self.url.get_text().strip(), "user": self.users[index],
                     "code": self.code.get_text().strip(), "start": self.start.get_active()}
             self.code.set_text("")
+            self.qr_box.set_visible(False)
             self.running = True
+            self.cancel_event = threading.Event()
+            self.cancel_button.set_sensitive(True)
             for widget in (self.go, self.url, self.code, self.user, self.start):
                 widget.set_sensitive(False)
             self.log.get_buffer().set_text("")
@@ -127,25 +164,62 @@ def main():
                 row.set_text("○  " + _(STEPS[key][0]))
             threading.Thread(target=self.worker, args=(data,), daemon=True).start()
 
+        def stop_waiting(self, *_):
+            self.cancel_event.set()
+            self.cancel_button.set_sensitive(False)
+
         def worker(self, data):
             rc = 1
+            cancel = self.cancel_event
             try:
                 with subprocess.Popen(["/usr/bin/pkexec", "/usr/libexec/zeitfarm-setup-helper"],
                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                       stderr=subprocess.DEVNULL, text=True) as proc:
-                    proc.stdin.write(json.dumps(data))
-                    proc.stdin.close()
+                    proc.stdin.write(json.dumps(data) + "\n")
+                    proc.stdin.flush()
                     data.clear()
-                    for line in proc.stdout:
-                        event = parse_event(line)
-                        if event:
-                            GLib.idle_add(self.event, *event)
-                    rc = proc.wait()
+                    def stop_input():
+                        cancel.wait()
+                        try:
+                            proc.stdin.close()
+                        except (OSError, ValueError):
+                            pass
+                    closer = threading.Thread(target=stop_input, daemon=True)
+                    closer.start()
+                    try:
+                        for line in proc.stdout:
+                            event = parse_event(line)
+                            if event:
+                                GLib.idle_add(self.event, *event)
+                            else:
+                                pair = parse_pair(line)
+                                if pair:
+                                    GLib.idle_add(self.show_pair, *pair)
+                        rc = proc.wait()
+                    finally:
+                        cancel.set()
+                        closer.join(timeout=1)
             except (OSError, ValueError):
                 pass
             finally:
                 data.clear()
                 GLib.idle_add(self.done, rc)
+
+        def show_pair(self, url, code):
+            self.qr_image.set_paintable(None)
+            try:
+                import io
+                import qrcode
+                image = qrcode.make(url)
+                buf = io.BytesIO()
+                image.save(buf, format="PNG")
+                self.qr_image.set_paintable(Gdk.Texture.new_from_bytes(GLib.Bytes.new(buf.getvalue())))
+            except Exception:
+                pass  # The manual code and URL remain available.
+            self.qr_label.set_text(_("Scan the QR code with the parent phone, or enter this code in Devices → Connect a new computer:") + "\n" + code[:3] + " " + code[3:] + "\n" + url)
+            self.qr_box.set_visible(True)
+            self.result.set_text(_("Waiting for approval…"))
+            return False
 
         def event(self, step, status):
             mark = {"ok": "✓", "failed": "✗", "skipped": "–"}[status]
@@ -156,10 +230,25 @@ def main():
 
         def done(self, rc):
             self.running = False
+            self.qr_box.set_visible(False)
             for widget in (self.go, self.url, self.code, self.user, self.start):
                 widget.set_sensitive(True)
-            self.result.set_text(_("Computer successfully configured") if rc == 0 else
-                                 _("Setup not completed. Check the technical details. If configuration was saved, ask an administrator to check the existing installation before retrying."))
+            self.qr_label.set_text("")
+            self.qr_image.set_paintable(None)
+            if rc == 0:
+                message = (_("Computer successfully configured") if self.start.get_active() else
+                           _("Computer connected. Time metering has not been started."))
+            elif rc == 2:
+                message = _("Waiting stopped. You can resume the same request before it expires.")
+            elif rc == 3:
+                message = _("The pairing request expired. Start a new request.")
+            elif rc == 4:
+                message = _("The pairing request was declined.")
+            elif rc == 5:
+                message = _("QR pairing is unavailable. Try again or use an existing pairing code.")
+            else:
+                message = _("Setup not completed. Check the technical details. If configuration was saved, ask an administrator to check the existing installation before retrying.")
+            self.result.set_text(message)
             return False
 
     return Wizard().run([])

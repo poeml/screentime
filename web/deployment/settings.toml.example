@@ -18,3 +18,6 @@ TIME_ZONE = "Europe/Berlin"
 PROJECT_URL = "https://zeitfarm.de/"
 IMPRINT_URL = ""
 PRIVACY_URL = ""
+
+# Experimental device-initiated QR pairing; enable after migration and tests.
+DEVICE_PAIRING = "0"

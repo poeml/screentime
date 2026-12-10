@@ -1,6 +1,7 @@
 {% extends "portal/base.html" %}{% load i18n %}
 {% block content %}
 <h1 class="page-title">{% trans "Devices" %}</h1>
+{% if device_pairing_enabled %}<p><a href="{% url 'pair_find' %}">{% trans "Connect a new computer" %}</a></p>{% endif %}
 {% if not pairing_enabled %}<p class="notice">{% trans "Device pairing is not enabled on this server." %}</p>{% endif %}
 {% for group in families %}
 <section class="panel family-settings device-settings">

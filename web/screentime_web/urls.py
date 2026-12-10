@@ -3,7 +3,7 @@ from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import include, path
 from django.views.generic import TemplateView
-from portal import views, families, devices
+from portal import views, families, devices, device_pair
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -24,6 +24,10 @@ urlpatterns = [
     path("devices/<int:pk>/access/", devices.add_access, name="add_device_access"),
     path("devices/access/<int:pk>/code/", devices.issue_code, name="issue_pair_code"),
     path("devices/access/<int:pk>/revoke/", devices.revoke_access, name="revoke_device_access"),
+    path("pair/", device_pair.find, name="pair_find"),
+    path("pair/<uuid:public_id>/", device_pair.approve, name="pair_approve"),
+    path("api/v1/device-pair/start/", device_pair.start, name="device_pair_start"),
+    path("api/v1/device-pair/poll/", device_pair.poll, name="device_pair_poll"),
     path("api/v1/pair/", devices.redeem, name="redeem_pair_code"),
     path("i18n/", include("django.conf.urls.i18n")),
     path("children/<int:pk>/state/", views.account_state, name="account_state"),

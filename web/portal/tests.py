@@ -632,3 +632,115 @@ class ProjectLinksTests(TestCase):
             response = self.client.get(reverse("login"))
             self.assertContains(response, 'href="https://example.org/imprint/"')
             self.assertContains(response, 'href="https://example.org/privacy/"')
+
+
+class DeviceInitiatedPairingTests(TestCase):
+    def setUp(self):
+        from django.test import Client
+        from portal.devices import digest
+        self.api = Client()
+        self.user = get_user_model().objects.create_user(username="qr-parent")
+        family = Family.objects.create(name="Our family")
+        ParentMembership.objects.create(user=self.user, family=family)
+        self.child = ChildAccount.objects.create(family=family, name="Child", ledger_child_id="qr-child")
+        other = Family.objects.create(name="Other family")
+        self.other = ChildAccount.objects.create(family=other, name="Other child", ledger_child_id="qr-other")
+        self.client.force_login(self.user)
+        self.token, self.csr = "t" * 43, "test CSR"
+        self.data = {"token_hash": digest(self.token), "csr_hash": digest(self.csr),
+                     "hostname": "linux-pc", "login": "kid"}
+        self.settings_context = self.settings(SCREENTIME_DEVICE_PAIRING=True,
+            SCREENTIME_AUTHORITY="mqtt", SCREENTIME_PAIR_SOCKET="/run/test.sock",
+            SCREENTIME_WEB_BROKER={"host": "mqtt.example.org", "port": 8883})
+        self.settings_context.enable()
+        self.addCleanup(self.settings_context.disable)
+
+    def start(self):
+        response = self.api.post(reverse("device_pair_start"), self.data,
+                                 content_type="application/json", secure=True)
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def poll(self, token=None, csr=None):
+        return self.api.post(reverse("device_pair_poll"),
+            {"code": self.token if token is None else token, "csr": self.csr if csr is None else csr},
+            content_type="application/json", secure=True)
+
+    def approval(self, request_id, **kwargs):
+        return self.client.post(reverse("pair_approve", args=[request_id]),
+            {"action": "approve", "compare": "yes", "child": self.child.pk, **kwargs},
+            secure=True)
+
+    def test_feature_gate_and_https(self):
+        with self.settings(SCREENTIME_DEVICE_PAIRING=False):
+            self.assertEqual(self.api.post(reverse("device_pair_start"), self.data,
+                            content_type="application/json", secure=True).status_code, 503)
+        self.assertEqual(self.api.post(reverse("device_pair_start"), self.data,
+                        content_type="application/json").status_code, 503)
+
+    def test_approval_is_bound_to_one_token_csr_and_access(self):
+        from unittest.mock import patch
+        from .models import PairRequest, Device, DeviceAccess
+        request = self.start()
+        self.assertEqual(self.start()["id"], request["id"])
+        self.assertEqual(len(request["code"]), 6)
+        self.assertNotIn(self.token, str(request))
+        url = reverse("pair_approve", args=[request["id"]])
+        self.assertEqual(self.api.get(url, secure=True).status_code, 302)
+        self.assertEqual(self.client.get(url, secure=True).status_code, 200)
+        self.assertEqual(self.poll().status_code, 202)
+        self.assertEqual(self.poll().status_code, 429)
+        self.assertEqual(self.poll(token="x"*43).status_code, 404)
+        self.assertEqual(self.poll(csr="different").status_code, 404)
+        self.assertEqual(self.approval(request["id"], child=self.other.pk).status_code, 404)
+        self.assertEqual(self.approval(request["id"], compare="").status_code, 302)
+        self.assertEqual(Device.objects.count(), 0)
+        self.assertEqual(self.approval(request["id"]).status_code, 302)
+        self.assertEqual(self.client.get(url, secure=True).status_code, 200)
+        self.assertEqual(self.approval(request["id"]).status_code, 404)
+        self.assertEqual(Device.objects.count(), 1)
+        access = DeviceAccess.objects.get()
+        self.assertEqual(access.child, self.child)
+        self.assertEqual(access.code_hash, "")
+        self.assertEqual(self.api.post(reverse("redeem_pair_code"),
+            {"code": self.token, "csr": self.csr}, content_type="application/json", secure=True).status_code, 400)
+        with patch("portal.devices.ledger.register_device") as register, patch(
+            "portal.devices.request_certificate", return_value={"certificate": "cert", "ca": "ca"}):
+            PairRequest.objects.update(last_poll=None)
+            first = self.poll()
+            self.assertEqual(first.status_code, 200)
+            self.assertEqual(first.json()["principal"], access.principal)
+            PairRequest.objects.update(last_poll=None)
+            second = self.poll()
+            self.assertEqual(second.json(), first.json())
+            self.assertEqual(register.call_count, 2)
+        access.revoked = True
+        access.save(update_fields=["revoked"])
+        PairRequest.objects.update(last_poll=None)
+        self.assertEqual(self.poll().status_code, 404)
+
+    def test_short_code_lookup_decline_and_expiry(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import PairRequest
+        request = self.start()
+        find = self.client.post(reverse("pair_find"),
+            {"code": request["code"][:3] + " " + request["code"][3:]}, secure=True)
+        self.assertEqual(find.status_code, 302)
+        self.assertEqual(find["Location"], reverse("pair_approve", args=[request["id"]]))
+        self.client.post(reverse("pair_approve", args=[request["id"]]), {"action": "decline"}, secure=True)
+        self.assertEqual(self.poll().status_code, 403)
+        PairRequest.objects.update(expires_at=timezone.now()-timedelta(seconds=1))
+        self.assertEqual(self.poll().status_code, 404)
+        response = self.api.post(reverse("device_pair_start"), self.data,
+                                 content_type="application/json", secure=True)
+        self.assertEqual(response.status_code, 410)
+
+    def test_approval_requires_csrf(self):
+        from django.test import Client
+        request = self.start()
+        browser = Client(enforce_csrf_checks=True)
+        browser.force_login(self.user)
+        response = browser.post(reverse("pair_approve", args=[request["id"]]),
+            {"action": "approve", "compare": "yes", "child": self.child.pk}, secure=True)
+        self.assertEqual(response.status_code, 403)

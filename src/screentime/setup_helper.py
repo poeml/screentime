@@ -8,7 +8,7 @@ import threading
 import tomllib
 from types import SimpleNamespace
 from urllib.parse import urlsplit
-from . import pair_client
+from . import pair_client, device_pair
 from .mqtt import BrokerSettings, _paho
 
 STEPS = ("admin", "key", "paired", "saved", "service", "broker")
@@ -26,7 +26,7 @@ def validate(data):
     if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
             or parsed.query or parsed.fragment or not re.fullmatch(r"(?:/[A-Za-z0-9_-]+)*/?", parsed.path)):
         raise ValueError("invalid portal URL")
-    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", user) or not re.fullmatch(r"[A-Za-z0-9_-]{32}", code):
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", user) or (code and not re.fullmatch(r"[A-Za-z0-9_-]{32}", code)):
         raise ValueError("invalid login or code")
     return SimpleNamespace(url=url, user=user, start=start)
 
@@ -56,21 +56,27 @@ def broker_check(final):
 def emit(step, status):
     print(json.dumps({"step": step, "status": status}), flush=True)
 
-def execute(data, report=emit):
+def execute(data, report=emit, show_pair=None, cancel=None):
     args = validate(data)
     last = "admin"
     def progress(step):
         nonlocal last
-        last = step
         report(step, "ok")
+        last = STEPS[min(STEPS.index(step) + 1, len(STEPS) - 1)]
     progress("admin")
     try:
-        final = pair_client.pair(args, read_code=lambda: data["code"], progress=progress, quiet=True)
+        if data["code"]:
+            final = pair_client.pair(args, read_code=lambda: data["code"], progress=progress, quiet=True)
+        else:
+            final = device_pair.pair_qr(args, show_pair or emit_pair, progress=progress, quiet=True, cancel=cancel)
         if not args.start:
             report("service", "skipped")
         last = "broker"
         broker_check(final)
         progress("broker")
+    except device_pair.PairFlowError as exc:
+        report(last, "failed")
+        return {"cancelled": 2, "expired": 3, "declined": 4, "unavailable": 5}.get(exc.status, 1)
     except Exception:
         # Never pass exception messages, subprocess output, credentials or URLs
         # through the GUI/support protocol. Last completed stage is diagnostic.
@@ -78,14 +84,28 @@ def execute(data, report=emit):
         return 1
     return 0
 
+def emit_pair(url, code):
+    print(json.dumps({"pair_url": url, "control_code": code}), flush=True)
+
+
 def main():
     if os.geteuid() != 0 or len(sys.argv) != 1:
         return 1
     try:
-        raw = sys.stdin.buffer.read(MAX_REQUEST + 1)
+        raw = sys.stdin.buffer.readline(MAX_REQUEST + 1)
         if len(raw) > MAX_REQUEST:
             raise ValueError
-        return execute(json.loads(raw))
+        data = json.loads(raw)
+        cancel = threading.Event()
+        def watch_input():
+            try:
+                os.read(0, 1)
+            except OSError:
+                pass
+            finally:
+                cancel.set()
+        threading.Thread(target=watch_input, daemon=True).start()
+        return execute(data, cancel=cancel)
     except Exception:
         emit("admin", "failed")
         return 1
