@@ -12,8 +12,15 @@ LOCALE_DIR = "/usr/share/locale"
 
 def safe_languages(language):
     """Accept only locale identifiers, never paths from the user manager."""
-    return [part for part in (language or "en").split(":")
-            if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.@-]{0,80}", part)] or ["en"]
+    result = []
+    for part in (language or "en").split(":"):
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.@-]{0,80}", part):
+            continue
+        result.append(part)
+        # English is the source catalogue; do not fall through to German.
+        if re.split(r"[_\-.@]", part, maxsplit=1)[0].lower() == "en":
+            break
+    return result or ["en"]
 
 
 def catalog(language, localedir=LOCALE_DIR):
