@@ -1,0 +1,68 @@
+#!/bin/sh
+set -e
+
+# debhelper appends the snippets it generates here (daemon-reload and the
+# handling of the pairing units).
+#DEBHELPER#
+
+# This package is an opt-in preview: the administrator creates the database
+# user, writes /etc/screentime-web/settings.toml and points Apache at the
+# application.  The static files, however, are produced from the code that
+# ships in this package.  After an upgrade the collected copies are therefore
+# stale -- the portal would keep serving the previous release's CSS and
+# JavaScript -- which is why collectstatic had to be run by hand every time.
+#
+# Everything here is best effort.  A host that was never configured, or a
+# collectstatic that fails because the administrator keeps STATIC_ROOT
+# somewhere unexpected, must not leave dpkg with a half-configured package;
+# the failure is reported with the command to run instead.
+
+WEB=/usr/share/screentime-web
+CONFIG=/etc/screentime-web/settings.toml
+OWNER=screentimeapp
+
+reload_apache()
+{
+	if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+		# Reload only a server that is actually running: a stopped Apache is
+		# not ours to start, and reloading it would be an error.
+		if systemctl is-active --quiet apache2.service 2>/dev/null; then
+			systemctl reload apache2.service >/dev/null 2>&1 || true
+			echo "screentime-web: reloaded apache2"
+		else
+			echo "screentime-web: apache2 is not running, not reloading it"
+		fi
+	elif [ -x /etc/init.d/apache2 ]; then
+		invoke-rc.d apache2 reload >/dev/null 2>&1 || true
+		echo "screentime-web: reloaded apache2"
+	fi
+}
+
+if [ "$1" = configure ]; then
+	# The configuration file exists only after the documented setup, so it is
+	# the one signal that this host runs the portal.  Without it the package is
+	# just unpacked and there is nothing to refresh -- and Apache is not ours to
+	# touch on a host that never asked for the portal.
+	if [ ! -f "$CONFIG" ]; then
+		:
+	elif [ ! -f "$WEB/manage.py" ] || ! id "$OWNER" >/dev/null 2>&1; then
+		echo "screentime-web: $CONFIG exists, but $WEB/manage.py or the user $OWNER is missing; static files were not refreshed" >&2
+	elif ! runuser -u "$OWNER" -- /usr/bin/python3 -c 'import django' >/dev/null 2>&1; then
+		echo "screentime-web: Django is not importable as $OWNER; static files were not refreshed" >&2
+	else
+		# Run as the service user, not as root: the collected files must be
+		# owned by the account Apache's mod_wsgi runs as, and a root-owned
+		# STATIC_ROOT would be unreadable to it after the next prune.
+		if output=$(runuser -u "$OWNER" -- /usr/bin/screentime-web collectstatic --noinput 2>&1); then
+			echo "screentime-web: collected static files as $OWNER"
+			reload_apache
+		else
+			echo "screentime-web: collectstatic failed, static files are stale" >&2
+			printf '%s\n' "$output" | sed 's/^/screentime-web:   /' >&2
+			echo "screentime-web: run this after fixing the cause:" >&2
+			echo "screentime-web:   runuser -u $OWNER -- screentime-web collectstatic --noinput" >&2
+		fi
+	fi
+fi
+
+exit 0
