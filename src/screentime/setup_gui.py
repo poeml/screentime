@@ -119,7 +119,8 @@ def main():
             self.qr_box.append(self.qr_label)
             self.cancel_button = Gtk.Button(label=_("Stop waiting"))
             self.cancel_button.connect("clicked", self.stop_waiting)
-            self.qr_box.append(self.cancel_button)
+            box.append(self.cancel_button)
+            self.cancel_button.set_visible(False)
             box.append(self.qr_box)
             self.rows = {}
             for key, (label, technical) in STEPS.items():
@@ -156,10 +157,11 @@ def main():
             self.running = True
             self.cancel_event = threading.Event()
             self.cancel_button.set_sensitive(True)
+            self.cancel_button.set_visible(True)
             for widget in (self.go, self.url, self.code, self.user, self.start):
                 widget.set_sensitive(False)
             self.log.get_buffer().set_text("")
-            self.result.set_text(_("Setting up…"))
+            self.result.set_text(_("Waiting for administrator authentication…"))
             for key, row in self.rows.items():
                 row.set_text("○  " + _(STEPS[key][0]))
             threading.Thread(target=self.worker, args=(data,), daemon=True).start()
@@ -167,12 +169,13 @@ def main():
         def stop_waiting(self, *_):
             self.cancel_event.set()
             self.cancel_button.set_sensitive(False)
+            self.result.set_text(_("Stopping the wait…"))
 
         def worker(self, data):
             rc = 1
             cancel = self.cancel_event
             try:
-                with subprocess.Popen(["/usr/bin/pkexec", "/usr/libexec/zeitfarm-setup-helper"],
+                with subprocess.Popen(["/usr/bin/pkexec", "--disable-internal-agent", "/usr/libexec/zeitfarm-setup-helper"],
                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                       stderr=subprocess.DEVNULL, text=True) as proc:
                     proc.stdin.write(json.dumps(data) + "\n")
@@ -186,6 +189,7 @@ def main():
                             pass
                     closer = threading.Thread(target=stop_input, daemon=True)
                     closer.start()
+                    # No raw stderr or request data in the diagnostic output.
                     try:
                         for line in proc.stdout:
                             event = parse_event(line)
@@ -222,6 +226,14 @@ def main():
             return False
 
         def event(self, step, status):
+            if step == "admin" and status == "ok":
+                self.result.set_text(_("Preparing the device key…"))
+            elif step == "key" and status == "ok":
+                self.result.set_text(_("Contacting the Zeitfarm server…"))
+            elif step == "paired" and status == "ok":
+                self.qr_box.set_visible(False)
+                self.cancel_button.set_visible(False)
+                self.result.set_text(_("Saving the configuration…"))
             mark = {"ok": "✓", "failed": "✗", "skipped": "–"}[status]
             self.rows[step].set_text(mark + "  " + _(STEPS[step][0]))
             buf = self.log.get_buffer()
@@ -230,6 +242,7 @@ def main():
 
         def done(self, rc):
             self.running = False
+            self.cancel_button.set_visible(False)
             self.qr_box.set_visible(False)
             for widget in (self.go, self.url, self.code, self.user, self.start):
                 widget.set_sensitive(True)
@@ -238,6 +251,10 @@ def main():
             if rc == 0:
                 message = (_("Computer successfully configured") if self.start.get_active() else
                            _("Computer connected. Time metering has not been started."))
+            elif rc in (126, 127):
+                message = _("Administrator authentication was cancelled or unavailable.")
+                buf = self.log.get_buffer()
+                buf.insert(buf.get_end_iter(), "PolicyKit exit status: " + str(rc) + "\n")
             elif rc == 2:
                 message = _("Waiting stopped. You can resume the same request before it expires.")
             elif rc == 3:

@@ -186,3 +186,21 @@ msgstr "QR-Kopplung ist nicht verfügbar. Versuche es erneut oder verwende einen
 
 msgid "Scan the QR code with the parent phone, or enter this code in Devices → Connect a new computer:"
 msgstr "Scanne den QR-Code mit dem Eltern-Smartphone oder gib diesen Code unter Geräte → Neuen Rechner verbinden ein:"
+
+msgid "Waiting for administrator authentication…"
+msgstr "Warte auf Administratorauthentifizierung …"
+
+msgid "Stopping the wait…"
+msgstr "Warten wird beendet …"
+
+msgid "Preparing the device key…"
+msgstr "Geräteschlüssel wird vorbereitet …"
+
+msgid "Contacting the Zeitfarm server…"
+msgstr "Zeitfarm-Server wird kontaktiert …"
+
+msgid "Saving the configuration…"
+msgstr "Konfiguration wird gespeichert …"
+
+msgid "Administrator authentication was cancelled or unavailable."
+msgstr "Administratorauthentifizierung wurde abgebrochen oder ist nicht verfügbar."
