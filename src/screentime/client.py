@@ -33,6 +33,7 @@ deadline that actually passed, ends a session.
 from __future__ import annotations
 
 import logging
+import math
 import secrets
 from threading import Lock
 from typing import Any, Callable, Protocol
@@ -107,6 +108,7 @@ class Client:
         status_from_seconds: float = 7200.0,
         notice_title: str = "Screen time",
         notify_urgent: Callable[[str, str], None] | None = None,
+        durable_usage: bool = False,
     ) -> None:
         self.child_id = child_id
         self.device_id = device_id
@@ -148,6 +150,9 @@ class Client:
         #: Begin of the current lease on the local clock, for the usage report.
         self.lease_id: str | None = None
         self.lease_started = 0.0
+        self.lease_started_mono = 0.0
+        self.durable_usage = durable_usage
+        self.metered = False
         self.available = 0.0
         self.locked = False
         self._lock_guard = Lock()
@@ -369,6 +374,7 @@ class Client:
             self._pending_id,
             session=self.session,
             lease=self.lease_id,
+            **({"durable_usage": True} if self.durable_usage else {}),
         )
         try:
             self.link.send(wire.topic_up(self.child_id, self.device_id), wire.encode(request))
@@ -457,6 +463,9 @@ class Client:
         if action == wire.GRANTED or lease_id != self.lease_id:
             # A restart may recover a lease already partly spent.
             self.lease_started = now - max(0.0, granted - remaining)
+            self.metered = self.durable_usage and message.get("metered") is True
+            if self.metered:
+                self.lease_started_mono = self.clock.monotonic() - max(0.0, granted - remaining)
             # A fresh grant means a fresh story to tell.  A renewal of the
             # same lease keeps what was already said, and keeps the peak:
             # the child was never above the renewed remaining time.
@@ -518,12 +527,16 @@ class Client:
         """
         if self.deadline is None:
             return 0
-        spent = self.clock.boottime() - self.lease_started
-        return max(0, min(int(spent), int(self.reserved)))
+        if self.metered:
+            # MONOTONIC excludes sleep; BOOTTIME still limits the grant.
+            spent = math.ceil(self.clock.monotonic() - self.lease_started_mono)
+        else:
+            spent = int(self.clock.boottime() - self.lease_started)
+        return max(0, min(spent, int(self.reserved)))
 
     def goodbye(self) -> None:
         """Report what was used, then stop.  Safe to call when nothing ran."""
-        if self.lease_id is None or self.locked:
+        if self.lease_id is None or self.locked or self.metered:
             return
         request = wire.message(
             wire.BYE,

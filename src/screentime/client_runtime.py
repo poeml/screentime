@@ -15,6 +15,7 @@ from . import notify, wire
 from .client import Client, format_duration
 from .mqtt import MqttLink
 from .session_bus import SessionMonitor
+from .usage_journal import UsageJournal
 
 log = logging.getLogger("screentime")
 RETRY_SECONDS = 30
@@ -23,7 +24,7 @@ RELOCK_SECONDS = 5
 
 class Meter:
     """Transport-independent session lifecycle; unknown is not logged out."""
-    def __init__(self, config, clock, link, dry_run, lock, notification, urgent_notification=None):
+    def __init__(self, config, clock, link, dry_run, lock, notification, urgent_notification=None, journal=None):
         self.config = config
         self.clock = clock
         self.link = link
@@ -42,13 +43,56 @@ class Meter:
         self.handoff_until = None
         self.completed_returns = deque(maxlen=256)
         self.entry_notice_pending = False
+        self.journal = journal
+        self.last_clock = (clock.boottime(), clock.monotonic())
+        self.usage_retry_at = 0.0
+        self.usage_wait_since = None
+        self.return_client = None
 
     def close(self):
         if self.client is not None:
-            self.client.goodbye()
-            self.client = None
+            client, self.client = self.client, None
+            if self.journal is not None and client.metered:
+                self.journal.finalize(client)
+                self.usage_retry_at = 0.0
+            else:
+                client.goodbye()
+
+    def _check_suspend(self):
+        boot, mono = self.clock.boottime(), self.clock.monotonic()
+        old_boot, old_mono = self.last_clock
+        self.last_clock = (boot, mono)
+        sleep = (boot - old_boot) - (mono - old_mono)
+        if self.journal is not None and sleep >= 1.0:
+            log.info("resume detected: %.1fs asleep; requesting a fresh grant", sleep)
+            self.close()
+            self.entry_notice_pending = self.session is not None
+            self.retry_at = 0.0
+
+    def _flush_usage(self, force=False):
+        if self.journal is None:
+            return False
+        reports = self.journal.pending()
+        if not reports:
+            self.usage_wait_since = None
+            return False
+        now = self.clock.boottime()
+        if self.usage_wait_since is None:
+            self.usage_wait_since = now
+        if force or now >= self.usage_retry_at:
+            self.usage_retry_at = now + 2
+            for lease, used in reports:
+                message = wire.message(wire.USAGE_FINAL, lease + "/final-usage",
+                                       lease=lease, used_s=used)
+                try:
+                    self.link.send(wire.topic_up(self.config.child, self.config.device),
+                                   wire.encode(message))
+                except OSError:
+                    break
+        return True
 
     def observe(self, known, session):
+        self._check_suspend()
         self.known = known
         if not known:
             return
@@ -66,9 +110,18 @@ class Meter:
         self.lock(sid, reason)
 
     def step(self):
+        self._check_suspend()
         now = self.clock.boottime()
         if self.returning is not None:
             self._return_step(now)
+            self._flush_usage()
+            return
+        if self._flush_usage():
+            # Never acquire a second grant before the previous final report
+            # has been acknowledged. No local entitlement while waiting.
+            if (self.session is not None and now - self.usage_wait_since >= RETRY_SECONDS
+                    and (self.denied != self.session or now >= self.relock_at)):
+                self._deny(self.session, "waiting for usage settlement")
             return
         if self.handoff_until is not None and now >= self.handoff_until:
             self.handoff_until = None
@@ -97,20 +150,30 @@ class Meter:
                 status_seconds=n.status_minutes * 60,
                 status_from_seconds=n.status_from_seconds, notice_title=n.title,
                 notify_urgent=self.urgent_notification,
+                durable_usage=self.journal is not None,
             )
             log.info("watching session %s of %s", sid, self.config.user)
         self.client.tick()
+        if self.journal is not None:
+            self.journal.checkpoint(self.client)
         self._entry_notice()
         if self.client.locked:
             self.close()
             self.retry_at = now + RETRY_SECONDS
 
     def receive(self, topic, payload):
+        self._check_suspend()
         if topic != wire.topic_down(self.config.child, self.config.device):
             return
         try:
             message = wire.decode(payload, allowed=wire.SERVER_TYPES)
         except wire.WireError:
+            return
+        if message["type"] == wire.USAGE_ACK:
+            lease = message.get("lease")
+            if (self.journal is not None and isinstance(lease, str)
+                    and message["id"] == lease + "/final-usage"):
+                self.journal.acknowledge(lease)
             return
         if message["type"] == wire.RETURN_LEASE:
             self._begin_return(message)
@@ -133,6 +196,8 @@ class Meter:
         if reply_id != self.client._pending_id and reply_id != revoke_id:
             return
         self.client.on_message(topic, payload)
+        if self.journal is not None:
+            self.journal.checkpoint(self.client, force=True)
         if self.client.running and not self.client.locked:
             self.denied = None
             self.handoff_until = None
@@ -172,6 +237,7 @@ class Meter:
         used = c.used_seconds() if c is not None and c.lease_id == lease_id else 0
         # A debit is a short handoff, not a new unmetered grace period.
         limit = min(now + 3, c.deadline) if c and c.deadline is not None else now
+        self.return_client = c if c is not None and c.metered else None
         self.client = None  # invalidate pending requests before acknowledging
         self.returning = {"operation": op, "lease": lease_id, "action": action,
                           "used": used, "next_send": now, "next_lock": now}
@@ -190,6 +256,14 @@ class Meter:
         # Dry-run deliberately acknowledges a simulated stop, not a real lock.
         if not self.known or (must_stop and self.session is not None and not self.dry_run):
             return
+        if self.return_client is not None:
+            # Keep metering until a pause/reset is actually observed as
+            # inactive; for a debit the existing bounded handoff applies.
+            self.journal.finalize(self.return_client)
+            self.return_client = None
+            self.usage_retry_at = 0.0
+        if self.journal is not None and any(lease == item["lease"] for lease, _ in self.journal.pending()):
+            return  # final report, then the existing control confirmation
         if now < item["next_send"]:
             return
         item["next_send"] = now + 2
@@ -208,6 +282,8 @@ class Meter:
             return
         if type(message.get("blocked")) is not bool:
             return
+        if self.return_client is not None:
+            return  # expiry is not a locally confirmed stop
         # Completion is about the account, not proof of a physical lock.
         # If it arrived after expiry rather than after our ACK, keep denying
         # a still-active session for suspension/reset.
@@ -308,7 +384,8 @@ async def run_client(config, clock, broker, dry_run):
         task(asyncio.to_thread(urgent_notifier, title + " — time almost up",
                                body + " Save your work now."))
 
-    meter = Meter(config, clock, link, dry_run, lock, notification, urgent_notification)
+    journal = UsageJournal.for_client(config, clock)
+    meter = Meter(config, clock, link, dry_run, lock, notification, urgent_notification, journal)
 
     def received(topic, payload):
         try:
@@ -331,7 +408,7 @@ async def run_client(config, clock, broker, dry_run):
             meter.step()
             # Idle: no one-second polling. A signal or MQTT answer wakes us.
             # Active/denied: keep the local CLOCK_BOOTTIME deadline precise.
-            wait = 1 if meter.session is not None or meter.returning is not None else 10
+            wait = 1 if meter.session is not None or meter.returning is not None or journal.pending() else 10
             waiter = asyncio.create_task(wake.wait())
             try:
                 await asyncio.wait((waiter, stopper, watcher), timeout=wait,
@@ -344,10 +421,16 @@ async def run_client(config, clock, broker, dry_run):
                 await asyncio.gather(waiter, return_exceptions=True)
     finally:
         meter.close()
+        # A normal shutdown durably queues the final report even if the
+        # network disappears before MQTT can acknowledge it.
+        if meter.return_client is not None:
+            journal.finalize(meter.return_client)
+        meter._flush_usage(force=True)
         watcher.cancel()
         stopper.cancel()
         await asyncio.gather(watcher, stopper, return_exceptions=True)
         await asyncio.to_thread(link.stop)
+        journal.close()
         if jobs:
             await asyncio.gather(*list(jobs), return_exceptions=True)
         for sig in (signal.SIGTERM, signal.SIGINT):
