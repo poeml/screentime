@@ -25,13 +25,13 @@
 </div>
 {% empty %}<p>{% trans "No child accounts assigned to you." %}</p>{% endfor %}
 {% else %}
-<h1>{% trans "Time account history" %}</h1>
+<h1 class="page-title">{% trans "Time account history" %}</h1>
 {% for card in cards %}
-<div class="panel"><h2>{{ card.child.name }}</h2>
+<div class="panel"><h2 class="history-child">{{ card.child.name }}</h2>
 {% if card.state %}
 {% for entry in card.state.entries %}
 <div class="item"><span class="item-icon" aria-hidden="true">{% if entry.seconds > 0 %}↙{% elif entry.seconds < 0 %}↗{% else %}Ⅱ{% endif %}</span>
-<div class="entry-text">{{ entry.reason|booking_reason }}<small>{{ entry.recorded_at|date:"DATETIME_FORMAT" }}</small></div>
+<div class="entry-text">{{ card.child.name }} · {{ entry.reason|booking_reason }}<small>{{ entry.recorded_at|date:"DATETIME_FORMAT" }}</small></div>
 {% if entry.seconds %}<strong class="{% if entry.seconds > 0 %}positive{% endif %}">{% if entry.seconds > 0 %}+{% else %}−{% endif %}{{ entry.seconds|duration }}</strong>{% endif %}</div>
 {% empty %}<p>{% trans "No bookings yet" %}</p>{% endfor %}
 {% else %}<p>{% trans "Account unavailable. No changes were made." %}</p>{% endif %}

@@ -119,7 +119,7 @@ msgid "Last entry"
 msgstr "Letzte Änderung"
 
 msgid "Time account history"
-msgstr "Zeitkonto"
+msgstr "Buchungsverlauf"
 
 msgid "No child accounts assigned to you."
 msgstr "Euch sind noch keine Kinderkonten zugeordnet."

@@ -27,6 +27,17 @@ class ParentDashboardTests(TestCase):
         self.child = ChildAccount.objects.create(family=f1, name="First child", ledger_child_id="one")
         self.other = ChildAccount.objects.create(family=f2, name="Other child", ledger_child_id="two")
 
+    def test_history_identifies_accessible_child(self):
+        from unittest.mock import patch
+        from django.utils import timezone
+        self.client.force_login(self.parent)
+        state = {"entries": [{"reason": "usage correction", "seconds": 60,
+                              "recorded_at": timezone.now()}]}
+        with patch("portal.views.ledger.snapshot", return_value=state):
+            response = self.client.get(reverse("history"))
+        self.assertContains(response, self.child.name + " ·")
+        self.assertNotContains(response, self.other.name)
+
     def balance(self, child="one"):
         with Store(str(self.path)) as store:
             return store.balance(child).credited
