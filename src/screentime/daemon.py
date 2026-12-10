@@ -148,9 +148,15 @@ def client_main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         handlers=[handler])
 
+    if args.notify_critical_test or args.notify_test:
+        from .i18n import DesktopTranslations
+        translations = DesktopTranslations(config.user)
+        translations.refresh()
+        _ = translations.gettext
+
     if args.notify_critical_test:
-        ok, detail = notify.deliver(config.user, config.notifications.title + " — test warning",
-                                    "TEST: Your screen time is almost up. Save your work now.",
+        ok, detail = notify.deliver(config.user, _("%(title)s — test warning") % {"title": _(config.notifications.title)},
+                                    _("TEST: Your screen time is almost up. Save your work now."),
                                     critical=True)
         print(("ok  " if ok else "FAILED  ") + detail)
         return 0 if ok else 1
@@ -161,8 +167,8 @@ def client_main(argv: list[str] | None = None) -> int:
         # makes, with the outcome reported instead of swallowed.
         ok, detail = notify.deliver(
             config.user,
-            config.notifications.title,
-            "This is a test. Screen time warnings will look like this.",
+            _(config.notifications.title),
+            _("This is a test. Screen time warnings will look like this."),
         )
         print(("ok  " if ok else "FAILED  ") + detail)
         return 0 if ok else 1
