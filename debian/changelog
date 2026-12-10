@@ -1,3 +1,27 @@
+screentime (0.7.2-6) unstable; urgency=medium
+
+  * New upstream source: graphical GTK4 pairing assistant (screentime-setup,
+    with a fixed-operation PolicyKit helper that takes no arguments and never
+    passes credentials back to the GUI), experimental GNOME 48 lock screen
+    extension (screentime-gnome), retirement of managed devices instead of
+    deletion, portal deployments below a mount prefix, and a PWA whose start
+    and scope follow that prefix.
+  * Ship the two new binary packages.  Both depend on the matching
+    screentime-client; the setup assistant needs python3-gi, GTK 4, libadwaita
+    and pkexec, the extension a GNOME 48 shell.
+  * Run migrate before collectstatic in the screentime-web postinst.  This
+    release adds Device.retired, which the portal filters on in every device
+    query, so an upgraded host without the migration would answer each device
+    page with an error.  Best effort, like collectstatic: a failure is
+    reported with the command to run instead of failing the package.
+  * Restore the executable bit on debian/rules; upstream committed it as
+    0644, which dpkg-source refuses.
+  * Give the client units a RuntimeDirectory for the lock screen display
+    channel.  The units changed, so the daemon-reload added in 0.7.2-4 now
+    has work to do on upgrade.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Thu, 10 Dec 2026 20:45:00 +0100
+
 screentime (0.7.2-5) unstable; urgency=medium
 
   * Run the whole test suite with pytest instead of a hand-written list of

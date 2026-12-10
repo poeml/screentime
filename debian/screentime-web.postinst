@@ -50,6 +50,20 @@ if [ "$1" = configure ]; then
 	elif ! runuser -u "$OWNER" -- /usr/bin/python3 -c 'import django' >/dev/null 2>&1; then
 		echo "screentime-web: Django is not importable as $OWNER; static files were not refreshed" >&2
 	else
+		# Apply pending schema migrations before the static files.  A new
+		# release may add a column that the portal selects unconditionally
+		# (such as Device.retired in 0.7.2-6), and an upgraded host would
+		# otherwise answer every device page with an error until the
+		# administrator remembered to run migrate by hand.  Best effort, in
+		# the same spirit as collectstatic below.
+		if output=$(runuser -u "$OWNER" -- /usr/bin/screentime-web migrate --noinput 2>&1); then
+			echo "screentime-web: applied database migrations as $OWNER"
+		else
+			echo "screentime-web: migrate failed, the database schema may be out of date" >&2
+			printf '%s\n' "$output" | sed 's/^/screentime-web:   /' >&2
+			echo "screentime-web: run this after fixing the cause:" >&2
+			echo "screentime-web:   runuser -u $OWNER -- screentime-web migrate" >&2
+		fi
 		# Run as the service user, not as root: the collected files must be
 		# owned by the account Apache's mod_wsgi runs as, and a root-owned
 		# STATIC_ROOT would be unreadable to it after the next prune.
