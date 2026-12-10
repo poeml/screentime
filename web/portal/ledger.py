@@ -21,6 +21,8 @@ def open_ledger():
     if not settings.SCREENTIME_LEDGER or path.name != ".web-dev-ledger.db" or path.is_symlink() or not path.is_file():
         raise StoreError("A disposable .web-dev-ledger.db is required; run seed_demo")
     with Store(str(path)) as store:
+        # This is explicitly the disposable local demo, not production.
+        store.migrate()
         yield store
 
 

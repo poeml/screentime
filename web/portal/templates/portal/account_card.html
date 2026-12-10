@@ -59,6 +59,7 @@
   {% if card.state.pending_action %}
   <p class="pending-adjustment" role="status">{% if card.state.pending_action == "pause" %}{% trans "Suspension requested. Waiting for outstanding reservations to end." %}{% else %}{% trans "Change requested. Waiting for outstanding reservations to end." %}{% endif %} {% trans "Offline devices may continue until their existing deadline." %}</p>
   {% elif card.state.has_open_leases and not card.state.live_controls %}<p class="muted">{% trans "An open reservation prevents deductions or permission changes in this preview." %}</p>{% endif %}
+  {% if card.state.has_provisional_usage %}<p class="muted">{% trans "Usage accounting is provisional until the device reports its actual consumption." %}</p>{% endif %}
   <div class="feedback{% if feedback_error %} error{% endif %}" role="status" aria-live="polite" data-feedback data-saving="{% trans 'Saving…' %}" data-completed="{% trans 'Change saved.' %}">{{ feedback|default:"" }}</div>
   <div class="retry" hidden data-retry-area>
     <p>{% trans "No confirmation received. Retry the same request or reload to check the balance." %}</p>

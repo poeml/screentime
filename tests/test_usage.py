@@ -115,6 +115,48 @@ class UsageTest(unittest.TestCase):
         self.assertEqual(self.store.balance("ada").spent, 684)
         self.assertEqual(self.store.check_invariants(), [])
 
+    def test_short_suspend_returns_still_open_grant_without_waiting_for_expiry(self):
+        self.advance(120)
+        self.sleep(180)
+        self.assertEqual(self.store.lease(self.old).state, "open")
+        self.m.step()
+        self.pump()
+        self.assertEqual(self.store.lease(self.old).settled_seconds, 120)
+        self.assertEqual(self.left(), 3480)
+        self.enter()
+        self.assertNotEqual(self.m.client.lease_id, self.old)
+        self.assertEqual(self.left(), 3480)
+
+    def test_live_debit_still_works_with_metered_grants(self):
+        self.advance(120)
+        accounts.adjust_live(self.store, "ada", "debit", "-5", None,
+                             self.server_clock.boottime())
+        self.server._advance_adjustment("ada")
+        self.pump()
+        self.m.step()
+        self.pump()
+        self.assertEqual(self.left(), 3180)
+        self.assertEqual(self.store.lease(self.old).settled_seconds, 120)
+        self.assertIsNone(self.m.returning)
+        self.m.step()
+        self.pump()
+        self.assertTrue(self.m.client.running)
+        self.assertEqual(self.m.client.total_remaining(), 3180)
+        self.assertEqual(self.denials, [])
+
+    def test_pending_reset_cancels_refund_after_offline_expiry(self):
+        self.advance(120)
+        self.m.close()
+        accounts.adjust_live(self.store, "ada", "reset", "reset", 3480,
+                             self.server_clock.boottime())
+        self.sleep(3600)
+        self.assertIsNone(self.store.pending_adjustment("ada"))
+        self.assertEqual(self.left(), 0)
+        self.m.step()
+        self.pump()
+        self.assertEqual(self.left(), 0)
+        self.assertEqual(self.journal.pending(), [])
+
     def test_screen_lock_preserves_credit_without_sleep(self):
         self.advance(120)
         self.m.observe(True, None)

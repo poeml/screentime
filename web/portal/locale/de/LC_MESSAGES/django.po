@@ -381,3 +381,6 @@ msgstr "Offline-Geräte können bis zum Ablauf ihrer bisherigen Freigabe weiterl
 
 msgid "Usage correction"
 msgstr "Verbrauchskorrektur"
+
+msgid "Usage accounting is provisional until the device reports its actual consumption."
+msgstr "Die Zeitabrechnung ist vorläufig, bis das Gerät den tatsächlichen Verbrauch meldet."
