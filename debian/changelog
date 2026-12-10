@@ -1,3 +1,13 @@
+screentime (0.7.0-2) unstable; urgency=medium
+
+  * Lead INFO lease messages with readable remaining time; move lease IDs
+    and reply details to DEBUG.
+  * Announce the confirmed remaining screen time when a graphical session
+    becomes chargeable, without repeating on renewals or live handoffs.
+  * Document the future authenticated local parent override.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Thu, 10 Dec 2026 06:30:00 +0100
+
 screentime (0.7.0-1) unstable; urgency=medium
 
   * Persist live parent adjustments and withdraw outstanding leases before

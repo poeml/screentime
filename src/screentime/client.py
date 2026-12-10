@@ -61,6 +61,20 @@ UNANSWERED_TRIES = 3
 SEND_WARNING_SECONDS = 60.0
 
 
+def format_duration(seconds: float) -> str:
+    """Compact human-readable duration, rounded down to whole seconds."""
+    minutes, seconds = divmod(max(0, int(seconds)), 60)
+    hours, minutes = divmod(minutes, 60)
+    parts = []
+    if hours:
+        parts.append(f"{hours} h")
+    if minutes:
+        parts.append(f"{minutes} min")
+    if seconds or not parts:
+        parts.append(f"{seconds} s")
+    return " ".join(parts)
+
+
 class Link(Protocol):
     """What the client needs from a transport."""
 
@@ -463,8 +477,9 @@ class Client:
         self._last_reply_id = reply_id if isinstance(reply_id, str) else None
         if action == wire.LOCK:
             self._peak = max(self._peak, self.total_remaining())
-            log.info("No extension granted; current reservation ends in %.0fs (lease %s)",
-                     self.remaining(), lease_id)
+            log.info("No extension granted; local time expires in %s (total credit left: %s)",
+                     format_duration(self.remaining()), format_duration(self.total_remaining()))
+            log.debug("lease %s: %s", lease_id, action)
             return
         if action == wire.CONTINUED:
             # No extension came back.  Wait half a minute before asking again:
@@ -480,18 +495,16 @@ class Client:
         # when it is due a renewal -- which normally happens once per block.
         # If it ever asks more often than that, one line a minute is enough to
         # see it; every one of them would bury the rest of the journal.
-        if action == wire.CONTINUED and now - self._last_continued_log < 60:
-            log.debug("lease %s: continued, %.0fs remaining in reservation", lease_id, remaining)
-        else:
+        log.debug("lease %s: %s; %.3fs local, %.3fs unreserved",
+                  lease_id, action, self.remaining(), self.available)
+        if action != wire.CONTINUED or now - self._last_continued_log >= 60:
             if action == wire.CONTINUED:
                 self._last_continued_log = now
             log.info(
-                "Time %s: %.0fs remaining in reservation, %.0fs unreserved credit (%.0fs combined); lease %s",
-                action,
-                remaining,
-                self.available,
-                remaining + self.available,
-                lease_id,
+                "Screen time left: %s (%s reserved locally, %s unreserved)",
+                format_duration(self.total_remaining()),
+                format_duration(self.remaining()),
+                format_duration(self.available),
             )
 
     # -- ending ------------------------------------------------------------

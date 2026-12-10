@@ -29,6 +29,37 @@ class MeterTest(unittest.TestCase):
         data = lease(op=op, **fields)
         self.m.receive(wire.topic_down("ada", "pc"), wire.encode(data))
 
+    def test_entry_notice_after_confirmed_grant_not_after_renewal(self):
+        notices = []
+        self.m.notification = lambda title, body: notices.append((title, body))
+        self.session()
+        self.assertEqual(notices, [])
+        self.reply(remaining=900, granted=900, available=1500)
+        self.assertEqual(notices, [("Zeitfarm", "Screen time available: 40 min.")])
+        self.reply(remaining=900, granted=900, available=1500)
+        self.assertEqual(len(notices), 1)
+        self.m.client.refresh_credit()
+        self.m.step()
+        op = self.link.last("beat")["id"]
+        self.m.receive(wire.topic_down("ada", "pc"), wire.encode(
+            lease(op=op, action="continued", remaining=900, granted=900, available=1500)))
+        self.assertEqual(len(notices), 1)
+        self.m.observe(True, None)
+        self.session()
+        self.reply(remaining=600, granted=600, available=1200)
+        self.assertEqual(notices[-1], ("Zeitfarm", "Screen time available: 30 min."))
+        self.assertEqual(len(notices), 2)
+
+    def test_entry_in_last_minute_prefers_urgent_warning(self):
+        normal, urgent = [], []
+        self.m.notification = lambda *args: normal.append(args)
+        self.m.urgent_notification = lambda *args: urgent.append(args)
+        self.session()
+        self.reply(remaining=50, granted=50, available=0)
+        self.m.step()
+        self.assertEqual(normal, [])
+        self.assertEqual(len(urgent), 1)
+
     def test_unknown_snapshot_does_not_settle(self):
         self.session()
         self.reply()
@@ -186,7 +217,8 @@ class WarningUrgencyTest(unittest.TestCase):
         client = Client("ada", "pc", "3", FakeLink(), FakeClock())
         with self.assertLogs("screentime.client", level="INFO") as logs:
             client.on_lease(lease(remaining=300, granted=300, available=0))
-        self.assertIn("300s remaining in reservation, 0s unreserved credit (300s combined)", logs.output[0])
+        self.assertIn("Screen time left: 5 min (5 min reserved locally, 0 s unreserved)", logs.output[0])
+        self.assertNotIn("ada@laptop", logs.output[0])
 
 
 class CreditPushTest(MeterTest):

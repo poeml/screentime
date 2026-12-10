@@ -85,3 +85,28 @@ Direct ledger administration and legacy Home Assistant revoke semantics are
 not the new web control workflow; avoid concurrent administrative changes
 while a live adjustment is pending. Back up the ledger before the schema 5
 migration. Server startup migrates automatically; downgrade is not automatic.
+
+## Entry notifications (0.7.0-2)
+
+When a chargeable graphical session begins (including an observed unlock),
+show the remaining account credit reported by its first accepted lease.
+Do not repeat the welcome on renewals or a live debit handoff. A top-up
+notification already showing the balance takes its place during entry.
+In the final minute the configured urgent warning takes precedence. The
+welcome is best effort, not permission to use a device without a lease.
+The snapshot is local remaining time plus unreserved account credit; other
+devices' outstanding reservations are not included. Notification language
+remains English until the client translation work. INFO lease logs put the
+usable total first and use compact durations; IDs and protocol details are
+at DEBUG level.
+
+## Future local parent override
+
+Keep ordinary credits on the central authority. A local privileged parent
+UI could use a narrowly scoped authenticated service, with administrative
+approval through polkit and a separate parent-authority credential. A device
+certificate must never gain permission to issue credits. Distinguish a
+normal credit from temporary adult use; the latter needs explicit expiry,
+visible status, audit and automatic restoration of the child policy. Do
+not cache an administrator password or silently bypass offline accounting.
+No local override is implemented yet.

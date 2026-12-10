@@ -12,7 +12,7 @@ import logging
 import signal
 from collections import deque
 from . import notify, wire
-from .client import Client
+from .client import Client, format_duration
 from .mqtt import MqttLink
 from .session_bus import SessionMonitor
 
@@ -41,6 +41,7 @@ class Meter:
         self.returning = None
         self.handoff_until = None
         self.completed_returns = deque(maxlen=256)
+        self.entry_notice_pending = False
 
     def close(self):
         if self.client is not None:
@@ -55,6 +56,7 @@ class Meter:
         if sid != self.session:
             self.close()
             self.session = sid
+            self.entry_notice_pending = sid is not None
             self.denied = None
             self.retry_at = 0.0
 
@@ -133,6 +135,14 @@ class Meter:
         if self.client.running and not self.client.locked:
             self.denied = None
             self.handoff_until = None
+            if self.entry_notice_pending and self.known and self.session is not None:
+                self.entry_notice_pending = False
+                total = self.client.total_remaining()
+                # The existing urgent final-minute warning takes priority;
+                # a welcome and a critical warning must not arrive together.
+                if total > 0 and not (total <= 60 and 1 in self.config.notifications.warn_minutes):
+                    self.notification("Zeitfarm",
+                                      f"Screen time available: {format_duration(total)}.")
 
 
     def _begin_return(self, message):
@@ -207,18 +217,6 @@ class Meter:
             self.retry_at = 0.0
         log.info("parent adjustment completed: %s", item["action"])
 
-    @staticmethod
-    def _duration(seconds):
-        minutes, seconds = divmod(seconds, 60)
-        hours, minutes = divmod(minutes, 60)
-        parts = []
-        if hours:
-            parts.append(f"{hours} h")
-        if minutes:
-            parts.append(f"{minutes} min")
-        if seconds or not parts:
-            parts.append(f"{seconds} s")
-        return " ".join(parts)
 
     def credit_changed(self, message):
         op = message["id"]
@@ -234,13 +232,17 @@ class Meter:
             return
         self.seen_credit.append(op)
         if added:
-            body = f"You received {self._duration(added)} of screen time. "
+            body = f"You received {format_duration(added)} of screen time. "
         else:
             body = "Screen time has been enabled again. "
-        body += f"Account balance: {self._duration(left)}."
+        body += f"Account balance: {format_duration(left)}."
         if blocked:
             body += " Usage is still suspended."
         self.notification("Zeitfarm", body)
+        # A top-up during entry already shows the balance. Do not follow it
+        # immediately with a second welcome for the same active interval.
+        if self.session is not None and not blocked and left:
+            self.entry_notice_pending = False
         if blocked or not left:
             return
         log.info("account credit changed; requesting fresh authorisation")
