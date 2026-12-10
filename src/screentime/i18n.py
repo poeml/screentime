@@ -13,7 +13,7 @@ LOCALE_DIR = "/usr/share/locale"
 def catalog(language, localedir=LOCALE_DIR):
     """Explicit language list: never inherit the privileged process's locale."""
     return gettext.translation(DOMAIN, localedir=localedir,
-                               languages=[language or "en"], fallback=True)
+                               languages=(language or "en").split(":"), fallback=True)
 
 
 def language_from_environment(env):
@@ -65,7 +65,7 @@ class DesktopTranslations:
                 DOMAIN, localedir=self.localedir, languages=language.split(":"),
                 fallback=True)
             self.language = language
-        except (OSError, ValueError):
+        except (OSError, ValueError, UnicodeError, EOFError):
             log.warning("could not load desktop translations", exc_info=True)
 
     def gettext(self, message):
