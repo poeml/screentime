@@ -100,6 +100,8 @@ class ParentDashboardTests(TestCase):
         self.assertEqual(self.balance(), 0)
 
     def action(self, action, operation=None, child=None, **extra):
+        if action == "pause":
+            extra.setdefault("confirmed_pause", "1")
         return self.client.post(reverse("adjust", args=[(child or self.child).pk]),
                                 {"operation": operation or uuid.uuid4(), "action": action, **extra})
 
@@ -135,6 +137,25 @@ class ParentDashboardTests(TestCase):
         self.assertEqual(self.state()["left_seconds"], 0)
         self.assertEqual(sorted(e["seconds"] for e in self.state()["entries"] if e["seconds"] < 0),
                          [-600, -300])
+
+    def test_pause_requires_explicit_confirmation(self):
+        self.client.force_login(self.parent)
+        self.action("+15")
+        response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, "data-pause-confirm")
+        self.assertContains(response, 'name="confirmed_pause" value="1"')
+        self.assertContains(response, "Confirm suspension")
+        url = reverse("adjust", args=[self.child.pk])
+        response = self.client.post(url, {"action": "pause", "operation": uuid.uuid4()},
+                                    HTTP_X_ZEITFARM_FRAGMENT="1")
+        self.assertFalse(response.json()["ok"])
+        self.assertFalse(self.state()["blocked"])
+        self.assertEqual(self.state()["left_seconds"], 900)
+        self.action("pause")
+        self.assertTrue(self.state()["blocked"])
+        self.assertEqual(self.state()["left_seconds"], 900)
+        self.action("resume")
+        self.assertFalse(self.state()["blocked"])
 
     def test_pause_resume_independent_of_credit(self):
         self.client.force_login(self.parent)

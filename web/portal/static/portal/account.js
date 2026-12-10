@@ -144,6 +144,7 @@
             if (card.dataset.liveKey === next.dataset.liveKey ||
                     (card.querySelector("details[open]") &&
                      card.dataset.adjustmentPending === next.dataset.adjustmentPending &&
+                     card.dataset.blocked === next.dataset.blocked &&
                      card.dataset.openReservations === next.dataset.openReservations &&
                      card.dataset.liveControls === next.dataset.liveControls)) {
                 card.dataset.openReservations = next.dataset.openReservations || "0";

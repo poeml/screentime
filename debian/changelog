@@ -1,3 +1,12 @@
+screentime (0.7.2-3) unstable; urgency=medium
+
+  * Require explicit confirmation before suspending usage in the portal.
+    Opening or cancelling the confirmation does not change the account.
+    Resuming usage remains a single action; no metering changes.
+  * Add server-side form validation and confirmation regression coverage.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Thu, 10 Dec 2026 15:20:00 +0100
+
 screentime (0.7.2-2) unstable; urgency=medium
 
   * Gently pulse the Book button while an actionable unbooked change

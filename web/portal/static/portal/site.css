@@ -57,7 +57,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible {
 .deductions button,.danger { color: var(--danger); background: var(--error-bg); }
 .account-tools { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: .5rem; font-size: .79rem; margin-top: .6rem; }
 .account-tools a,.reset-details summary { display: block; padding: .35rem 0; cursor: pointer; }
-.reset-details { min-width: 0; }
+.reset-details, .pause-details { min-width: 0; }
+.pause-details summary { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: .5rem .65rem; border: 1px solid var(--line); border-radius: .55rem; background: var(--card); cursor: pointer; font-weight: 650; list-style: none; }
+.pause-details summary::-webkit-details-marker { display: none; }
+.pause-details .pause-close-label, .pause-details[open] .pause-open-label { display: none; }
+.pause-details[open] .pause-close-label { display: inline; }
+.pause-details p { max-width: 19rem; margin: .55rem 0; }
+.pause-details .danger { margin-top: .2rem; }
 .reset-details summary { color: var(--danger); text-decoration: underline; }
 .reset-details p { max-width: 14rem; }
 .feedback { min-height: 1.15rem; color: var(--accent-text); font-size: .78rem; margin-top: .3rem; overflow-wrap: anywhere; }

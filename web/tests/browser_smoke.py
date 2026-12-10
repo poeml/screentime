@@ -21,7 +21,10 @@ def card(operation, feedback=""):
     return ('<section id="account-1" data-account>'
             + form('<button name="action" value="+5">+5</button>'
                    '<button name="action" value="-5">-5</button>')
-            + form('<button data-permission name="action" value="pause">Pause</button>')
+            + '<details data-pause-confirm><summary>Pause / Cancel</summary>'
+            + form('<button data-permission name="action" value="pause">Confirm suspension</button>',
+                   '<input type="hidden" name="confirmed_pause" value="1">')
+            + '</details>'
             + form('<button name="action" value="reset">Reset</button>',
                    '<input type="hidden" name="expected" value="300">')
             + f'<div data-feedback data-saving="Saving">{feedback}</div>'
@@ -167,11 +170,22 @@ def main():
         }""", {"endpoint": ENDPOINT, "html": [card(f"op-{i}", "Saved") for i in range(1, 7)]})
         page.add_script_tag(path=str(SCRIPT))
         for index, action in enumerate(("+5", "-5", "pause", "reset")):
+            if action == "pause":
+                summary = page.locator("[data-pause-confirm] summary")
+                assert page.locator('button[value="pause"]').is_hidden()
+                summary.click()
+                assert page.locator('button[value="pause"]').is_visible()
+                summary.click()
+                assert page.locator('button[value="pause"]').is_hidden()
+                assert page.evaluate("window.posts.length") == index
+                summary.click()
             page.locator(f'button[value="{action}"]').click()
             page.wait_for_function("n => document.querySelector('[name=operation]').value === n", arg=f"op-{index + 1}", timeout=3000)
             post = page.evaluate("window.posts.at(-1)")
             assert post["url"] == ENDPOINT and post["method"] == "POST", post
             assert post["body"]["action"] == action
+            if action == "pause":
+                assert post["body"]["confirmed_pause"] == "1"
             assert post["body"]["csrfmiddlewaretoken"] == "test-token"
             assert page.evaluate("window.testMarker") == 42
         assert post["body"]["expected"] == "300"

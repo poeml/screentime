@@ -1,5 +1,5 @@
 {% load i18n time_display l10n %}
-<section class="account" id="account-{{ card.child.pk|unlocalize }}" data-account data-open-reservations="{% if card.state.has_open_leases %}1{% else %}0{% endif %}" data-live-controls="{{ card.state.live_controls|yesno:'1,0,0' }}" data-adjustment-pending="{% if card.state.pending_action %}1{% else %}0{% endif %}" data-refresh-url="{% url 'account_state' card.child.pk %}" data-live-key="{% if card.state %}{{ card.state.has_provisional_usage|yesno:'1,0,0' }}:{{ card.state.live_controls|yesno:'1,0,0' }}:{% if card.state.pending_action %}{{ card.state.pending_action }}{% else %}ready{% endif %}:{{ card.state.blocked|yesno:'1,0' }}:{{ card.state.has_open_leases|yesno:'1,0' }}:{% if card.state.has_open_leases %}{{ card.state.left_seconds|yesno:'1,0' }}{% else %}{{ card.state.left_seconds|unlocalize }}{% endif %}{% else %}missing{% endif %}">
+<section class="account" id="account-{{ card.child.pk|unlocalize }}" data-account data-blocked="{{ card.state.blocked|yesno:'1,0,0' }}" data-open-reservations="{% if card.state.has_open_leases %}1{% else %}0{% endif %}" data-live-controls="{{ card.state.live_controls|yesno:'1,0,0' }}" data-adjustment-pending="{% if card.state.pending_action %}1{% else %}0{% endif %}" data-refresh-url="{% url 'account_state' card.child.pk %}" data-live-key="{% if card.state %}{{ card.state.has_provisional_usage|yesno:'1,0,0' }}:{{ card.state.live_controls|yesno:'1,0,0' }}:{% if card.state.pending_action %}{{ card.state.pending_action }}{% else %}ready{% endif %}:{{ card.state.blocked|yesno:'1,0' }}:{{ card.state.has_open_leases|yesno:'1,0' }}:{% if card.state.has_open_leases %}{{ card.state.left_seconds|yesno:'1,0' }}{% else %}{{ card.state.left_seconds|unlocalize }}{% endif %}{% else %}missing{% endif %}">
   <div class="account-heading">
     <div><p class="family">{{ card.child.family.name }}</p><h2>{{ card.child.name }}</h2></div>
 
@@ -38,12 +38,25 @@
     </div>
   </form>
   <div class="account-tools">
+    {% if card.state.blocked %}
     <form class="permission-group" method="post" action="{% url 'adjust' card.child.pk %}" data-adjust>
       {% csrf_token %}<input type="hidden" name="operation" value="{{ card.operation }}">
-      <button class="permission{% if card.state.blocked %} resume{% endif %}" data-permission name="action" value="{% if card.state.blocked %}resume{% else %}pause{% endif %}"{% if card.state.pending_action or card.state.has_open_leases and not card.state.live_controls %} disabled{% endif %}>
-        {% if card.state.blocked %}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.5-2"/></svg>{% trans "Resume usage" %}{% else %}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>{% trans "Suspend usage" %}{% endif %}
-      </button>
+      <button class="permission resume" data-permission name="action" value="resume"{% if card.state.pending_action or card.state.has_open_leases and not card.state.live_controls %} disabled{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.5-2"/></svg>{% trans "Resume usage" %}</button>
     </form>
+    {% elif card.state.pending_action or card.state.has_open_leases and not card.state.live_controls %}
+    <button class="permission" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>{% trans "Suspend usage" %}</button>
+    {% else %}
+    <details class="pause-details" data-pause-confirm>
+      <summary class="permission"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span class="pause-open-label">{% trans "Suspend usage" %}</span><span class="pause-close-label">{% trans "Cancel" %}</span></summary>
+      <p><strong>{% blocktrans with name=card.child.name %}Suspend usage for {{ name }}?{% endblocktrans %}</strong></p>
+      <p>{% trans "Active screens will lock as soon as the devices can apply the change. The remaining time credit is preserved. Unsaved work may be lost in exceptional cases." %}</p>
+      <form class="permission-group" method="post" action="{% url 'adjust' card.child.pk %}" data-adjust>
+        {% csrf_token %}<input type="hidden" name="operation" value="{{ card.operation }}">
+        <input type="hidden" name="confirmed_pause" value="1">
+        <button class="danger" data-permission name="action" value="pause">{% trans "Confirm suspension" %}</button>
+      </form>
+    </details>
+    {% endif %}
     {% if card.state.left_seconds and not card.state.pending_action and card.state.live_controls or card.state.left_seconds and not card.state.pending_action and not card.state.has_open_leases or card.state.has_provisional_usage and not card.state.pending_action %}
     <details class="reset-details">
       <summary>{% trans "Reset balance to zero" %}</summary>

@@ -32,11 +32,15 @@ class AdjustmentForm(forms.Form):
     minutes = forms.IntegerField(required=False, min_value=-MAX_BOOKING_MINUTES,
                                  max_value=MAX_BOOKING_MINUTES)
     expected = forms.IntegerField(required=False, min_value=0)
+    confirmed_pause = forms.BooleanField(required=False)
 
     def clean(self):
         data = super().clean()
         action = data.get("action")
         minutes = data.pop("minutes", None)
+        confirmed_pause = data.pop("confirmed_pause", False)
+        if action == "pause" and not confirmed_pause:
+            raise forms.ValidationError(_("Confirm suspension before locking usage."))
         if action == "book" and minutes is not None:
             action = f"{minutes:+d}"
             data["action"] = action

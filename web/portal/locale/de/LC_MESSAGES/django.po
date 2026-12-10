@@ -396,3 +396,15 @@ msgstr "Ungenutzte Zeit zurückgebucht"
 
 msgid "Unused time restored: +%(amount)s (%(when)s)"
 msgstr "Ungenutzte Zeit zurückgebucht: +%(amount)s (%(when)s)"
+
+msgid "Suspend usage for %(name)s?"
+msgstr "Nutzung für %(name)s sperren?"
+
+msgid "Active screens will lock as soon as the devices can apply the change. The remaining time credit is preserved. Unsaved work may be lost in exceptional cases."
+msgstr "Aktiv genutzte Bildschirme werden gesperrt, sobald die Geräte die Änderung umsetzen können. Das Restguthaben bleibt erhalten. Ungespeicherte Arbeit kann in Ausnahmefällen verloren gehen."
+
+msgid "Confirm suspension"
+msgstr "Jetzt sperren"
+
+msgid "Confirm suspension before locking usage."
+msgstr "Bitte bestätige die Sperrung der Nutzung."
