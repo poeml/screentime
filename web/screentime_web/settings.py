@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Development and access-restricted HTTPS preview settings."""
 from pathlib import Path
+import re
 from .configuration import load
 
 CONFIG = load()
@@ -83,6 +84,16 @@ LOGOUT_REDIRECT_URL = "login"
 SCREENTIME_LEDGER = CONFIG.get("LEDGER", "")
 # This development adapter is deliberately limited to an explicitly named
 # disposable local ledger. HTTPS does not make this a production service.
+COOKIE_PATH = CONFIG.get("COOKIE_PATH", "/")
+if not re.fullmatch(r"/(?:[A-Za-z0-9_-]+/)*", COOKIE_PATH):
+    raise RuntimeError("COOKIE_PATH must be / or a slash-terminated URL prefix")
+SESSION_COOKIE_PATH = CSRF_COOKIE_PATH = LANGUAGE_COOKIE_PATH = COOKIE_PATH
+# Django message cookies use SESSION_COOKIE_PATH. Distinct names prevent
+# existing root-scoped cookies shadowing the new prefix-scoped cookies.
+if COOKIE_PATH != "/":
+    SESSION_COOKIE_NAME = "zeitfarm_sessionid"
+    CSRF_COOKIE_NAME = "zeitfarm_csrftoken"
+    LANGUAGE_COOKIE_NAME = "zeitfarm_language"
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = True
 X_FRAME_OPTIONS = "DENY"
