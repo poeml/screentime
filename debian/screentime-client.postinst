@@ -1,8 +1,10 @@
 #!/bin/sh
 set -e
 
-# debhelper appends the snippets it generates here: daemon-reload, enabling,
-# and the restart of the units its own statefile calls enabled.
+# debhelper appends the snippets it generates here: enabling, and the restart
+# of the units its own statefile calls enabled.  No daemon-reload: this package
+# is built with --no-start, which drops the snippet that carried it.  The reload
+# is done below.
 #DEBHELPER#
 
 # Why this is not redundant: dh_installsystemd asks deb-systemd-helper whether

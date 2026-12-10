@@ -1,8 +1,14 @@
 #!/bin/sh
 set -e
 
-# debhelper appends the snippets it generates here: daemon-reload, enabling,
-# and the restart of the units its own statefile calls enabled.
+# debhelper appends the snippets it generates here: enabling, and the restart
+# of the units its own statefile calls enabled.  It does not append a
+# daemon-reload any more: debian/rules builds this package with --no-start, and
+# that flag drops the whole snippet the reload came with.  Without the reload
+# systemd keeps the unit it read at boot, dpkg has meanwhile rewritten the file
+# under a new mtime, and every "systemctl restart screentime-server" printed
+# "The unit file ... changed on disk".  The reload is done below, next to the
+# restart it belongs to.
 #DEBHELPER#
 
 # Why this is not redundant: dh_installsystemd asks deb-systemd-helper whether
@@ -15,6 +21,10 @@ set -e
 # down either way.  try-restart therefore does nothing at all here; ask systemd
 # what it thinks instead: enabled means it must be running afterwards.
 if [ "$1" = configure ] && [ -n "$2" ] && [ -d /run/systemd/system ]; then
+	# Before the restart, so that the unit systemd then starts is the one this
+	# package just unpacked, and the warning above never has a reason to appear.
+	systemctl daemon-reload >/dev/null 2>&1 || true
+
 	for unit in screentime-server.service; do
 		if systemctl is-enabled --quiet "$unit" 2>/dev/null; then
 			systemctl restart "$unit" >/dev/null 2>&1 || true

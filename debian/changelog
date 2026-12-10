@@ -1,3 +1,18 @@
+screentime (0.7.2-4) unstable; urgency=medium
+
+  * Reload systemd units on upgrade in screentime and screentime-probe.
+    --no-start, added in 0.7.1-4, also dropped the daemon-reload snippet that
+    dh_installsystemd had been emitting, so dpkg rewrote the unit files while
+    systemd kept the copies it read at boot: every later "systemctl restart
+    screentime-server" warned that the unit had changed on disk, and a changed
+    unit would only have taken effect after a manual reload or a reboot.
+  * Do the reload in the postinst, immediately before the restart it belongs
+    to, and only when the unit is reloaded on an upgrade.
+  * Say so in the comment of the client postinst, where the same omission was
+    being corrected by hand.
+
+ -- Dr. Peter Pöml <whxigd@rool.cloud>  Thu, 10 Dec 2026 15:48:00 +0100
+
 screentime (0.7.2-3) unstable; urgency=medium
 
   * Require explicit confirmation before suspending usage in the portal.

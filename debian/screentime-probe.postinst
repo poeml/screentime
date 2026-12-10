@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+
+# debhelper appends the snippets it generates here: enabling.  No daemon-reload:
+# this package is built with --no-start, which drops the snippet that carried
+# it, and the probe unit is not enabled, so nothing else read it either.
+#DEBHELPER#
+
+# The probe is a tool an administrator turns on by hand.  It is not started
+# here.  But its unit file is rewritten by every unpack, and without a reload
+# systemd keeps the copy it read earlier -- the next "systemctl start
+# screentime-probe" then warns that the unit changed on disk, and runs the
+# previous definition until someone reloads.  Re-reading is cheap and the only
+# safe thing to do with a unit that was just replaced.
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+	systemctl daemon-reload >/dev/null 2>&1 || true
+fi
+
+exit 0
