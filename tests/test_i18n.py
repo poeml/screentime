@@ -36,7 +36,7 @@ class LanguageTest(unittest.TestCase):
             subprocess.run(["msgfmt", "--check", "-o", str(target), str(source)], check=True)
             de = DesktopTranslations("lena", root)
             en = DesktopTranslations("jonas", root)
-            with patch("screentime.i18n.user_language", side_effect=["de_DE.UTF-8", "en"]):
+            with patch("screentime.i18n.user_language", side_effect=["de_DE.UTF-8", "en:de"]):
                 de.refresh()
                 en.refresh()
             notices = []
