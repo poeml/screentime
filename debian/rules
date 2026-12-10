@@ -24,6 +24,9 @@ override_dh_auto_build:
 	msgfmt --check -o web/portal/locale/de/LC_MESSAGES/django.mo web/portal/locale/de/LC_MESSAGES/django.po
 
 override_dh_auto_install:
+	install -d debian/screentime-gnome/usr/share/gnome-shell/extensions/zeitfarm@zeitfarm.de
+	install -m 644 desktop/gnome/zeitfarm@zeitfarm.de/* debian/screentime-gnome/usr/share/gnome-shell/extensions/zeitfarm@zeitfarm.de/
+	install -D -m 644 docs/gnome-lock-display.md debian/screentime-gnome/usr/share/doc/screentime-gnome/README.md
 	install -D -m 644 locale/de/LC_MESSAGES/screentime.mo debian/screentime-client/usr/share/locale/de/LC_MESSAGES/screentime.mo
 	install -d debian/screentime/usr/lib/python3/dist-packages/screentime
 	install -m 644 src/screentime/*.py \

@@ -19,6 +19,7 @@ from .client import Client, format_duration
 from .mqtt import MqttLink
 from .session_bus import SessionMonitor
 from .usage_journal import UsageJournal
+from .lock_display import LockDisplay
 
 log = logging.getLogger("screentime")
 RETRY_SECONDS = 30
@@ -521,6 +522,7 @@ async def run_client(config, clock, broker, dry_run):
     def denial_notification(title, body):
         task(asyncio.to_thread(urgent_notifier, title, body))
 
+    display = LockDisplay(config.user) if not dry_run else None
     journal = UsageJournal.for_client(config, clock)
     meter = Meter(config, clock, link, dry_run, lock, notification,
                   urgent_notification, journal, denial_notification, translations)
@@ -550,6 +552,8 @@ async def run_client(config, clock, broker, dry_run):
             wake.clear()
             meter.observe(monitor.known, monitor.session)
             meter.step()
+            if display is not None:
+                display.update(meter.denial_reason, meter.access_until > clock.boottime())
             # Idle: no one-second polling. A signal or MQTT answer wakes us.
             # Active/denied: keep the local CLOCK_BOOTTIME deadline precise.
             wait = (1 if meter.session is not None or meter.returning is not None
@@ -567,6 +571,8 @@ async def run_client(config, clock, broker, dry_run):
     finally:
         language_watcher.cancel()
         await asyncio.gather(language_watcher, return_exceptions=True)
+        if display is not None:
+            display.close()
         meter.close()
         # A normal shutdown durably queues the final report even if the
         # network disappears before MQTT can acknowledge it.

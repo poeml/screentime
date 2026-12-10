@@ -93,3 +93,11 @@ Description: parent web interface for ScreenTime (development preview)
  This preview uses a disposable local ledger by default. An experimental
  MQTT authority requires explicit configuration. It does not configure or
  start a web server, modify Apache, or connect to a live ledger automatically.
+
+Package: screentime-gnome
+Architecture: all
+Depends: ${misc:Depends}, screentime-client (= ${binary:Version}), gnome-shell (>= 48~), gnome-shell (<< 49~)
+Description: experimental Zeitfarm lock screen information for GNOME 48
+ Optional visual extension for the native GNOME lock screen. It does not
+ grant access or replace the enforcement client. Enable it explicitly in
+ each managed user's GNOME session.

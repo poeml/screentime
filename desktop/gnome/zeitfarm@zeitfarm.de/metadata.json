@@ -1,0 +1,13 @@
+{
+  "uuid": "zeitfarm@zeitfarm.de",
+  "name": "Zeitfarm lock screen",
+  "description": "Display Zeitfarm information on the native GNOME lock screen",
+  "shell-version": [
+    "48"
+  ],
+  "session-modes": [
+    "user",
+    "unlock-dialog"
+  ],
+  "url": "https://zeitfarm.de/"
+}
