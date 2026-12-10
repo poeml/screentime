@@ -1,16 +1,13 @@
 # Documentation
 
-New here? Read **[setup.md](setup.md)** — the ordered checklist. Everything
-else explains *why*, and is best read with a working installation in front of
-you.
+Start with the [project README](../README.md) and the [parent portal guide](../web/README.md).
+The manual [setup checklist](setup.md) and some other guides describe earlier
+development stages; check the current changelog before using them on a live system.
 
 ## Setting up
 
 - [setup.md](setup.md) — repository, broker, certificates, server, first
   account, client, and what usually breaks.
-- [home-assistant.md](home-assistant.md) — the parents' dashboard: sensors
-  from the retained state topic, a ready-made dashboard, automations.
-
 - [../web/README.md](../web/README.md) — standalone parent web interface (development preview).
 
 ## How it works
@@ -18,6 +15,7 @@ you.
 - [deployment.md](deployment.md) — the deployment as a whole, and the
   alternatives that were not chosen.
 - [client-runtime.md](client-runtime.md) — event-driven Linux client and rollout checks.
+- [desktop-i18n.md](desktop-i18n.md) — desktop language selection and acceptance tests.
 - [ledger.md](ledger.md) — the time account: credits, leases, idempotency.
 - [wire.md](wire.md) — topics, envelopes, and why deadlines travel as
   durations.
