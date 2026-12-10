@@ -69,10 +69,17 @@ override_dh_auto_install:
 	install -d debian/screentime-web/usr/share/doc/screentime-web/examples
 	install -m 644 web/deployment/* debian/screentime-web/usr/share/doc/screentime-web/examples/
 
+# The test suite is mixed: most modules are unittest.TestCase classes, but
+# tests/test_notifications.py is written in the pytest style, with module-level
+# test functions.  unittest discover loads that file and silently finds zero
+# tests in it, so a regression there would never fail the build.  pytest
+# collects both styles, which is why it runs the whole directory instead of a
+# hand-maintained list of module names -- that list had already drifted once,
+# leaving seven modules out of the build.
 override_dh_auto_test:
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
 	PYTHONPATH=src python3 web/manage.py test portal --settings=screentime_web.test_settings
-	PYTHONPATH=src:tests python3 -m unittest test_i18n test_web_rpc test_server test_pairing test_client test_daemon test_client_runtime test_live_control test_usage test_store test_protocol test_wire
+	PYTHONPATH=src:tests python3 -m pytest -p no:cacheprovider -q tests/
 endif
 
 # Directories the daemons expect are created by systemd-tmpfiles, so a stopped

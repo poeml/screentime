@@ -5,7 +5,9 @@ Maintainer: Dr. Peter Pöml <peter@poeml.de>
 # python3-psycopg2 is a runtime dependency of the web package, but the
 # build-time tests start manage.py with the real settings module, which names
 # the PostgreSQL backend; without the module that import fails the build.
-Build-Depends: debhelper-compat (= 13), dh-python, python3-all, python3-django (>= 3:4.2), python3-psycopg2, gettext, openssl, python3-dbus-next
+# python3-pytest runs the test suite; see the comment above override_dh_auto_test
+# in debian/rules for why unittest alone would not do.
+Build-Depends: debhelper-compat (= 13), dh-python, python3-all, python3-django (>= 3:4.2), python3-psycopg2, gettext, openssl, python3-dbus-next, python3-pytest
 Standards-Version: 4.7.0
 Rules-Requires-Root: no
 Homepage: https://github.com/poeml/screentime

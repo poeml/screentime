@@ -1,3 +1,19 @@
+screentime (0.7.2-5) unstable; urgency=medium
+
+  * Run the whole test suite with pytest instead of a hand-written list of
+    module names.  unittest discover loads tests/test_notifications.py, which
+    is written in the pytest style, and finds no tests in it at all, so a
+    regression there could never fail the build.  pytest collects both styles;
+    the explicit list had already drifted once, leaving seven modules out.
+  * Build-depend on python3-pytest for that.
+  * New upstream source: desktop translations (locale/de, src/screentime/
+    i18n.py), English source-language fallback, hardened handling of malformed
+    catalogues and locale identifiers, German README and desktop i18n notes.
+    The desktop catalogue is built in dh_auto_build and installed in
+    screentime-client, next to the client that reads it.
+
+ -- Dr. Peter Pöml <whxigd@rool.cloud>  Thu, 10 Dec 2026 18:55:00 +0100
+
 screentime (0.7.2-4) unstable; urgency=medium
 
   * Reload systemd units on upgrade in screentime and screentime-probe.
