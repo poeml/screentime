@@ -10,10 +10,16 @@ DOMAIN = "screentime"
 LOCALE_DIR = "/usr/share/locale"
 
 
+def safe_languages(language):
+    """Accept only locale identifiers, never paths from the user manager."""
+    return [part for part in (language or "en").split(":")
+            if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.@-]{0,80}", part)] or ["en"]
+
+
 def catalog(language, localedir=LOCALE_DIR):
     """Explicit language list: never inherit the privileged process's locale."""
     return gettext.translation(DOMAIN, localedir=localedir,
-                               languages=(language or "en").split(":"), fallback=True)
+                               languages=safe_languages(language), fallback=True)
 
 
 def language_from_environment(env):
@@ -61,9 +67,7 @@ class DesktopTranslations:
             return
         try:
             # GNU LANGUAGE may contain a colon-separated preference list.
-            self._catalog = gettext.translation(
-                DOMAIN, localedir=self.localedir, languages=language.split(":"),
-                fallback=True)
+            self._catalog = catalog(language, self.localedir)
             self.language = language
         except (OSError, ValueError, UnicodeError, EOFError):
             log.warning("could not load desktop translations", exc_info=True)
