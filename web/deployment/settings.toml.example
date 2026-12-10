@@ -13,3 +13,8 @@ DB_PORT = "5432"
 LEDGER = "/var/lib/screentime-web/.web-dev-ledger.db"
 STATIC_ROOT = "/srv/django/screentime/static"
 TIME_ZONE = "Europe/Berlin"
+
+# Optional public project and operator-specific legal pages (absolute HTTPS URLs).
+PROJECT_URL = "https://zeitfarm.de/"
+IMPRINT_URL = ""
+PRIVACY_URL = ""

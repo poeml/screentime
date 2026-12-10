@@ -408,3 +408,15 @@ msgstr "Jetzt sperren"
 
 msgid "Confirm suspension before locking usage."
 msgstr "Bitte bestätige die Sperrung der Nutzung."
+
+msgid "Project information"
+msgstr "Projektinformationen"
+
+msgid "Project website"
+msgstr "Projektwebseite"
+
+msgid "Legal notice"
+msgstr "Impressum"
+
+msgid "Privacy policy"
+msgstr "Datenschutz"

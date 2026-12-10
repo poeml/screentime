@@ -577,3 +577,16 @@ class PortalMountTests(TestCase):
                 self.assertEqual(manifest["scope"], prefix)
         finally:
             set_script_prefix(old)
+
+
+class ProjectLinksTests(TestCase):
+    def test_project_link_on_login(self):
+        with self.settings(PROJECT_URL="https://zeitfarm.de/", IMPRINT_URL="", PRIVACY_URL=""):
+            response = self.client.get(reverse("login"))
+            self.assertContains(response, 'href="https://zeitfarm.de/"')
+            self.assertNotContains(response, 'href="https://zeitfarm.de/de/impressum/"')
+    def test_operator_legal_links(self):
+        with self.settings(PROJECT_URL="https://zeitfarm.de/", IMPRINT_URL="https://example.org/imprint/", PRIVACY_URL="https://example.org/privacy/"):
+            response = self.client.get(reverse("login"))
+            self.assertContains(response, 'href="https://example.org/imprint/"')
+            self.assertContains(response, 'href="https://example.org/privacy/"')

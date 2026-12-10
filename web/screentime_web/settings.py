@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Development and access-restricted HTTPS preview settings."""
 from pathlib import Path
+from urllib.parse import urlsplit
 import re
 from .configuration import load
 
@@ -55,6 +56,7 @@ TEMPLATES = [{
         "django.template.context_processors.request",
         "django.contrib.auth.context_processors.auth",
         "django.contrib.messages.context_processors.messages",
+        "portal.context_processors.project_links",
     ]},
 }]
 DATABASES = {"default": {
@@ -94,6 +96,15 @@ if COOKIE_PATH != "/":
     SESSION_COOKIE_NAME = "zeitfarm_sessionid"
     CSRF_COOKIE_NAME = "zeitfarm_csrftoken"
     LANGUAGE_COOKIE_NAME = "zeitfarm_language"
+# Project information is public; legal links are opt-in for each operator.
+PROJECT_URL = CONFIG.get("PROJECT_URL", "https://zeitfarm.de/")
+IMPRINT_URL = CONFIG.get("IMPRINT_URL", "")
+PRIVACY_URL = CONFIG.get("PRIVACY_URL", "")
+for link in (PROJECT_URL, IMPRINT_URL, PRIVACY_URL):
+    if link:
+        parsed = urlsplit(link)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or any(c.isspace() for c in link):
+            raise RuntimeError("Project and legal links must be absolute HTTPS URLs")
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = True
 X_FRAME_OPTIONS = "DENY"
