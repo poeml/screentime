@@ -29,7 +29,7 @@ def booking_reason(reason):
         "parent web grant": _("Parent credit"),
         "parent web debit": _("Parent deduction"),
         "parent web reset": _("Balance reset"),
-        "usage correction": _("Usage correction"),
+        "usage correction": _("Unused time restored"),
         "pause": _("Usage suspended"),
         "resume": _("Usage resumed"),
     }

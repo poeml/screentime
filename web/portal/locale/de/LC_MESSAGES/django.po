@@ -101,7 +101,7 @@ msgid "Deduct time"
 msgstr "Zeit abziehen"
 
 msgid "Resume usage"
-msgstr "Nutzung entsperren"
+msgstr "Nutzung erlauben"
 
 msgid "Suspend usage"
 msgstr "Nutzung sperren"
@@ -384,3 +384,15 @@ msgstr "Verbrauchskorrektur"
 
 msgid "Usage accounting is provisional until the device reports its actual consumption."
 msgstr "Die Zeitabrechnung ist vorläufig, bis das Gerät den tatsächlichen Verbrauch meldet."
+
+msgid "Usage allowed"
+msgstr "Nutzung erlaubt"
+
+msgid "No active time grant"
+msgstr "Keine aktive Zeitfreigabe"
+
+msgid "Unused time restored"
+msgstr "Ungenutzte Zeit zurückgebucht"
+
+msgid "Unused time restored: +%(amount)s (%(when)s)"
+msgstr "Ungenutzte Zeit zurückgebucht: +%(amount)s (%(when)s)"

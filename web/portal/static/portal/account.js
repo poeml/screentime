@@ -33,6 +33,14 @@
             Number.isFinite(available) && leases.every(ms => Number.isFinite(ms) && ms >= 0);
         if (!Number.isFinite(left)) return;
         readings.set(card, {left, available, leases, valid, at: performance.now(), failedAt: null});
+        // A reconciliation may change the balance without changing its
+        // structural live key (e.g. another device is still using time).
+        const note = card.querySelector("[data-usage-note]");
+        const incoming = source.querySelector("[data-usage-note]");
+        if (note && incoming && note !== incoming) {
+            if (note.textContent !== incoming.textContent) note.textContent = incoming.textContent;
+            note.hidden = incoming.hidden;
+        }
         paint(card);
     }
 

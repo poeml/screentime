@@ -8,18 +8,13 @@
   <div class="balance-row">
     <div><p class="eyebrow">{% trans "Time credit" %}</p>
     <strong class="balance" data-balance data-left="{{ card.state.left_seconds|unlocalize }}"{% if card.state.available_seconds != None %} data-available="{{ card.state.available_seconds|unlocalize }}" data-leases="{% for ms in card.state.lease_remaining_ms %}{{ ms|unlocalize }}{% if not forloop.last %},{% endif %}{% endfor %}"{% endif %}>{{ card.state.left_seconds|duration }}</strong>
-    <small class="live-state" data-live-status data-running="{% trans 'Time is running (estimated)' %}" data-idle="{% trans 'No running reservation' %}" data-stale="{% trans 'Last known balance — update unavailable' %}" data-wait="{% trans 'Waiting for server update' %}" hidden></small></div>
-    <form class="permission-group" method="post" action="{% url 'adjust' card.child.pk %}" data-adjust>
-    <div class="permission-state {% if card.state.blocked %}paused{% endif %}">
-      <span class="dot" aria-hidden="true"></span>
-      {% if card.state.pending_action == "pause" %}{% trans "Suspension requested" %}{% elif card.state.blocked %}{% trans "Usage suspended" %}{% elif not card.state.left_seconds %}{% trans "No time credit" %}{% else %}{% trans "Usage not blocked" %}{% endif %}
+    <small class="live-state" data-live-status data-running="{% trans 'Time is running (estimated)' %}" data-idle="{% trans 'No active time grant' %}" data-stale="{% trans 'Last known balance — update unavailable' %}" data-wait="{% trans 'Waiting for server update' %}" hidden></small></div>
+    <div class="permission-state{% if card.state.blocked %} paused{% endif %}">
+      {% if card.state.blocked %}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>{% else %}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.5-2"/></svg>{% endif %}
+      <span>{% if card.state.pending_action == "pause" %}{% trans "Suspension requested" %}{% elif card.state.blocked %}{% trans "Usage suspended" %}{% else %}{% trans "Usage allowed" %}{% endif %}</span>
     </div>
-      {% csrf_token %}<input type="hidden" name="operation" value="{{ card.operation }}">
-      <button class="permission {% if card.state.blocked %}resume{% endif %}" data-permission name="action" value="{% if card.state.blocked %}resume{% else %}pause{% endif %}"{% if card.state.pending_action or card.state.has_open_leases and not card.state.live_controls %} disabled{% endif %}>
-        {% if card.state.blocked %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>{% trans "Resume usage" %}{% else %}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="4" height="16"/><rect x="15" y="4" width="4" height="16"/></svg>{% trans "Suspend usage" %}{% endif %}
-      </button>
-    </form>
   </div>
+  <p class="usage-note" data-usage-note role="status" aria-live="polite"{% if not card.last_correction %} hidden{% endif %}>{% if card.last_correction %}{% blocktrans with amount=card.last_correction.seconds|duration when=card.last_correction.recorded_at|date:"DATETIME_FORMAT" %}Unused time restored: +{{ amount }} ({{ when }}){% endblocktrans %}{% endif %}</p>
   <form method="post" action="{% url 'adjust' card.child.pk %}" data-adjust data-batch>
     {% csrf_token %}<input type="hidden" name="operation" value="{{ card.operation }}">
     <div data-batch-steps hidden>
@@ -43,6 +38,12 @@
     </div>
   </form>
   <div class="account-tools">
+    <form class="permission-group" method="post" action="{% url 'adjust' card.child.pk %}" data-adjust>
+      {% csrf_token %}<input type="hidden" name="operation" value="{{ card.operation }}">
+      <button class="permission{% if card.state.blocked %} resume{% endif %}" data-permission name="action" value="{% if card.state.blocked %}resume{% else %}pause{% endif %}"{% if card.state.pending_action or card.state.has_open_leases and not card.state.live_controls %} disabled{% endif %}>
+        {% if card.state.blocked %}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.5-2"/></svg>{% trans "Resume usage" %}{% else %}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>{% trans "Suspend usage" %}{% endif %}
+      </button>
+    </form>
     {% if card.state.left_seconds and not card.state.pending_action and card.state.live_controls or card.state.left_seconds and not card.state.pending_action and not card.state.has_open_leases or card.state.has_provisional_usage and not card.state.pending_action %}
     <details class="reset-details">
       <summary>{% trans "Reset balance to zero" %}</summary>
@@ -54,8 +55,8 @@
       </form>
     </details>
     {% else %}<span class="reset-disabled">{% trans "Reset balance to zero" %}</span>{% endif %}
-    <a href="{% url 'history' %}">{% trans "Time account history" %}</a>
   </div>
+  <p class="account-history"><a href="{% url 'history' %}">{% trans "Time account history" %}</a></p>
   {% if card.state.pending_action %}
   <p class="pending-adjustment" role="status">{% if card.state.pending_action == "pause" %}{% trans "Suspension requested. Waiting for outstanding reservations to end." %}{% else %}{% trans "Change requested. Waiting for outstanding reservations to end." %}{% endif %} {% trans "Offline devices may continue until their existing deadline." %}</p>
   {% elif card.state.has_open_leases and not card.state.live_controls %}<p class="muted">{% trans "An open reservation prevents deductions or permission changes in this preview." %}</p>{% endif %}

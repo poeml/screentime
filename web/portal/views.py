@@ -57,7 +57,13 @@ def _card(child):
     except (StoreError, sqlite3.Error, OSError, ValueError):
         log.exception("Unable to read ledger account %s", child.pk)
         state = None
-    return {"child": child, "state": state, "operation": uuid.uuid4()}
+    # The authority already exposes recent append-only correction entries.
+    # Do not infer the reason or duration of a pause from the balance delta.
+    last_correction = next((entry for entry in state.get("entries", [])
+                            if entry["reason"] == "usage correction" and entry["seconds"] > 0),
+                           None) if state else None
+    return {"child": child, "state": state, "operation": uuid.uuid4(),
+            "last_correction": last_correction}
 
 
 def _cards(user):

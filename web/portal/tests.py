@@ -185,6 +185,35 @@ class ParentDashboardTests(TestCase):
             self.assertIn('value="resume" disabled', html)
             self.assertIn('Waiting for outstanding reservations', html)
 
+    def test_permission_status_and_action_are_separate_from_credit(self):
+        self.client.force_login(self.parent)
+        response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, "Usage allowed")
+        self.assertContains(response, 'value="pause"')
+        html = response.content.decode()
+        self.assertLess(html.index('data-step="-5"'), html.index('value="pause"'))
+        self.action("pause")
+        response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, "Usage suspended")
+        self.assertContains(response, 'value="resume"')
+
+    def test_last_unused_time_correction_is_visible_on_card_and_history(self):
+        from datetime import datetime, timezone
+        from unittest.mock import patch
+        self.client.force_login(self.parent)
+        state = self.state()
+        state["entries"] = [
+            {"reason": "parent web grant", "seconds": 300,
+             "recorded_at": datetime(2026, 12, 10, 9, 0, tzinfo=timezone.utc)},
+            {"reason": "usage correction", "seconds": 1116,
+             "recorded_at": datetime(2026, 12, 10, 8, 15, tzinfo=timezone.utc)},
+        ]
+        with patch("portal.ledger.snapshot", return_value=state):
+            response = self.client.get(reverse("account_state", args=[self.child.pk]))
+            self.assertIn("Unused time restored: +18 min 36 s", response.json()["html"])
+            self.assertContains(self.client.get(reverse("history")), "Unused time restored")
+        self.assertContains(self.client.get(reverse("dashboard")), 'data-usage-note role="status" aria-live="polite" hidden')
+
     def test_open_leases_are_not_revoked_or_released_by_demo_controls(self):
         from screentime.clock import sample
         from .ledger import OpenReservations, adjust
