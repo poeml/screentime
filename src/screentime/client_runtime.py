@@ -13,6 +13,8 @@ import secrets
 import signal
 from collections import deque
 from . import notify, wire
+from .i18n import DesktopTranslations
+from gettext import NullTranslations
 from .client import Client, format_duration
 from .mqtt import MqttLink
 from .session_bus import SessionMonitor
@@ -26,26 +28,28 @@ ACCESS_POLL_SECONDS = 5
 ACCESS_VALID_SECONDS = 8
 
 
-def denial_message(reason):
+def denial_message(reason, translations=None):
     """Human explanation, deliberately not the enforcement mechanism."""
+    _ = (translations or NullTranslations()).gettext
     if reason in (wire.NO_CREDIT, "no time left"):
-        return "Your screen time is up. You can continue when you receive more time."
+        return _("Your screen time is up. You can continue when you receive more time.")
     if reason == wire.TIME_UP:
-        return "Your screen time on this computer is up. Please ask a parent if you need more time."
+        return _("Your screen time on this computer is up. Please ask a parent if you need more time.")
     if reason in ("authorisation unavailable", "no answer to the first hello in 30s", "grant expired"):
-        return "Zeitfarm cannot confirm more screen time right now. Please try again or ask a parent."
+        return _("Zeitfarm cannot confirm more screen time right now. Please try again or ask a parent.")
     if reason in (wire.PAUSED, "parent changed screen time"):
-        return "Your screen time is paused. Your family can enable it again."
+        return _("Your screen time is paused. Your family can enable it again.")
     if reason in (wire.PENDING, "waiting for usage settlement", "replacement grant not confirmed"):
-        return "Zeitfarm is updating your time account. Please try again in a moment."
+        return _("Zeitfarm is updating your time account. Please try again in a moment.")
     if reason == wire.NOT_AUTHORISED:
-        return "This computer is not currently authorised. Please ask a parent."
-    return "No screen time is currently authorised on this computer. Please try again or ask a parent."
+        return _("This computer is not currently authorised. Please ask a parent.")
+    return _("No screen time is currently authorised on this computer. Please try again or ask a parent.")
 
 
 class Meter:
     """Transport-independent session lifecycle; unknown is not logged out."""
-    def __init__(self, config, clock, link, dry_run, lock, notification, urgent_notification=None, journal=None, denial_notification=None):
+    def __init__(self, config, clock, link, dry_run, lock, notification, urgent_notification=None, journal=None, denial_notification=None, translations=None):
+        self.translations = translations or NullTranslations()
         self.config = config
         self.clock = clock
         self.link = link
@@ -155,7 +159,7 @@ class Meter:
         if not self.dry_run and (self.last_denial_notice is None or
                                  now - self.last_denial_notice >= 30):
             self.last_denial_notice = now
-            self.denial_notification("Zeitfarm", denial_message(reason))
+            self.denial_notification("Zeitfarm", denial_message(reason, self.translations))
 
     def _check_access(self, now):
         """Check eligibility while locked, without starting a lease."""
@@ -254,6 +258,7 @@ class Meter:
                 notify_urgent=self.urgent_notification,
                 durable_usage=self.journal is not None,
                 first_grace_seconds=grace,
+                translations=self.translations,
             )
             log.info("watching session %s of %s", sid, self.config.user)
         self.client.tick()
@@ -268,7 +273,7 @@ class Meter:
                 body = ("Your screen time is almost up. The screen will lock shortly."
                         if self.client.no_more_time else
                         "The screen may lock in a few seconds unless more time is confirmed.")
-                self.urgent_notification("Zeitfarm", body)
+                self.urgent_notification("Zeitfarm", self.translations.gettext(body))
         if self.journal is not None:
             self.journal.checkpoint(self.client)
         self._entry_notice()
@@ -337,7 +342,7 @@ class Meter:
         # a welcome and a critical warning must not arrive together.
         if total > 0 and not (total <= 60 and 1 in self.config.notifications.warn_minutes):
             self.notification("Zeitfarm",
-                              f"Screen time available: {format_duration(total)}.")
+                              self.translations.gettext("Screen time available: %(duration)s.") % {"duration": format_duration(total)})
 
     def _begin_return(self, message):
         op, lease_id, action = (message.get(k) for k in ("operation", "lease", "action"))
@@ -438,12 +443,12 @@ class Meter:
             return
         self.seen_credit.append(op)
         if added:
-            body = f"You received {format_duration(added)} of screen time. "
+            body = self.translations.gettext("You received %(duration)s of screen time.") % {"duration": format_duration(added)}
         else:
-            body = "Screen time has been enabled again. "
-        body += f"Account balance: {format_duration(left)}."
+            body = self.translations.gettext("Screen time has been enabled again.")
+        body += " " + self.translations.gettext("Account balance: %(duration)s.") % {"duration": format_duration(left)}
         if blocked:
-            body += " Usage is still suspended."
+            body += " " + self.translations.gettext("Usage is still suspended.")
         self.notification("Zeitfarm", body)
         # A top-up during entry already shows the balance. Do not follow it
         # immediately with a second welcome for the same active interval.
@@ -473,6 +478,7 @@ async def run_client(config, clock, broker, dry_run):
     link = MqttLink(broker)
     jobs = set()
     lock_jobs = {}
+    translations = DesktopTranslations(config.user)
     notifier = notify.desktop_notifier(config.user)
     urgent_notifier = notify.desktop_notifier(config.user, critical=True)
 
@@ -509,15 +515,15 @@ async def run_client(config, clock, broker, dry_run):
         task(asyncio.to_thread(notifier, title, body))
 
     def urgent_notification(title, body):
-        task(asyncio.to_thread(urgent_notifier, title + " — time almost up",
-                               body + " Save your work now."))
+        task(asyncio.to_thread(urgent_notifier, translations.gettext("%(title)s — time almost up") % {"title": title},
+                               translations.gettext("%(body)s Save your work now.") % {"body": body}))
 
     def denial_notification(title, body):
         task(asyncio.to_thread(urgent_notifier, title, body))
 
     journal = UsageJournal.for_client(config, clock)
     meter = Meter(config, clock, link, dry_run, lock, notification,
-                  urgent_notification, journal, denial_notification)
+                  urgent_notification, journal, denial_notification, translations)
 
     def received(topic, payload):
         try:
@@ -531,6 +537,12 @@ async def run_client(config, clock, broker, dry_run):
 
     link.subscribe(wire.topic_down(config.child, config.device), from_network)
     link.start_persistent()
+    async def refresh_language():
+        while not stopping.is_set():
+            await asyncio.to_thread(translations.refresh)
+            await asyncio.sleep(10)
+
+    language_watcher = asyncio.create_task(refresh_language())
     watcher = asyncio.create_task(monitor.run())
     stopper = asyncio.create_task(stopping.wait())
     try:
@@ -553,6 +565,8 @@ async def run_client(config, clock, broker, dry_run):
                 waiter.cancel()
                 await asyncio.gather(waiter, return_exceptions=True)
     finally:
+        language_watcher.cancel()
+        await asyncio.gather(language_watcher, return_exceptions=True)
         meter.close()
         # A normal shutdown durably queues the final report even if the
         # network disappears before MQTT can acknowledge it.
