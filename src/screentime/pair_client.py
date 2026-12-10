@@ -31,7 +31,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def redeem(url, code, csr):
     parsed = urllib.parse.urlsplit(url)
     if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
-            or parsed.path not in ("", "/") or parsed.query or parsed.fragment):
+            or not re.fullmatch(r"(?:/[A-Za-z0-9_-]+)*/?", parsed.path)
+            or parsed.query or parsed.fragment):
         raise ValueError("Use the HTTPS base URL of your Zeitfarm portal")
     req = urllib.request.Request(url.rstrip("/") + "/api/v1/pair/",
           data=json.dumps({"code": code, "csr": csr}).encode(),
