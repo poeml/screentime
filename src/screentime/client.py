@@ -36,6 +36,7 @@ import logging
 import math
 import secrets
 from threading import Lock
+from gettext import NullTranslations
 from typing import Any, Callable, Protocol
 
 from . import wire
@@ -113,7 +114,9 @@ class Client:
         notify_urgent: Callable[[str, str], None] | None = None,
         durable_usage: bool = False,
         first_grace_seconds: float = FIRST_LEASE_GRACE_SECONDS,
+        translations=None,
     ) -> None:
+        self.translations = translations or NullTranslations()
         self.child_id = child_id
         self.device_id = device_id
         self.session = session
@@ -332,14 +335,21 @@ class Client:
 
     def _fire(self, mark: float | None, remaining: float) -> None:
         if mark in self._warn_seconds:
-            body = f"Only {self._quantity(mark)} of screen time left."
+            body = self.translations.gettext("Only %(duration)s of screen time left.") % {"duration": self._localized_quantity(mark)}
         elif mark is not None:
-            body = f"Screen time remaining: {self._quantity(mark)}."
+            body = self.translations.gettext("Screen time remaining: %(duration)s.") % {"duration": self._localized_quantity(mark)}
         else:
-            body = f"Screen time remaining: {self._quantity(remaining)}."
+            body = self.translations.gettext("Screen time remaining: %(duration)s.") % {"duration": self._localized_quantity(remaining)}
         log.info("notifying: %s", body)
         hook = self._notify_urgent if remaining <= 60 and (mark is None or mark in self._warn_seconds) else self._notify_hook
-        hook(self._notice_title, body)
+        hook(self.translations.gettext(self._notice_title), body)
+
+    def _localized_quantity(self, seconds: float) -> str:
+        if seconds < 30:
+            count = max(1, int(seconds))
+            return self.translations.ngettext("%(n)d second", "%(n)d seconds", count) % {"n": count}
+        count = self._minutes(seconds)
+        return self.translations.ngettext("%(n)d minute", "%(n)d minutes", count) % {"n": count}
 
     @classmethod
     def _quantity(cls, seconds: float) -> str:
