@@ -4,6 +4,8 @@ SECRET = "REPLACE_WITH_RANDOM_SECRET"
 ALLOWED_HOSTS = "screentime.example.org"
 HTTPS = "1"
 TRUST_PROXY = "0"
+# Optional: use /app/ when the portal is mounted below the public site.
+COOKIE_PATH = "/"
 DB_NAME = "screentime_web_dev"
 DB_USER = "screentimeapp"
 DB_HOST = "/var/run/postgresql"
