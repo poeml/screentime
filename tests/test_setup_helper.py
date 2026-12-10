@@ -1,0 +1,30 @@
+import unittest
+from unittest.mock import patch
+from pathlib import Path
+from screentime.setup_helper import execute, validate
+from screentime.setup_gui import parse_event
+
+class SetupTests(unittest.TestCase):
+    def request(self):
+        return {"url": "https://zeitfarm.de/app", "user": "child", "code": "a"*32, "start": False}
+
+    def test_validation(self):
+        for key, value in (("url", "http://example.org"), ("code", "bad"), ("user", "../root"), ("start", "yes")):
+            data = self.request()
+            data[key] = value
+            with self.assertRaises(ValueError):
+                validate(data)
+
+    def test_no_secret_in_report(self):
+        events = []
+        with patch("screentime.setup_helper.pair_client.pair", side_effect=RuntimeError("secret")):
+            self.assertEqual(execute(self.request(), lambda *event: events.append(event)), 1)
+        self.assertEqual(events, [("admin", "ok"), ("admin", "failed")])
+        self.assertIsNone(parse_event('{"step":"secret","status":"ok"}'))
+
+    def test_success_without_start(self):
+        events = []
+        with patch("screentime.setup_helper.pair_client.pair", return_value=Path("/fake")), patch("screentime.setup_helper.broker_check"):
+            self.assertEqual(execute(self.request(), lambda *event: events.append(event)), 0)
+        self.assertIn(("service", "skipped"), events)
+        self.assertIn(("broker", "ok"), events)

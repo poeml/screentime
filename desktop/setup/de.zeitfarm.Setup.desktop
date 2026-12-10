@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Zeitfarm Setup
+Name[de]=Zeitfarm einrichten
+Comment=Connect a Linux account to Zeitfarm
+Comment[de]=Ein Linux-Konto mit Zeitfarm verbinden
+Exec=zeitfarm-setup
+Icon=de.zeitfarm.Setup
+Terminal=false
+Categories=Settings;System;

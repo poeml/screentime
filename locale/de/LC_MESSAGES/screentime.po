@@ -93,3 +93,60 @@ msgstr "TEST: Deine Bildschirmzeit ist fast aufgebraucht. Speichere jetzt deine 
 msgid "This is a test. Screen time warnings will look like this."
 msgstr "Dies ist ein Test. So sehen deine Bildschirmzeitmeldungen aus."
 
+
+msgid "Set up Zeitfarm"
+msgstr "Zeitfarm einrichten"
+
+msgid "Administrator rights"
+msgstr "Administratorrechte erhalten"
+
+msgid "Device key generated"
+msgstr "Geräteschlüssel erzeugt"
+
+msgid "Pairing confirmed"
+msgstr "Kopplung bestätigt"
+
+msgid "Configuration saved"
+msgstr "Konfiguration gespeichert"
+
+msgid "ScreenTime service configured"
+msgstr "ScreenTime-Dienst eingerichtet"
+
+msgid "Broker connection verified"
+msgstr "Serververbindung geprüft"
+
+msgid "Portal URL"
+msgstr "Portaladresse"
+
+msgid "Pairing code"
+msgstr "Kopplungscode"
+
+msgid "Child's Linux account"
+msgstr "Linux-Benutzerkonto des Kindes"
+
+msgid "Start metering immediately"
+msgstr "Zeitmessung sofort starten"
+
+msgid "Screen locking remains disabled. Starting the service charges real screen time."
+msgstr "Die Bildschirmsperre bleibt deaktiviert. Der gestartete Dienst rechnet tatsächlich Bildschirmzeit ab."
+
+msgid "Connect computer"
+msgstr "Rechner verbinden"
+
+msgid "Technical details"
+msgstr "Technische Details"
+
+msgid "Copy diagnostic report"
+msgstr "Diagnosebericht kopieren"
+
+msgid "Select an account and enter a pairing code."
+msgstr "Bitte ein Konto auswählen und einen Kopplungscode eingeben."
+
+msgid "Setting up…"
+msgstr "Zeitfarm wird eingerichtet…"
+
+msgid "Computer successfully configured"
+msgstr "Rechner erfolgreich eingerichtet"
+
+msgid "Setup not completed. Check the technical details. If configuration was saved, ask an administrator to check the existing installation before retrying."
+msgstr "Einrichtung nicht abgeschlossen. Prüfe die technischen Details. Wurde die Konfiguration gespeichert, lass die vorhandene Installation vor einem neuen Versuch prüfen."

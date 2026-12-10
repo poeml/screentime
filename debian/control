@@ -101,3 +101,10 @@ Description: experimental Zeitfarm lock screen information for GNOME 48
  Optional visual extension for the native GNOME lock screen. It does not
  grant access or replace the enforcement client. Enable it explicitly in
  each managed user's GNOME session.
+
+Package: screentime-setup
+Architecture: all
+Depends: ${misc:Depends}, ${python3:Depends}, screentime-client (= ${binary:Version}), python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1, pkexec
+Description: graphical Zeitfarm setup assistant
+ Pair local Linux accounts using the existing enrollment implementation.
+ Uses an unprivileged GTK interface and a narrowly scoped PolicyKit helper.

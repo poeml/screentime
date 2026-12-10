@@ -24,6 +24,12 @@ override_dh_auto_build:
 	msgfmt --check -o web/portal/locale/de/LC_MESSAGES/django.mo web/portal/locale/de/LC_MESSAGES/django.po
 
 override_dh_auto_install:
+	install -D -m 755 desktop/setup/zeitfarm-setup debian/screentime-setup/usr/bin/zeitfarm-setup
+	install -D -m 755 desktop/setup/zeitfarm-setup-helper debian/screentime-setup/usr/libexec/zeitfarm-setup-helper
+	install -D -m 644 desktop/setup/de.zeitfarm.setup.policy debian/screentime-setup/usr/share/polkit-1/actions/de.zeitfarm.setup.policy
+	install -D -m 644 desktop/setup/de.zeitfarm.Setup.desktop debian/screentime-setup/usr/share/applications/de.zeitfarm.Setup.desktop
+	install -D -m 644 web/portal/static/portal/icon.svg debian/screentime-setup/usr/share/icons/hicolor/scalable/apps/de.zeitfarm.Setup.svg
+	install -D -m 644 docs/graphical-setup.md debian/screentime-setup/usr/share/doc/screentime-setup/README.md
 	install -d debian/screentime-gnome/usr/share/gnome-shell/extensions/zeitfarm@zeitfarm.de
 	install -m 644 desktop/gnome/zeitfarm@zeitfarm.de/* debian/screentime-gnome/usr/share/gnome-shell/extensions/zeitfarm@zeitfarm.de/
 	install -D -m 644 docs/gnome-lock-display.md debian/screentime-gnome/usr/share/doc/screentime-gnome/README.md

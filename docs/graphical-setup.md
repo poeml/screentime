@@ -1,0 +1,22 @@
+# Graphical setup (first prototype)
+
+Install screentime-setup on Debian 13. Launch Zeitfarm Setup from the
+application menu, as an ordinary user. Enter the portal URL (including
+/app for the hosted service), a pairing code and the child's local account.
+PolicyKit asks for administrator authentication.
+
+The helper shares pair_client with the CLI. The secret travels on stdin,
+never in command arguments or diagnostic output. Only fixed step/status
+events are shown and copied. The broker check requires a successful MQTT
+CONNACK over mutual TLS; it does not check topic ACLs or request a lease.
+Starting metering is an explicit opt-in, with enforcement disabled as in
+the CLI. When not selected, the systemd start step is marked skipped.
+The configuration is installed even if later broker verification fails.
+
+The current prototype does not repair installed pairings or enable the
+GNOME extension. If pairing succeeded but a subsequent step failed,
+inspect the existing configuration and service rather than generating
+another credential. A failed pre-install enrollment can use the same
+code and local account, as with the CLI. No raw subprocess errors are
+displayed. Test PolicyKit interaction, GTK, service startup and broker
+connection on a real Debian desktop before release.
