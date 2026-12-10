@@ -1,0 +1,95 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Zeitfarm\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Screen time"
+msgstr "Bildschirmzeit"
+
+#, python-format
+msgid "Only %(duration)s of screen time left."
+msgstr "Du hast nur noch %(duration)s Bildschirmzeit."
+
+#, python-format
+msgid "Screen time remaining: %(duration)s."
+msgstr "Du hast noch %(duration)s Bildschirmzeit."
+
+#, python-format
+msgid "%(n)d second"
+msgid_plural "%(n)d seconds"
+msgstr[0] "%(n)d Sekunde"
+msgstr[1] "%(n)d Sekunden"
+
+#, python-format
+msgid "%(n)d minute"
+msgid_plural "%(n)d minutes"
+msgstr[0] "%(n)d Minute"
+msgstr[1] "%(n)d Minuten"
+
+msgid "Your screen time is up. You can continue when you receive more time."
+msgstr "Deine Bildschirmzeit ist aufgebraucht. Du kannst weitermachen, wenn du mehr Zeit bekommst."
+
+msgid "Your screen time on this computer is up. Please ask a parent if you need more time."
+msgstr "Deine Bildschirmzeit an diesem Computer ist aufgebraucht. Bitte deine Eltern um mehr Zeit, wenn du noch welche brauchst."
+
+msgid "Zeitfarm cannot confirm more screen time right now. Please try again or ask a parent."
+msgstr "Zeitfarm kann dein Zeitguthaben gerade nicht überprüfen. Versuche es erneut oder frage deine Eltern."
+
+msgid "Your screen time is paused. Your family can enable it again."
+msgstr "Deine Bildschirmzeit ist gerade pausiert. Dein Guthaben bleibt erhalten. Deine Familie kann die Nutzung wieder erlauben."
+
+msgid "Zeitfarm is updating your time account. Please try again in a moment."
+msgstr "Zeitfarm aktualisiert gerade dein Zeitkonto. Versuche es gleich noch einmal."
+
+msgid "This computer is not currently authorised. Please ask a parent."
+msgstr "Dieser Computer ist gerade nicht freigegeben. Bitte frage deine Eltern."
+
+msgid "No screen time is currently authorised on this computer. Please try again or ask a parent."
+msgstr "Auf diesem Computer ist gerade keine Bildschirmzeit freigegeben. Versuche es erneut oder frage deine Eltern."
+
+msgid "Your screen time is almost up. The screen will lock shortly."
+msgstr "Deine Bildschirmzeit ist fast aufgebraucht. Der Bildschirm wird gleich gesperrt."
+
+msgid "The screen may lock in a few seconds unless more time is confirmed."
+msgstr "Der Bildschirm wird möglicherweise in wenigen Sekunden gesperrt, wenn keine weitere Zeit bestätigt wird."
+
+#, python-format
+msgid "Screen time available: %(duration)s."
+msgstr "Du hast %(duration)s Bildschirmzeit."
+
+#, python-format
+msgid "You received %(duration)s of screen time."
+msgstr "Du hast %(duration)s Bildschirmzeit dazubekommen."
+
+msgid "Screen time has been enabled again."
+msgstr "Deine Bildschirmzeit ist wieder freigegeben."
+
+#, python-format
+msgid "Account balance: %(duration)s."
+msgstr "Dein Zeitguthaben: %(duration)s."
+
+msgid "Usage is still suspended."
+msgstr "Die Nutzung ist weiterhin pausiert."
+
+#, python-format
+msgid "%(title)s — time almost up"
+msgstr "%(title)s — Zeit fast aufgebraucht"
+
+#, python-format
+msgid "%(body)s Save your work now."
+msgstr "%(body)s Speichere jetzt deine Arbeit."
+
+#, python-format
+msgid "%(title)s — test warning"
+msgstr "%(title)s — Testwarnung"
+
+msgid "TEST: Your screen time is almost up. Save your work now."
+msgstr "TEST: Deine Bildschirmzeit ist fast aufgebraucht. Speichere jetzt deine Arbeit."
+
+msgid "This is a test. Screen time warnings will look like this."
+msgstr "Dies ist ein Test. So sehen deine Bildschirmzeitmeldungen aus."
+
