@@ -20,9 +20,11 @@
 	dh $@ --with python3
 
 override_dh_auto_build:
+	msgfmt --check -o locale/de/LC_MESSAGES/screentime.mo locale/de/LC_MESSAGES/screentime.po
 	msgfmt --check -o web/portal/locale/de/LC_MESSAGES/django.mo web/portal/locale/de/LC_MESSAGES/django.po
 
 override_dh_auto_install:
+	install -D -m 644 locale/de/LC_MESSAGES/screentime.mo debian/screentime-client/usr/share/locale/de/LC_MESSAGES/screentime.mo
 	install -d debian/screentime/usr/lib/python3/dist-packages/screentime
 	install -m 644 src/screentime/*.py \
 		debian/screentime/usr/lib/python3/dist-packages/screentime/
@@ -70,7 +72,7 @@ override_dh_auto_install:
 override_dh_auto_test:
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
 	PYTHONPATH=src python3 web/manage.py test portal --settings=screentime_web.test_settings
-	PYTHONPATH=src:tests python3 -m unittest test_web_rpc test_server test_pairing test_client test_daemon test_client_runtime test_live_control test_usage test_store test_protocol test_wire
+	PYTHONPATH=src:tests python3 -m unittest test_i18n test_web_rpc test_server test_pairing test_client test_daemon test_client_runtime test_live_control test_usage test_store test_protocol test_wire
 endif
 
 # Directories the daemons expect are created by systemd-tmpfiles, so a stopped
