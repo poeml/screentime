@@ -98,7 +98,9 @@
         form.querySelector("[data-new-balance]").classList.toggle("negative", delta < 0);
         const busy = pending.has(card);
         form.querySelector("[data-discard]").disabled = busy;
-        form.querySelector("button[value=book]").disabled = busy || changing || stale || !delta || (restricted && delta < 0);
+        const book = form.querySelector("button[value=book]");
+        book.disabled = busy || changing || stale || !delta || (restricted && delta < 0);
+        book.classList.toggle("booking-ready", !!delta && !book.disabled);
         for (const button of form.querySelectorAll("[data-step]")) {
             const step = Number(button.dataset.step);
             const next = delta + step;

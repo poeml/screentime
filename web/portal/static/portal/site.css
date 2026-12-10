@@ -117,5 +117,20 @@ input:not([type=hidden]) { display: block; width: 100%; padding: .7rem; margin: 
 .batch-preview strong.negative { color: var(--danger); }
 .batch-actions { display: flex; gap: .4rem; margin-top: .35rem; }
 .batch-actions .primary { flex: 1; width: auto; }
+/* Draw attention to an unbooked change, without moving the button or
+ * flashing its text. A disabled or hidden action never animates. */
+.batch-actions .primary.booking-ready:not(:disabled) {
+  animation: booking-pulse 1.8s ease-in-out infinite;
+}
+@keyframes booking-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(14, 118, 110, 0); }
+  50% { box-shadow: 0 0 0 4px rgba(14, 118, 110, .42); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .batch-actions .primary.booking-ready:not(:disabled) {
+    animation: none;
+    box-shadow: 0 0 0 3px var(--accent);
+  }
+}
 
 .pending-adjustment { font-size: .79rem; color: var(--pause); padding: .5rem 0 .2rem; }
