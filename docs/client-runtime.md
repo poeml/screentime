@@ -159,3 +159,21 @@ old refunds. Existing dry-run and GNOME lock limitations remain.
 Upgrade server and web first (back up the SQLite ledger before automatic
 schema 6 migration), then clients. Legacy clients continue the old settlement
 path; existing legacy grants retain their old semantics until closed.
+
+
+## Identifying clients in the journal
+
+Each paired systemd instance watches one configured Linux login. On the
+usual single-seat desktop, only the foreground unlocked graphical session
+is chargeable; a background logged-in user is not. The root-owned meter
+logs the configured login, its own PID and the effective enforcement mode
+on every record (including network and session monitor messages).
+The startup message also names the actual configuration file. This is
+especially useful when an old standalone configuration still exists.
+Opaque child/device and lease IDs remain available in debug logs.
+
+To see all clients: `journalctl -u 'screentime-client*' -f`.
+To follow only one Linux login, add `-g 'user=ada pid='` (adjust for the
+actual account name; this is a regex). The logged PID is the client
+process, not the child's session leader. Lock requests log their reason;
+a successful logind request is not proof of a physical screen lock.

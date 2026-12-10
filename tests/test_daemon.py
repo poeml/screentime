@@ -44,3 +44,17 @@ class MessageTest(unittest.TestCase):
         finally:
             subprocess.run = saved
         self.assertFalse(str(caught.exception).rstrip().endswith(":"))
+
+
+class ClientLoggingTest(unittest.TestCase):
+    def test_user_mode_and_process_are_in_all_client_records(self):
+        import logging
+        from screentime.daemon import client_log_formatter
+        record = logging.LogRecord("screentime.mqtt", logging.INFO, __file__,
+                                   1, "broker connected", (), None)
+        for user, dry_run, mode in (("ada", True, "dry-run"), ("bob", False, "enforcing")):
+            line = client_log_formatter(user, dry_run).format(record)
+            self.assertIn("user=" + user, line)
+            self.assertIn("mode=" + mode, line)
+            self.assertIn("pid=" + str(record.process), line)
+            self.assertIn("broker connected", line)

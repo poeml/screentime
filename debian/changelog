@@ -1,3 +1,13 @@
+screentime (0.7.1-5) unstable; urgency=medium
+
+  * Identify the Linux login, client PID and effective enforcement mode
+    in every client log record; log the actual config path on startup.
+  * Log session deactivation and reasons for real lock requests.
+    Keep opaque reservation IDs in debug output for usage settlement.
+  * Leave the tested metering and enforcement behaviour unchanged.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Thu, 10 Dec 2026 14:07:00 +0100
+
 screentime (0.7.1-4) unstable; urgency=medium
 
   * Say what an upgrade did, instead of leaving it silent: screentime-client

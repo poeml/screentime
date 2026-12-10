@@ -98,6 +98,8 @@ class Meter:
             return
         sid = session.id if session is not None else None
         if sid != self.session:
+            if self.session is not None:
+                log.info("session %s no longer chargeable (locked, inactive or ended)", self.session)
             self.close()
             self.session = sid
             self.entry_notice_pending = sid is not None
@@ -246,7 +248,8 @@ class Meter:
         self.returning = {"operation": op, "lease": lease_id, "action": action,
                           "used": used, "next_send": now, "next_lock": now}
         self.handoff_until = limit if action.startswith("-") else None
-        log.info("withdrawing reservation %s for parent action %s", lease_id, action)
+        log.info("withdrawing reservation for parent action %s", action)
+        log.debug("withdrawing lease %s", lease_id)
         self._return_step(now)
 
     def _return_step(self, now):
@@ -374,6 +377,7 @@ async def run_client(config, clock, broker, dry_run):
             return
         # Use logind asynchronously; never start concurrent lock requests
         # for the same session.
+        log.warning("requesting lock of session %s: %s", sid, reason)
         job = task(monitor.lock_session(sid))
         lock_jobs[sid] = job
         def forget(finished):

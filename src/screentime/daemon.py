@@ -113,6 +113,16 @@ def server_main(argv: list[str] | None = None) -> int:
 # -- client ----------------------------------------------------------------
 
 
+def client_log_formatter(user: str, dry_run: bool) -> logging.Formatter:
+    """Identify every record in a process, including MQTT worker threads."""
+    return logging.Formatter(
+        "%(asctime)s %(levelname)s %(name)s "
+        "[user=%(zeitfarm_user)s pid=%(process)d mode=%(zeitfarm_mode)s]: %(message)s",
+        defaults={"zeitfarm_user": user or "(none)",
+                  "zeitfarm_mode": "dry-run" if dry_run else "enforcing"},
+    )
+
+
 def client_main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="screentime-client", description=__doc__)
     parser.add_argument("--config", default=str(configuration.CLIENT_CONFIG))
@@ -131,12 +141,12 @@ def client_main(argv: list[str] | None = None) -> int:
     tests.add_argument("--notify-critical-test", action="store_true",
                        help="send a critical test notification without metering")
     args = parser.parse_args(argv)
-    logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
-
     config = configuration.load_client(configuration.Path(args.config))
+    dry_run = args.dry_run or not config.enforce
+    handler = logging.StreamHandler()
+    handler.setFormatter(client_log_formatter(config.user, dry_run))
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
+                        handlers=[handler])
 
     if args.notify_critical_test:
         ok, detail = notify.deliver(config.user, config.notifications.title + " — test warning",
@@ -157,10 +167,12 @@ def client_main(argv: list[str] | None = None) -> int:
         print(("ok  " if ok else "FAILED  ") + detail)
         return 0 if ok else 1
 
+    log.info("starting client; config=%s; enforcement=%s",
+             args.config, "off (dry-run)" if dry_run else "on")
+    log.debug("pairing: child=%s device=%s", config.child, config.device)
     import asyncio
     from .client_runtime import run_client
-    return asyncio.run(run_client(config, SystemClock(), _broker(config.broker),
-                                  args.dry_run or not config.enforce))
+    return asyncio.run(run_client(config, SystemClock(), _broker(config.broker), dry_run))
 
 
 if __name__ == "__main__":  # pragma: no cover

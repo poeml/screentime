@@ -16,6 +16,7 @@ from pathlib import Path
 import sqlite3
 
 from .clock import read_boot_id
+from .client import format_duration
 
 log = logging.getLogger("screentime.usage")
 STATE_DIR = Path("/var/lib/screentime-client")
@@ -73,7 +74,9 @@ class UsageJournal:
                 else:
                     used = reserved
                 self.db.execute("UPDATE reports SET used=?, final=1 WHERE lease=?", (used, lease))
-                log.warning("recovering interrupted reservation %s: %ss (conservative)", lease, used)
+                log.warning("recovering interrupted reservation: %s used (conservative)",
+                            format_duration(used))
+                log.debug("recovered lease %s", lease)
 
     def checkpoint(self, client, *, force=False):
         if not client.metered or client.lease_id is None:
@@ -103,7 +106,8 @@ class UsageJournal:
                 WHERE reports.final=0""",
                 (client.lease_id, client.used_seconds(), int(client.reserved),
                  self.clock.monotonic(), self.boot_id))
-        log.info("final usage: %ss of reservation %s", client.used_seconds(), client.lease_id)
+        log.info("final usage: %s", format_duration(client.used_seconds()))
+        log.debug("final usage for lease %s", client.lease_id)
 
     def pending(self):
         return self.db.execute(
