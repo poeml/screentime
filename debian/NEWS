@@ -1,3 +1,32 @@
+screentime (0.7.1-4) unstable; urgency=medium
+
+  Upgrades now say what they did
+
+  "Setting up screentime-client" used to print nothing on a paired machine,
+  and screentime-web was silent whether or not it had refreshed the portal.
+  Both now name the units they restarted and the static files they collected,
+  and report the reason when they leave something alone.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Thu, 10 Dec 2026 12:10:00 +0100
+
+screentime (0.7.1-3) unstable; urgency=medium
+
+  Upgrades now finish the parts that had to be done by hand
+
+  screentime-web runs collectstatic itself during a package upgrade, as the
+  screentimeapp user, as soon as /etc/screentime-web/settings.toml and that
+  user exist.  It then reloads Apache if Apache is running.  Hosts that never
+  configured the portal are untouched, and a failure is reported with the
+  command to run instead of failing the upgrade.
+
+  screentime-client restarts the instances of screentime-client@.service on
+  upgrade.  Until now a paired machine kept running the previous version until
+  someone ran "systemctl restart screentime-client@<device>.service" by hand,
+  because the template unit itself was what got restarted and a template is
+  not an instance.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Thu, 10 Dec 2026 11:40:00 +0100
+
 screentime (0.6.1-4) unstable; urgency=medium
 
   The client has its own package: screentime-client

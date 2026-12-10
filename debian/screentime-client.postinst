@@ -15,12 +15,47 @@ set -e
 # down either way.  try-restart therefore does nothing at all here; ask systemd
 # what it thinks instead: enabled means it must be running afterwards.
 if [ "$1" = configure ] && [ -n "$2" ] && [ -d /run/systemd/system ]; then
-	for unit in screentime-client.service; do
-		if systemctl is-enabled --quiet "$unit" 2>/dev/null; then
-			systemctl restart "$unit" >/dev/null 2>&1 || true
-		else
-			systemctl try-restart "$unit" >/dev/null 2>&1 || true
+	# The unit files may have changed with this version, and a running process
+	# keeps the old code until it is restarted.  daemon-reload alone only
+	# re-reads the units; it does not touch the processes.
+	systemctl daemon-reload >/dev/null 2>&1 || true
+
+	# Restart one unit and say so.  An upgrade that silently does nothing looks
+	# exactly like one that forgot to do it, which is why the administrator used
+	# to run the restart by hand to be sure.
+	restart_unit()
+	{
+		if systemctl is-enabled --quiet "$1" 2>/dev/null; then
+			if systemctl restart "$1" >/dev/null 2>&1; then
+				echo "screentime-client: restarted $1"
+			else
+				echo "screentime-client: could not restart $1" >&2
+			fi
+		elif systemctl is-active --quiet "$1" 2>/dev/null; then
+			# Running but not enabled: leave it running on the new code, and
+			# leave the question of whether it should run to the administrator.
+			systemctl try-restart "$1" >/dev/null 2>&1 || true
+			echo "screentime-client: restarted $1"
 		fi
+	}
+
+	for unit in screentime-client.service; do
+		restart_unit "$unit"
+	done
+
+	# One instance per paired machine.  debhelper's own snippet restarts the
+	# template name (screentime-client@.service), and a template unit is not
+	# an instance: systemd matches nothing, the instance keeps running the
+	# previous version, and only "systemctl restart <instance>" by hand helped.
+	# Enumerate the instances systemd actually knows and apply the same rule:
+	# enabled means it has to be running afterwards.
+	for unit in $(systemctl list-units --type=service --all --plain --no-legend \
+			'screentime-client@*.service' 2>/dev/null || true); do
+		case "$unit" in
+		screentime-client@*.service) ;;
+		*) continue ;;
+		esac
+		restart_unit "$unit"
 	done
 fi
 

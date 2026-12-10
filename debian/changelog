@@ -1,3 +1,19 @@
+screentime (0.7.1-4) unstable; urgency=medium
+
+  * Say what an upgrade did, instead of leaving it silent: screentime-client
+    names every unit it restarted and reports a restart that failed;
+    screentime-web names the refreshed static files and the Apache reload, or
+    says why it left both alone.  Silence used to look the same as doing
+    nothing, which is why the steps were still run by hand to be sure.
+  * Stop debhelper from restarting the plain screentime-client.service.  On a
+    paired machine that unit is deliberately inactive, so every upgrade printed
+    "is a disabled or a static unit not running, not starting it" while the
+    instances that do run are restarted by this package's postinst.
+  * screentime-web: do not reload Apache on a host that never configured the
+    portal; the configuration file is the signal that the host runs it.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Thu, 10 Dec 2026 12:10:00 +0100
+
 screentime (0.7.1-3) unstable; urgency=medium
 
   * screentime-web: collect static files in postinst as screentimeapp when the

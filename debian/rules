@@ -85,7 +85,12 @@ endif
 # that install the shared package are not the one keeping the account.  The
 # probe and the signing socket are tools an administrator turns on.
 override_dh_installsystemd:
-	dh_installsystemd -pscreentime-client
+	# --no-start: debhelper's own snippet restarts the plain unit by name, and on
+	# a paired machine that unit is deliberately inactive, so it printed
+	# "is a disabled or a static unit not running, not starting it" on every
+	# upgrade while the instance that actually runs was left to this package's
+	# postinst anyway.  One code path restarts the units, and it says what it did.
+	dh_installsystemd -pscreentime-client --no-start
 	dh_installsystemd -pscreentime --name=screentime-server --no-enable --no-start
 	dh_installsystemd -pscreentime-probe --no-enable --no-start
 
