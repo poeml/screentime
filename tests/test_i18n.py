@@ -1,5 +1,4 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-import gettext
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,7 +6,7 @@ from unittest.mock import patch
 import subprocess
 import shutil
 
-from screentime.i18n import DesktopTranslations, language_from_environment
+from screentime.i18n import DesktopTranslations, language_from_environment, safe_languages
 from screentime.client import Client
 from screentime.client_runtime import denial_message
 from screentime import wire
@@ -23,6 +22,10 @@ class LanguageTest(unittest.TestCase):
             "LANGUAGE": "de"}), "en")
         self.assertEqual(language_from_environment({"LANG": "de_DE.UTF-8",
             "LANGUAGE": "en:de"}), "en:de")
+
+    def test_locale_paths_are_not_accepted(self):
+        self.assertEqual(safe_languages('../../tmp:de_DE.UTF-8'), ['de_DE.UTF-8'])
+        self.assertEqual(safe_languages('/tmp'), ['en'])
 
     @unittest.skipUnless(shutil.which("msgfmt"), "gettext build tool unavailable")
     def test_catalogue_and_per_user_isolation(self):
