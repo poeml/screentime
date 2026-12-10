@@ -19,7 +19,7 @@ import urllib.request
 from .pair_signer import atomic_write, run, validate_identity
 
 ROOT = Path("/etc/screentime")
-DEFAULT_URL = "https://app.zeitfarm.de"
+DEFAULT_URL = "https://zeitfarm.de/app"
 MAX_REPLY = 65536
 
 
