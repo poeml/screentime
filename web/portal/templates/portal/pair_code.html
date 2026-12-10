@@ -6,7 +6,7 @@
 <p>{% trans "This code is valid for 15 minutes. Do not share it." %}</p>
 <p class="pair-code"><code>{{ code }}</code></p>
 <p>{% trans "On the Linux PC, install the current screentime package and run as root:" %}</p>
-<p><code>screentime-pair</code></p>
+<p><code>screentime-pair --url {{ request.scheme }}://{{ request.get_host }}{% url 'dashboard' %}</code></p>
 <p>{% trans "Enter the code and the child's local Linux login. Repeat for each child on a shared PC." %}</p>
 <p>{% trans "The client is not started automatically. When started, it measures and charges time, but screen locking is disabled." %}</p>
 <p><a href="{% url 'devices' %}">{% trans "Devices" %}</a></p>
