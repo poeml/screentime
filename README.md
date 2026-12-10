@@ -1,32 +1,31 @@
-# ScreenTime
+# Zeitfarm (ScreenTime)
 
-**Screen time that is a balance, not a daily allowance.** Parents grant time in
-Home Assistant; children spend it; when it is gone, the screen locks. No
-midnight reset, no automatic refill — what is granted stays until it is used.
+**Screen time credits, not daily limits.**
 
-Built for Debian and GNOME. One house server keeps the books, a small broker
-carries the messages, and every child's machine runs a client.
+[Deutsch](README.de.md) | English
 
-> **Setting it up?** Read [docs/setup.md](docs/setup.md). It is an ordered
-> checklist with the expected output after each step, from adding the
-> repository to the first granted minute.
+Zeitfarm helps families manage screen time across Debian/GNOME computers.
+Parents manage each child's time account in a dedicated web portal; children
+spend their credit across devices. No midnight reset, no automatic refill —
+what is granted stays until it is used.
 
-> **Just want it running?** [Install](#install), then follow the checklist.
-> The same checklist ships in the package:
-> `zcat /usr/share/doc/screentime/docs/setup.md.gz`
+> **Development status:** early family testing, not a production-ready
+> parental-control product. Screen locking and accounting need further
+> real-world validation.
 
 ## How it works
 
-- **One account per child**, independent of the machine. Two children on one
-  computer have two balances; one child on two computers spends from the same
-  balance.
-- **Time is granted, not scheduled.** A parent credits 4 hours; it is spent
-  across devices and days until it is gone.
-- **The client asks for a lease.** A lease is a small block of time, extended
-  while the child is actually using the screen. Nothing is charged while the
-  session is locked, idle, or suspended.
-- **Enforcement is off by default.** Set `enforce = false` and the client only
-  measures and reports. Turn it on when the numbers look right.
+- **One account per child**, independent of the computer. Several children
+  can share a computer, and one child can use several computers.
+- **Parents decide:** grant or deduct time, reset the balance, or pause and
+  resume usage independently of the remaining credit.
+- **A central ledger** records credits and consumption. Clients request
+  time-limited grants (leases) over MQTT; an existing grant can continue
+  offline until its deadline.
+- **Linux client:** observes graphical sessions, accounts for chargeable
+  use, warns before time runs out and requests a screen lock when required.
+- **Safe first setup:** paired clients start with enforcement disabled.
+  Measurement and accounting still take place in this mode.
 
 ## Install
 
@@ -40,72 +39,74 @@ curl -fsSL https://download.opensuse.org/repositories/home:/poeml/Debian_13/Rele
   | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/home_poeml.gpg > /dev/null
 
 sudo apt update
-# The client on a child's machine:
+# On a child's computer:
 sudo apt install screentime-client
-# The server, or on any machine that only keeps the account:
+# On the account server / broker host:
 sudo apt install --no-install-recommends screentime
+# On the parent web portal host:
+sudo apt install screentime-web
 ```
 
-`Debian_12`, `Debian_13` and `Debian_Unstable` are published; substitute the
-name in **both** lines. If they disagree, `apt` stops with `NO_PUBKEY` — it
-looks up the key in a repository that was never added.
+Package repositories also exist for `Debian_12` and `Debian_Unstable`;
+substitute the name in both repository and key URLs. The primary desktop
+test target is Debian 13 with GNOME.
 
-The programs are spread over two packages: `screentime` carries the shared
-library, the server and the administrative tools, `screentime-client` the
-client, the pairing tool and its units. Which one runs is decided by
-configuration, not by package choice:
-
-| program | runs on | configured by |
-| --- | --- | --- |
-| `screentime-broker-setup` | the internet-facing host | `--hostname` |
-| `screentime-server` | the house server | `/etc/screentime/server.toml` |
-| `screentime-admin` | the house server, by hand | `--config`, default above |
-| `screentime-client` | each child's machine | `/etc/screentime/client.toml` |
-| `screentime-pair` | each child's machine, once | the pairing code |
-
-A program without its configuration file stays inactive instead of
-crash-looping.
-
-## Documentation
-
-| | |
+| Package | Purpose |
 | --- | --- |
-| [docs/setup.md](docs/setup.md) | the setup checklist — start here |
-| [docs/deployment.md](docs/deployment.md) | why it is built this way, and the alternatives |
-| [docs/ledger.md](docs/ledger.md) | how the account works: credits, leases, idempotency |
-| [docs/wire.md](docs/wire.md) | the message format between server and client |
-| [DESIGN.md](DESIGN.md) | the technical specification (German, draft) |
-| [docs/adr/](docs/adr/) | each decision, with what was rejected |
+| `screentime` | Shared library, ledger server, administration and broker setup |
+| `screentime-client` | Desktop client, pairing tool and systemd units |
+| `screentime-web` | Django parent portal, with optional MQTT authority |
+| `screentime-probe` | Optional read-only logind diagnostics |
+
+Installation alone does not configure the web server or connect it to a
+live ledger. See the documentation below before enabling enforcement.
 
 ## Status
 
-| | |
+| Component | State on main |
 | --- | --- |
-| ledger, leases, transport | **done**, tested |
-| one package, all roles | **done**, published from OBS |
-| locking on Debian 13 / GNOME | **in progress** (`docs/testplan-0.1.md`) |
-| Home Assistant dashboard | `docs/home-assistant.md` — sensors, template, automations |
-| desktop warnings and release requests | not started |
+| Ledger, MQTT transport and leases | Implemented; regression tests exist |
+| Usage settlement and offline operation | Persistent usage reports, suspend-aware accounting and reconciliation implemented |
+| Parent portal | Responsive German/English interface, family and child management, balances and history |
+| Live parent controls | Credit, deduction, reset, pause/resume and lease withdrawal implemented |
+| Device enrollment | HTTPS pairing, per-pair credentials, revocation and systemd instances implemented |
+| GNOME desktop client | Event-driven session monitoring, lock requests and denial latch implemented; real-world enforcement validation ongoing |
+| Desktop notifications | Remaining time, urgent warnings, credit and denial messages implemented; German/English localization added on main, validation pending |
+| Debian packages | OBS packaging for server, client, web portal and probe |
+| Authenticated local parent override and robust enforcement | Further development and testing needed |
 
-Nothing here enforces anything by default. The gate order matters: if GNOME and
-PAM cannot reliably refuse a locked-out child — on the unlock path, alternative
-authentication, user switching, and with a crashed enforcement service — the
-rest is pointless. See [docs/testplan-0.1.md](docs/testplan-0.1.md).
+The latest package changelog is [debian/changelog](debian/changelog).
+Features on main may not yet be available in published packages. Do not
+interpret implemented features as a completed security audit or successful
+family acceptance test.
+
+## Documentation
+
+| Guide | Purpose |
+| --- | --- |
+| [Documentation index](docs/README.md) | Technical guides |
+| [Manual setup](docs/setup.md) | Older broker/server/client checklist; some instructions predate the portal |
+| [Parent portal](web/README.md) | Web setup and development preview |
+| [Web deployment](web/deployment.md) | Restricted HTTPS deployment |
+| [Client runtime](docs/client-runtime.md) | Linux client and rollout checks |
+| [Desktop localization](docs/desktop-i18n.md) | Language selection and acceptance checks |
+| [Ledger](docs/ledger.md) / [Wire protocol](docs/wire.md) | Account model and messaging |
+| [Design](DESIGN.md) / [ADRs](docs/adr/) | Technical specification and decisions |
+
+Some technical guides describe earlier development stages; consult the
+changelog and current code before following them on a live installation.
 
 ## For developers
 
 ```bash
-PYTHONPATH=src python3 -m pytest -q   # runs the unittest classes too; dev-only dependency
+PYTHONPATH=src python3 -m pytest -q
 ```
 
-The package for OBS is generated by `packaging/obs/make-dsc.py`, which reads
-version, maintainer and build dependencies from `debian/changelog` and
-`debian/control` so the two cannot drift apart. See
-[packaging/obs/README.md](packaging/obs/README.md); note that OBS expects a
-Debian revision, so `0.3.0` is invalid where `0.3.0-1` is right.
+The Debian build also compiles translation catalogues and runs the web and
+core test suites (unless disabled via DEB_BUILD_OPTIONS). See
+[debian/rules](debian/rules) and [packaging/obs/README.md](packaging/obs/README.md).
+The OBS source package generator reads metadata from debian/changelog and
+debian/control.
 
-`screentime-probe` records what logind reports about sessions over time, to
-measure the numbers the design otherwise guesses at. It changes no PAM
-configuration and publishes nothing. See [docs/service.md](docs/service.md) for
-running it, and [tools/probe-summary.py](tools/probe-summary.py) for turning
-its output into figures.
+The optional probe records logind session state without changing PAM or
+publishing MQTT messages. See [docs/service.md](docs/service.md).
