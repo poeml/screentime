@@ -1,8 +1,8 @@
 {% load static %}{
   "name": "Zeitfarm",
   "short_name": "Zeitfarm",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "{% url 'dashboard' %}",
+  "scope": "{% url 'dashboard' %}",
   "display": "standalone",
   "theme_color": "#0e766e",
   "background_color": "#f4f7f6",
