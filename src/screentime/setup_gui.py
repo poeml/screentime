@@ -141,11 +141,11 @@ def main():
             box.append(expander)
             self.window.present()
 
-        def copy(self, *_):
+        def copy(self, *_args):
             buf = self.log.get_buffer()
             Gdk.Display.get_default().get_clipboard().set(buf.get_text(buf.get_start_iter(), buf.get_end_iter(), True))
 
-        def begin(self, *_):
+        def begin(self, *_args):
             index = self.user.get_selected()
             if index >= len(self.users):
                 self.result.set_text(_("Select a local account."))
@@ -166,7 +166,7 @@ def main():
                 row.set_text("○  " + _(STEPS[key][0]))
             threading.Thread(target=self.worker, args=(data,), daemon=True).start()
 
-        def stop_waiting(self, *_):
+        def stop_waiting(self, *_args):
             self.cancel_event.set()
             self.cancel_button.set_sensitive(False)
             self.result.set_text(_("Stopping the wait…"))

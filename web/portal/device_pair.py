@@ -146,7 +146,7 @@ def poll(request):
 
 def page(request, template, context):
     response = render(request, template, context)
-    response["Referrer-Policy"] = "no-referrer"
+    response["Referrer-Policy"] = "same-origin"
     return response
 
 @never_cache

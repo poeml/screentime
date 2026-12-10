@@ -36,3 +36,16 @@ class SetupTests(unittest.TestCase):
         with patch("screentime.setup_helper.device_pair.pair_qr", return_value=Path("/fake")) as qr, patch("screentime.setup_helper.broker_check"):
             self.assertEqual(execute(data, lambda *event: None), 0)
             qr.assert_called_once()
+
+
+    def test_translation_function_not_shadowed_in_gui_callbacks(self):
+        import ast
+        import inspect
+        from screentime import setup_gui
+        tree = ast.parse(inspect.getsource(setup_gui))
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                args = node.args
+                parameters = args.posonlyargs + args.args + args.kwonlyargs
+                parameters += [arg for arg in (args.vararg, args.kwarg) if arg is not None]
+                self.assertNotIn("_", [arg.arg for arg in parameters], node.name)
