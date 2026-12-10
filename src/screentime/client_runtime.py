@@ -30,6 +30,10 @@ def denial_message(reason):
     """Human explanation, deliberately not the enforcement mechanism."""
     if reason in (wire.NO_CREDIT, "no time left"):
         return "Your screen time is up. You can continue when you receive more time."
+    if reason == wire.TIME_UP:
+        return "Your screen time on this computer is up. Please ask a parent if you need more time."
+    if reason in ("authorisation unavailable", "no answer to the first hello in 30s", "grant expired"):
+        return "Zeitfarm cannot confirm more screen time right now. Please try again or ask a parent."
     if reason in (wire.PAUSED, "parent changed screen time"):
         return "Your screen time is paused. Your family can enable it again."
     if reason in (wire.PENDING, "waiting for usage settlement", "replacement grant not confirmed"):
@@ -73,6 +77,7 @@ class Meter:
         self.access_id = None
         self.access_sent_at = 0.0
         self.last_denial_notice = None
+        self.final_notice_lease = None
 
     def close(self):
         if self.client is not None:
@@ -252,6 +257,18 @@ class Meter:
             )
             log.info("watching session %s of %s", sid, self.config.user)
         self.client.tick()
+        # A critical message sent at the actual lock may be hidden by GNOME.
+        # Also warn shortly BEFORE the hard deadline, without extending it.
+        if not self.dry_run and self.client.running:
+            left = self.client.remaining()
+            if left > 10:
+                self.final_notice_lease = None
+            elif 0 < left <= 10 and self.final_notice_lease != self.client.lease_id:
+                self.final_notice_lease = self.client.lease_id
+                body = ("Your screen time is almost up. The screen will lock shortly."
+                        if self.client.no_more_time else
+                        "The screen may lock in a few seconds unless more time is confirmed.")
+                self.urgent_notification("Zeitfarm", body)
         if self.journal is not None:
             self.journal.checkpoint(self.client)
         self._entry_notice()

@@ -114,6 +114,26 @@ class MeterTest(unittest.TestCase):
         self.assertTrue(self.m.client.running)
         self.assertIsNone(self.m.denial_reason)
 
+    def test_real_final_warning_does_not_extend_grant(self):
+        self.m.dry_run = False
+        warnings = []
+        self.m.urgent_notification = lambda title, body: warnings.append(body)
+        self.session()
+        self.reply(remaining=120, granted=120, available=0)
+        deadline = self.m.client.deadline
+        self.clock.advance(60)
+        self.m.step()
+        self.clock.advance(51)
+        self.m.step()
+        self.assertIn("screen may lock", warnings[-1])
+        count = len(warnings)
+        self.m.step()
+        self.assertEqual(len(warnings), count)
+        self.assertEqual(self.m.client.deadline, deadline)
+        self.clock.advance(9)
+        self.m.step()
+        self.assertTrue(self.denials)
+
     def test_initial_real_grace_is_not_restarted_by_session_switch(self):
         self.m.dry_run = False
         self.link.fail = True

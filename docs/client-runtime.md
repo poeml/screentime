@@ -201,7 +201,9 @@ unlocked. Upgrade the authority first: an old server cannot answer the new
 eligibility check. No ledger schema migration is required.
 
 The client requests a critical, reason-specific notification on denial,
-without delaying the lock, at most once per 30 seconds. Notification
+without delaying the lock, at most once per 30 seconds. In real mode it
+also warns in the final ten seconds of a confirmed local deadline, even
+if it has not received a renewal answer. Notification
 visibility on a GNOME lock screen depends on GNOME settings; this is not a
 custom lock screen. Logind's LockSession request is not confirmation of a
 physical lock, and the denial latch is process-local. A privileged

@@ -216,7 +216,8 @@ class Server:
             chunk_s=float(answer.chunk_seconds),
             available_s=float(self.store.balance(child_id).available),
             metered=bool(answer.lease_id and self.store.is_metered(answer.lease_id)),
-            **({"reason": self._access_reason(child_id, device_id) or wire.NO_GRANT}
+            **({"reason": (wire.TIME_UP if answer.lease_id and answer.remaining_seconds > 0
+                            else self._access_reason(child_id, device_id) or wire.NO_GRANT)}
                if answer.action == wire.LOCK else {}),
         )
         self.broker.publish(wire.topic_down(child_id, device_id), wire.encode(reply))

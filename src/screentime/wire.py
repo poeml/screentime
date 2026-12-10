@@ -99,11 +99,12 @@ LOCK = "lock"
 
 # Optional denial reasons. These describe eligibility, not permission to run.
 NO_CREDIT = "no_credit"
+TIME_UP = "time_up"
 PAUSED = "paused"
 PENDING = "pending"
 NOT_AUTHORISED = "not_authorised"
 NO_GRANT = "no_grant"
-DENIAL_REASONS = frozenset({NO_CREDIT, PAUSED, PENDING, NOT_AUTHORISED, NO_GRANT})
+DENIAL_REASONS = frozenset({NO_CREDIT, TIME_UP, PAUSED, PENDING, NOT_AUTHORISED, NO_GRANT})
 
 
 class WireError(ValueError):
