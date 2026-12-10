@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import replace
 from .logind import Session, LogindError
 from .session import classify
 
@@ -97,6 +98,8 @@ class SessionMonitor:
             session = from_properties(props)
             if session.id != sid or session.uid != uid or session.user != self.user:
                 raise LogindError("logind session changed during snapshot")
+            if session.locked_hint is None and classify(replace(session, locked_hint=False)):
+                raise LogindError("active graphical session has unknown lock state")
             if classify(session):
                 matches.append(session)
         return sorted(matches, key=lambda session: session.id)[0] if matches else None

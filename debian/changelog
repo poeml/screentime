@@ -1,3 +1,14 @@
+screentime (0.7.2-1) unstable; urgency=medium
+
+  * Latch real usage denials across lock/unlock and session changes.
+  * Check eligibility without reserving credit while denied; require a fresh
+    actual grant before continued use. Shorten initial real-mode grace.
+  * Include explicit denial reasons and issue a friendly critical
+    notification without waiting for desktop delivery.
+  * Treat unknown lock hints as unknown observation, not confirmed lock.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Thu, 10 Dec 2026 14:20:00 +0100
+
 screentime (0.7.1-5) unstable; urgency=medium
 
   * Identify the Linux login, client PID and effective enforcement mode

@@ -71,6 +71,70 @@ class MeterTest(unittest.TestCase):
         self.assertEqual(normal, [])
         self.assertEqual(len(urgent), 1)
 
+    def test_real_denial_survives_lock_unlock_and_offline_attempts(self):
+        self.m.dry_run = False
+        notices = []
+        self.m.denial_notification = lambda title, body: notices.append(body)
+        self.session()
+        self.reply(action="lock", remaining=0, granted=0, available=0, lease=None)
+        self.m.step()
+        self.assertEqual(len(self.denials), 1)
+        self.assertIn("screen time is up", notices[0])
+        self.m.observe(True, None)
+        self.link.fail = True
+        for _ in range(3):
+            self.clock.advance(1)
+            self.session()
+            self.assertIsNone(self.m.client)
+            self.m.observe(True, None)
+        self.assertEqual(self.link.count(wire.HELLO), 1)
+        self.assertEqual(len(self.denials), 4)
+        self.assertEqual(len(notices), 1)
+
+    def test_real_denial_rechecks_without_grant_and_recovers_on_fresh_status(self):
+        self.m.dry_run = False
+        self.session()
+        self.reply(action="lock", remaining=0, granted=0, available=0, lease=None)
+        self.m.step()
+        self.m.observe(True, None)
+        self.m.step()
+        op = self.link.last(wire.ACCESS_CHECK)["id"]
+        topic = wire.topic_down("ada", "pc")
+        self.m.receive(topic, wire.encode(wire.message(wire.ACCESS_STATUS, "stale",
+                                                      possible=True, reason=None)))
+        self.assertEqual(self.m.access_until, 0)
+        self.m.receive(topic, wire.encode(wire.message(wire.ACCESS_STATUS, op,
+                                                      possible=True, reason=None)))
+        self.m.step()
+        self.assertIsNone(self.m.client)
+        self.assertEqual(self.link.count(wire.HELLO), 1)
+        self.session()
+        self.assertEqual(self.link.count(wire.HELLO), 2)
+        self.reply()
+        self.assertTrue(self.m.client.running)
+        self.assertIsNone(self.m.denial_reason)
+
+    def test_initial_real_grace_is_not_restarted_by_session_switch(self):
+        self.m.dry_run = False
+        self.link.fail = True
+        self.session()
+        self.clock.advance(2)
+        self.m.observe(True, None)
+        self.clock.advance(2)
+        self.session()
+        self.assertIsNone(self.m.client)
+        self.assertTrue(self.denials)
+        self.assertIsNotNone(self.m.denial_reason)
+
+    def test_real_initial_offline_grace_is_short(self):
+        self.m.dry_run = False
+        self.link.fail = True
+        self.session()
+        self.clock.advance(4)
+        self.m.step()
+        self.assertEqual(len(self.denials), 1)
+        self.assertIsNotNone(self.m.denial_reason)
+
     def test_unknown_snapshot_does_not_settle(self):
         self.session()
         self.reply()
@@ -153,6 +217,20 @@ class SessionSnapshotTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await monitor.snapshot()).id, "3")
         self.assertEqual(monitor.call.await_count, 2)
         self.assertEqual(monitor.call.call_args.args[1], "/ada_session")
+
+    async def test_unknown_lock_hint_is_not_a_confirmed_inactive_session(self):
+        from unittest.mock import AsyncMock
+        from screentime.session_bus import SessionMonitor
+        from screentime.logind import LogindError
+        monitor = SessionMonitor("ada", lambda: None)
+        props = {k: NS(value=v) for k, v in {
+            "Id":"3", "User":[1000, "/user"], "Name":"ada",
+            "Seat":["seat0", "/seat"], "Type":"wayland", "Class":"user",
+            "Active":True, "State":"active", "Remote":False,
+        }.items()}
+        monitor.call = AsyncMock(side_effect=[[[["3", 1000, "ada", "seat0", "/s"]]], [props]])
+        with self.assertRaises(LogindError):
+            await monitor.snapshot()
 
     async def test_snapshot_failure_is_not_an_empty_snapshot(self):
         from unittest.mock import AsyncMock

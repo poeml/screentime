@@ -177,3 +177,35 @@ To follow only one Linux login, add `-g 'user=ada pid='` (adjust for the
 actual account name; this is a regex). The logged PID is the client
 process, not the child's session leader. Lock requests log their reason;
 a successful logind request is not proof of a physical screen lock.
+
+
+## Denial latch and eligibility check (0.7.2)
+
+Real enforcement limits the first unanswered grant attempt to three seconds
+(dry-run retains its diagnostic 30-second wait). The admission interval is
+not restarted by a session change before a grant. After a denial the client
+latches it across observed locks, unlocks, logouts and user switches. A
+re-entering active session without a fresh positive eligibility answer is
+locked again immediately; repeated requests while it remains active are
+rate-limited to two seconds. An unknown LockedHint on an otherwise active
+graphical session is not evidence that it is locked.
+
+While denied, the client asks access/check every five seconds, including
+while the desktop is locked. The server answers access/status on the
+existing device down topic. This is read-only and creates no reservation.
+A correlated, fresh positive reply allows one short attempt at HELLO; only
+an actual lease enables continued use. Credit pushes wake the eligibility
+check, not the desktop. Old/stale replies and failed network checks do not
+clear the latch. A normal valid grant clears it. No session is automatically
+unlocked. Upgrade the authority first: an old server cannot answer the new
+eligibility check. No ledger schema migration is required.
+
+The client requests a critical, reason-specific notification on denial,
+without delaying the lock, at most once per 30 seconds. Notification
+visibility on a GNOME lock screen depends on GNOME settings; this is not a
+custom lock screen. Logind's LockSession request is not confirmation of a
+physical lock, and the denial latch is process-local. A privileged
+pre-login/unlock gate (including PAM/GDM paths), a verified enforcement
+fallback and a lock-screen explanation remain necessary before claiming
+tamper-proof enforcement. Keep independent administrator access when
+testing; the existing TerminateSession fallback can lose unsaved work.

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
 import signal
 from collections import deque
 from . import notify, wire
@@ -19,12 +20,28 @@ from .usage_journal import UsageJournal
 
 log = logging.getLogger("screentime")
 RETRY_SECONDS = 30
-RELOCK_SECONDS = 5
+RELOCK_SECONDS = 2
+ENTRY_GRACE_SECONDS = 3
+ACCESS_POLL_SECONDS = 5
+ACCESS_VALID_SECONDS = 8
+
+
+def denial_message(reason):
+    """Human explanation, deliberately not the enforcement mechanism."""
+    if reason in (wire.NO_CREDIT, "no time left"):
+        return "Your screen time is up. You can continue when you receive more time."
+    if reason in (wire.PAUSED, "parent changed screen time"):
+        return "Your screen time is paused. Your family can enable it again."
+    if reason in (wire.PENDING, "waiting for usage settlement", "replacement grant not confirmed"):
+        return "Zeitfarm is updating your time account. Please try again in a moment."
+    if reason == wire.NOT_AUTHORISED:
+        return "This computer is not currently authorised. Please ask a parent."
+    return "No screen time is currently authorised on this computer. Please try again or ask a parent."
 
 
 class Meter:
     """Transport-independent session lifecycle; unknown is not logged out."""
-    def __init__(self, config, clock, link, dry_run, lock, notification, urgent_notification=None, journal=None):
+    def __init__(self, config, clock, link, dry_run, lock, notification, urgent_notification=None, journal=None, denial_notification=None):
         self.config = config
         self.clock = clock
         self.link = link
@@ -48,6 +65,14 @@ class Meter:
         self.usage_retry_at = 0.0
         self.usage_wait_since = None
         self.return_client = None
+        self.denial_notification = denial_notification or (lambda *args: None)
+        self.denial_reason = None
+        self.admission_started = None
+        self.access_until = 0.0
+        self.access_next_at = 0.0
+        self.access_id = None
+        self.access_sent_at = 0.0
+        self.last_denial_notice = None
 
     def close(self):
         if self.client is not None:
@@ -103,13 +128,64 @@ class Meter:
             self.close()
             self.session = sid
             self.entry_notice_pending = sid is not None
-            self.denied = None
-            self.retry_at = 0.0
+            # Locking, switching user or logging out must not erase a
+            # denial or restart an unauthorised entry grace interval.
+            if self.dry_run or self.denial_reason is None:
+                self.denied = None
+                self.retry_at = 0.0
+            self.relock_at = 0.0
 
     def _deny(self, sid, reason):
+        now = self.clock.boottime()
+        if not self.dry_run:
+            if self.denial_reason is None:
+                self.access_next_at = 0.0
+                self.access_id = None
+            self.denial_reason = reason
+            self.access_until = 0.0
         self.denied = sid
-        self.relock_at = self.clock.boottime() + RELOCK_SECONDS
+        self.relock_at = now + RELOCK_SECONDS
+        # Enforcement never waits for a notification daemon.
         self.lock(sid, reason)
+        if not self.dry_run and (self.last_denial_notice is None or
+                                 now - self.last_denial_notice >= 30):
+            self.last_denial_notice = now
+            self.denial_notification("Zeitfarm", denial_message(reason))
+
+    def _check_access(self, now):
+        """Check eligibility while locked, without starting a lease."""
+        if now < self.access_next_at:
+            return
+        self.access_next_at = now + ACCESS_POLL_SECONDS
+        self.access_id = "access/" + secrets.token_hex(16)
+        self.access_sent_at = now
+        try:
+            self.link.send(wire.topic_up(self.config.child, self.config.device),
+                           wire.encode(wire.message(wire.ACCESS_CHECK, self.access_id)))
+        except OSError:
+            self.access_id = None
+
+    def _access_status(self, message):
+        now = self.clock.boottime()
+        if (self.dry_run or self.denial_reason is None or self.access_id is None or
+                message["id"] != self.access_id or
+                now - self.access_sent_at > ACCESS_POLL_SECONDS or
+                type(message.get("possible")) is not bool):
+            return
+        self.access_id = None
+        if message["possible"]:
+            self.access_until = now + ACCESS_VALID_SECONDS
+            self.retry_at = 0.0
+        else:
+            self.access_until = 0.0
+            reason = message.get("reason")
+            if isinstance(reason, str) and reason in wire.DENIAL_REASONS:
+                self.denial_reason = reason
+
+    def _entry_grace(self, now):
+        if self.admission_started is None:
+            self.admission_started = now
+        return max(0.0, ENTRY_GRACE_SECONDS - (now - self.admission_started))
 
     def step(self):
         self._check_suspend()
@@ -131,21 +207,36 @@ class Meter:
                 self.close()
             # Never acquire a second grant before the previous final report
             # has been acknowledged. No local entitlement while waiting.
-            if (self.session is not None and now - self.usage_wait_since >= RETRY_SECONDS
+            limit = RETRY_SECONDS if self.dry_run else ENTRY_GRACE_SECONDS
+            if (self.session is not None and
+                    (self.denial_reason is not None or now - self.usage_wait_since >= limit)
                     and (self.denied != self.session or now >= self.relock_at)):
                 self._deny(self.session, "waiting for usage settlement")
             return
         if self.client is not None and self.client.locked:
             self.close()
             self.retry_at = now + RETRY_SECONDS
+        if self.client is None and not self.dry_run and self.denial_reason is not None:
+            self._check_access(now)
+            if self.session is None:
+                return
+            if not self.known or now >= self.access_until:
+                if self.denied != self.session or now >= self.relock_at:
+                    self._deny(self.session, self.denial_reason)
+                return
+            # A fresh positive hint permits one short attempt to get a real
+            # lease; it is not itself a grant and cannot unlock the desktop.
+            self.access_until = 0.0
+            self.admission_started = now
+            self.access_id = None
         if self.session is None:
             return
-        if self.denied == self.session and not self.dry_run and now >= self.relock_at:
-            # Until logind reports the session no longer chargeable, do not
-            # grant an extra grace window for every failed lock.
-            self._deny(self.session, "session still active after denial")
         if self.client is None:
             if not self.known or now < self.retry_at:
+                return
+            grace = 30.0 if self.dry_run else self._entry_grace(now)
+            if not self.dry_run and grace <= 0:
+                self._deny(self.session, "authorisation unavailable")
                 return
             sid = self.session
             n = self.config.notifications
@@ -157,6 +248,7 @@ class Meter:
                 status_from_seconds=n.status_from_seconds, notice_title=n.title,
                 notify_urgent=self.urgent_notification,
                 durable_usage=self.journal is not None,
+                first_grace_seconds=grace,
             )
             log.info("watching session %s of %s", sid, self.config.user)
         self.client.tick()
@@ -174,6 +266,9 @@ class Meter:
         try:
             message = wire.decode(payload, allowed=wire.SERVER_TYPES)
         except wire.WireError:
+            return
+        if message["type"] == wire.ACCESS_STATUS:
+            self._access_status(message)
             return
         if message["type"] == wire.USAGE_ACK:
             lease = message.get("lease")
@@ -206,6 +301,11 @@ class Meter:
             self.journal.checkpoint(self.client, force=True)
         if self.client.running and not self.client.locked:
             self.denied = None
+            self.denial_reason = None
+            self.admission_started = None
+            self.access_until = 0.0
+            self.access_id = None
+            self.last_denial_notice = None
             self.handoff_until = None
             self._entry_notice()
 
@@ -257,7 +357,7 @@ class Meter:
         must_stop = item["action"] in ("pause", "reset") or (
             self.handoff_until is not None and now >= self.handoff_until)
         if must_stop and self.session is not None and now >= item["next_lock"]:
-            self._deny(self.session, "parent changed screen time")
+            self._deny(self.session, wire.PAUSED if item["action"] == "pause" else wire.PENDING)
             item["next_lock"] = now + RELOCK_SECONDS
         # Unknown logind state is not confirmation of a stopped session.
         # Dry-run deliberately acknowledges a simulated stop, not a real lock.
@@ -295,7 +395,7 @@ class Meter:
         # If it arrived after expiry rather than after our ACK, keep denying
         # a still-active session for suspension/reset.
         if (message["blocked"] or item["action"] == "reset") and self.session is not None and self.denied != self.session:
-            self._deny(self.session, "parent changed screen time")
+            self._deny(self.session, wire.PAUSED if message["blocked"] else wire.PENDING)
         self.completed_returns.append(item["operation"])
         self.returning = None
         now = self.clock.boottime()
@@ -334,6 +434,9 @@ class Meter:
             self.entry_notice_pending = False
         if blocked or not left:
             return
+        # A credit hint only wakes the read-only eligibility check; it does
+        # not authorise an unlock or reset the enforcement latch.
+        self.access_next_at = 0.0
         log.info("account credit changed; requesting fresh authorisation")
         if self.client is not None and self.client.locked:
             self.close()
@@ -392,8 +495,12 @@ async def run_client(config, clock, broker, dry_run):
         task(asyncio.to_thread(urgent_notifier, title + " — time almost up",
                                body + " Save your work now."))
 
+    def denial_notification(title, body):
+        task(asyncio.to_thread(urgent_notifier, title, body))
+
     journal = UsageJournal.for_client(config, clock)
-    meter = Meter(config, clock, link, dry_run, lock, notification, urgent_notification, journal)
+    meter = Meter(config, clock, link, dry_run, lock, notification,
+                  urgent_notification, journal, denial_notification)
 
     def received(topic, payload):
         try:
@@ -416,7 +523,8 @@ async def run_client(config, clock, broker, dry_run):
             meter.step()
             # Idle: no one-second polling. A signal or MQTT answer wakes us.
             # Active/denied: keep the local CLOCK_BOOTTIME deadline precise.
-            wait = 1 if meter.session is not None or meter.returning is not None or journal.pending() else 10
+            wait = (1 if meter.session is not None or meter.returning is not None
+                    or journal.pending() or meter.denial_reason is not None else 10)
             waiter = asyncio.create_task(wake.wait())
             try:
                 await asyncio.wait((waiter, stopper, watcher), timeout=wait,

@@ -67,6 +67,25 @@ class ServerTest(unittest.TestCase):
         self.server.on_message(topic, payload)
         return self.broker.last(wire.topic_down("ada", "laptop"))
 
+    def test_access_check_is_read_only_and_respects_parent_policy(self):
+        before = self.store.balance("ada")
+        answer = self.request(kind=wire.ACCESS_CHECK, op="check1")
+        self.assertEqual(answer["type"], wire.ACCESS_STATUS)
+        self.assertTrue(answer["possible"])
+        self.assertEqual(self.store.balance("ada"), before)
+        self.assertEqual(self.store.open_leases("ada"), [])
+        self.store.set_blocked("block", "ada", True)
+        answer = self.request(kind=wire.ACCESS_CHECK, op="check2")
+        self.assertFalse(answer["possible"])
+        self.assertEqual(answer["reason"], wire.PAUSED)
+        self.assertEqual(self.store.open_leases("ada"), [])
+        self.store.set_blocked("unblock", "ada", False)
+        self.store.credit("remove", "ada", -before.available, "test", "2026-12-10T12:00:00Z")
+        answer = self.request(kind=wire.ACCESS_CHECK, op="check3")
+        self.assertEqual(answer["reason"], wire.NO_CREDIT)
+        denied = self.request(op="hello-after-zero")
+        self.assertEqual(denied["reason"], wire.NO_CREDIT)
+
     def test_a_reused_operation_id_does_not_escape_the_message_handler(self):
         # A restarted client used to re-send <device>/hello/1 with a new
         # session against a stored id.  The store rightly refused it -- and the

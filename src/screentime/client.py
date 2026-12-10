@@ -112,6 +112,7 @@ class Client:
         notice_title: str = "Screen time",
         notify_urgent: Callable[[str, str], None] | None = None,
         durable_usage: bool = False,
+        first_grace_seconds: float = FIRST_LEASE_GRACE_SECONDS,
     ) -> None:
         self.child_id = child_id
         self.device_id = device_id
@@ -155,7 +156,9 @@ class Client:
         self.lease_started = 0.0
         self.lease_started_mono = 0.0
         self.durable_usage = durable_usage
+        self.first_grace_seconds = first_grace_seconds
         self.metered = False
+        self.expiry_reason = "grant expired"
         self.available = 0.0
         self.locked = False
         self._lock_guard = Lock()
@@ -250,7 +253,7 @@ class Client:
             # The lease ran out with no answer.  That is not a server refusal,
             # it is simply the end of what was granted, and it ends the session
             # exactly as a lock would — the child was told when it started.
-            self._lock_once("grant expired")
+            self._lock_once(self.expiry_reason)
             return
 
         self._check_notifications(now)
@@ -258,12 +261,14 @@ class Client:
         if self.deadline is None:
             if self._first_ask is None:
                 self._first_ask = now
-            if now - self._first_ask > FIRST_LEASE_GRACE_SECONDS:
+            if now - self._first_ask > self.first_grace_seconds:
                 # No lease, no authorisation.  This is not the "silence is not
                 # failure" case: that promise is about a deadline already
                 # held.  Before the first grant, waiting forever would mean
                 # free use for anyone who can keep the broker away.
-                self._lock_once("no answer to the first hello in 30s")
+                self._lock_once("no answer to the first hello in 30s"
+                                if self.first_grace_seconds == FIRST_LEASE_GRACE_SECONDS
+                                else "authorisation unavailable")
             else:
                 self._ask(wire.HELLO, now)
         elif self._refresh_requested:
@@ -444,7 +449,9 @@ class Client:
 
         if action == wire.LOCK and remaining <= 0:
             self._last_reply_id = reply_id if isinstance(reply_id, str) else None
-            self._lock_once("no time left" if not message.get("available_s") else "refused")
+            reason = message.get("reason")
+            self._lock_once(reason if isinstance(reason, str) and reason in wire.DENIAL_REASONS
+                            else "no time left" if not message.get("available_s") else "refused")
             return
 
         # ``granted_s`` is the lease's whole reservation, which grows with
@@ -486,6 +493,9 @@ class Client:
         if credit_refresh and total > previous_total + 2:
             self._fired.difference_update([mark for mark in self._fired if mark < total])
         self.no_more_time = action == wire.LOCK
+        reason = message.get("reason")
+        self.expiry_reason = (reason if self.no_more_time and isinstance(reason, str)
+                              and reason in wire.DENIAL_REASONS else "grant expired")
         self._last_reply_id = reply_id if isinstance(reply_id, str) else None
         if action == wire.LOCK:
             self._peak = max(self._peak, self.total_remaining())

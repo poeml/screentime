@@ -130,6 +130,9 @@ class Server:
             log.warning("bad session id from %s: %r", device_id, session)
             return
 
+        if kind == wire.ACCESS_CHECK:
+            self._access_check(child_id, device_id, message["id"])
+            return
         if kind == wire.USAGE_FINAL:
             self._final_usage(child_id, device_id, message)
             return
@@ -150,7 +153,8 @@ class Server:
                 for lease in leases:
                     self._request_return(pending, lease)
             else:
-                self._publish_lock(child_id, device_id, message["id"])
+                self._publish_lock(child_id, device_id, message["id"],
+                                   wire.PAUSED if pending["action"] == "pause" else wire.PENDING)
             return
 
         # A queued heartbeat for an abandoned lease must not create another
@@ -195,7 +199,8 @@ class Server:
             )
             return
         if answer is None:
-            self._publish_lock(child_id, device_id, message["id"])
+            self._publish_lock(child_id, device_id, message["id"],
+                               self._access_reason(child_id, device_id) or wire.NO_GRANT)
             return
         reply = wire.message(
             wire.LEASE,
@@ -211,11 +216,40 @@ class Server:
             chunk_s=float(answer.chunk_seconds),
             available_s=float(self.store.balance(child_id).available),
             metered=bool(answer.lease_id and self.store.is_metered(answer.lease_id)),
+            **({"reason": self._access_reason(child_id, device_id) or wire.NO_GRANT}
+               if answer.action == wire.LOCK else {}),
         )
         self.broker.publish(wire.topic_down(child_id, device_id), wire.encode(reply))
         self._publish_state(child_id)
 
-    def _publish_lock(self, child_id: str, device_id: str, operation_id: str) -> None:
+    def _access_reason(self, child_id, device_id):
+        """Read-only preflight: no reserve, renew or release.
+        
+        The positive answer is merely a hint that a fresh HELLO may succeed.
+        The real grant still performs every policy and balance check.
+        """
+        if not self.store._conn.execute(
+                "SELECT 1 FROM device_children WHERE child_id=? AND device_id=?",
+                (child_id, device_id)).fetchone():
+            return wire.NOT_AUTHORISED
+        if self.store.is_blocked(child_id):
+            return wire.PAUSED
+        if self.store.pending_adjustment(child_id):
+            return wire.PENDING
+        if any(lease.device_id == device_id for lease in self.store.open_leases(child_id)):
+            return wire.NO_GRANT
+        if self.store.balance(child_id).available <= 0:
+            return wire.NO_CREDIT if self.store.left(child_id, self.clock.boottime()) <= 0 else wire.NO_GRANT
+        return None
+
+    def _access_check(self, child, device, operation):
+        reason = self._access_reason(child, device)
+        self.broker.publish(wire.topic_down(child, device), wire.encode(
+            wire.message(wire.ACCESS_STATUS, operation, possible=reason is None,
+                         reason=reason)), retain=False)
+
+    def _publish_lock(self, child_id: str, device_id: str, operation_id: str,
+                      reason: str = wire.NO_GRANT) -> None:
         reply = wire.message(
             wire.LEASE,
             operation_id,
@@ -225,6 +259,7 @@ class Server:
             remaining_s=0.0,
             chunk_s=0.0,
             available_s=0.0,
+            reason=reason,
         )
         self.broker.publish(wire.topic_down(child_id, device_id), wire.encode(reply))
         self._publish_state(child_id)
@@ -298,7 +333,7 @@ class Server:
                 # next heartbeat would leave the screen on for up to a whole
                 # renewal interval after the parent pressed the button.
                 for lease in leases:
-                    self._publish_lock(child_id, lease.device_id, f"revoked/{lease.lease_id}")
+                    self._publish_lock(child_id, lease.device_id, f"revoked/{lease.lease_id}", wire.PAUSED)
                 self.keeper.revoke(child_id, str(reason))
                 # A revocation that only settled the current lease would be
                 # followed by a fresh grant a second later, because the budget
