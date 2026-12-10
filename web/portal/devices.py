@@ -52,7 +52,7 @@ class DeviceForm(forms.Form):
 
 
 def scoped_access(user):
-    return DeviceAccess.objects.filter(device__family__in=own_families(user),
+    return DeviceAccess.objects.filter(device__retired=False, device__family__in=own_families(user),
                                        child__family__in=own_families(user))
 
 
@@ -63,14 +63,14 @@ def overview(request):
     families = []
     now = timezone.now()
     for family in own_families(request.user).order_by("name"):
-        devices = Device.objects.filter(family=family).prefetch_related(
+        devices = Device.objects.filter(family=family, retired=False).prefetch_related(
             Prefetch("accesses", queryset=DeviceAccess.objects.filter(child__family=family)
                      .select_related("child"))).order_by("name")
         families.append({"family": family, "devices": devices,
                          "children": family.childaccount_set.order_by("name"),
                          "operation": uuid.uuid4()})
     cards = _cards(request.user)
-    registered_ids = {d.ledger_id for group in families for d in group["devices"]}
+    registered_ids = {d.ledger_id for d in Device.objects.filter(family__in=own_families(request.user))}
     # Keep visibility of manually configured v1 devices; don't duplicate managed ones.
     legacy = []
     active_pairs = set()
@@ -105,6 +105,9 @@ def create(request, pk):
     with transaction.atomic():
         device, created = Device.objects.get_or_create(
             family=family, public_id=identifier, defaults={"name": form.cleaned_data["name"]})
+        if device.retired:
+            messages.error(request, _("This creation request was already used."))
+            return redirect("devices")
         if created:
             DeviceAccess.objects.bulk_create([DeviceAccess(device=device, child=child) for child in children])
         elif (device.name != form.cleaned_data["name"] or
@@ -118,12 +121,14 @@ def create(request, pk):
 @login_required
 @require_POST
 def add_access(request, pk):
-    device = get_object_or_404(Device.objects.filter(family__in=own_families(request.user)), pk=pk)
-    try:
-        child = get_object_or_404(ChildAccount, pk=int(request.POST.get("child", "")), family=device.family)
-    except (ValueError, TypeError):
-        return redirect("devices")
-    DeviceAccess.objects.get_or_create(device=device, child=child)
+    with transaction.atomic():
+        device = get_object_or_404(Device.objects.select_for_update().filter(
+            family__in=own_families(request.user), retired=False), pk=pk)
+        try:
+            child = get_object_or_404(ChildAccount, pk=int(request.POST.get("child", "")), family=device.family)
+        except (ValueError, TypeError):
+            return redirect("devices")
+        DeviceAccess.objects.get_or_create(device=device, child=child)
     return redirect("devices")
 
 
@@ -136,7 +141,7 @@ def issue_code(request, pk):
         return redirect("devices")
     with transaction.atomic():
         access = get_object_or_404(scoped_access(request.user).select_for_update(of=("self",)), pk=pk)
-        if access.device.family_id != access.child.family_id or (access.revoked and not access.revocation_confirmed) or (access.csr_hash and not access.revoked):
+        if access.device.retired or access.device.family_id != access.child.family_id or (access.revoked and not access.revocation_confirmed) or (access.csr_hash and not access.revoked):
             messages.error(request, _("This access has already been claimed."))
             return redirect("devices")
         if access.revocation_confirmed:
@@ -179,7 +184,7 @@ def redeem(request):
     # failed reply, another key must never be able to claim the same access.
     with transaction.atomic():
         access = DeviceAccess.objects.select_for_update().filter(code_hash=digest(code)).first()
-        if (access is None or access.revoked or access.expires_at is None
+        if (access is None or access.revoked or access.device.retired or access.expires_at is None
                 or access.expires_at <= timezone.now()
                 or access.device.family_id != access.child.family_id
                 or (access.csr_hash and access.csr_hash != fingerprint)):
@@ -190,7 +195,7 @@ def redeem(request):
     try:
         with transaction.atomic():
             access = DeviceAccess.objects.select_for_update().get(pk=pk)
-            if access.revoked or access.expires_at <= timezone.now() or access.csr_hash != fingerprint:
+            if access.revoked or access.device.retired or access.expires_at <= timezone.now() or access.csr_hash != fingerprint:
                 return JsonResponse({"error": "invalid_or_expired_code"}, status=404)
             child_id, device_id = access.child.ledger_child_id, access.device.ledger_id
             ledger.register_device(child_id, device_id, access.device.name, access.principal)
@@ -241,4 +246,28 @@ def revoke_access(request, pk):
         messages.error(request, _("Revocation not confirmed. Retry revocation."))
     else:
         messages.success(request, _("Access revoked. Outstanding offline time may last until its deadline."))
+    return redirect("devices")
+
+
+@never_cache
+@login_required
+@require_POST
+def delete_device(request, pk):
+    # Keep a tombstone: historical ledger references remain valid and retired
+    # devices cannot reappear as legacy devices or via a replayed create form.
+    with transaction.atomic():
+        device = get_object_or_404(Device.objects.select_for_update().filter(
+            family__in=own_families(request.user), retired=False), pk=pk)
+        accesses = list(DeviceAccess.objects.select_for_update().filter(device=device))
+        # A claimed CSR may already have registered a remote credential even
+        # when the reply failed. Never hide an unconfirmed revocation.
+        if any((a.csr_hash or a.issued_at or a.revoked)
+               and not a.revocation_confirmed for a in accesses):
+            messages.error(request, _("Revoke all claimed device accesses before deleting this device."))
+            return redirect("devices")
+        DeviceAccess.objects.filter(device=device).update(
+            revoked=True, code_hash="", expires_at=None)
+        device.retired = True
+        device.save(update_fields=["retired"])
+    messages.success(request, _("Device deleted. Time history is retained."))
     return redirect("devices")

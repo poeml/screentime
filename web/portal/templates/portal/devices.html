@@ -30,6 +30,9 @@
 <form method="post" action="{% url 'add_device_access' device.pk %}">{% csrf_token %}
 <label>{% trans "Children" %}<select name="child" required>{% for child in group.children %}<option value="{{ child.pk }}">{{ child.name }}</option>{% endfor %}</select></label>
 <button>{% trans "Allow access" %}</button></form></details>
+<details><summary>{% trans "Delete device" %}</summary>
+<p class="muted">{% trans "Revoke all issued or pending credentials before deleting this device. Unused pairing codes will be invalidated. Time history is retained." %}</p>
+<form method="post" action="{% url 'delete_device' device.pk %}">{% csrf_token %}<button>{% trans "Delete device" %}</button></form></details>
 </div>
 {% empty %}<p class="muted">{% trans "No devices registered" %}</p>{% endfor %}
 {% if group.children %}

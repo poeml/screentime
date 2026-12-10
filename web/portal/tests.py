@@ -524,6 +524,37 @@ class DeviceEnrollmentTests(TestCase):
         self.other = ChildAccount.objects.create(family=self.other_family, name="Other", ledger_child_id="other")
         self.client.force_login(self.user)
 
+    def test_delete_unclaimed_device_and_reject_cross_family(self):
+        from .models import Device, DeviceAccess
+        device = Device.objects.create(family=self.family, name="Unused PC")
+        access = DeviceAccess.objects.create(device=device, child=self.child, code_hash="unused")
+        other = Device.objects.create(family=self.other_family, name="Other PC")
+        url = reverse("delete_device", args=[device.pk])
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.client.post(reverse("delete_device", args=[other.pk])).status_code, 404)
+        self.client.post(url)
+        device.refresh_from_db()
+        access.refresh_from_db()
+        self.assertTrue(device.retired)
+        self.assertTrue(access.revoked)
+        self.assertEqual(access.code_hash, "")
+        self.assertEqual(self.client.post(reverse("add_device_access", args=[device.pk]), {"child": self.sibling.pk}).status_code, 404)
+
+    def test_delete_requires_confirmed_revocation(self):
+        from .models import Device, DeviceAccess
+        device = Device.objects.create(family=self.family, name="Claimed PC")
+        access = DeviceAccess.objects.create(device=device, child=self.child, csr_hash="claimed")
+        url = reverse("delete_device", args=[device.pk])
+        self.client.post(url)
+        device.refresh_from_db()
+        self.assertFalse(device.retired)
+        access.revoked = True
+        access.revocation_confirmed = True
+        access.save()
+        self.client.post(url)
+        device.refresh_from_db()
+        self.assertTrue(device.retired)
+
     def test_device_is_family_scoped_and_shared(self):
         from .models import Device, DeviceAccess
         url = reverse("create_device", args=[self.family.pk])

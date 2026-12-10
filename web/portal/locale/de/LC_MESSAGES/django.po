@@ -119,7 +119,7 @@ msgid "Last entry"
 msgstr "Letzte Änderung"
 
 msgid "Time account history"
-msgstr "Buchungsverlauf"
+msgstr "Verlauf"
 
 msgid "No child accounts assigned to you."
 msgstr "Euch sind noch keine Kinderkonten zugeordnet."
@@ -420,3 +420,15 @@ msgstr "Impressum"
 
 msgid "Privacy policy"
 msgstr "Datenschutz"
+
+msgid "Delete device"
+msgstr "Gerät löschen"
+
+msgid "Revoke all issued or pending credentials before deleting this device. Unused pairing codes will be invalidated. Time history is retained."
+msgstr "Widerrufe alle ausgestellten oder begonnenen Kopplungen, bevor du dieses Gerät löschst. Ungenutzte Kopplungscodes werden ungültig. Der Zeitverlauf bleibt erhalten."
+
+msgid "Revoke all claimed device accesses before deleting this device."
+msgstr "Widerrufe zuerst alle bereits beanspruchten Gerätezugänge."
+
+msgid "Device deleted. Time history is retained."
+msgstr "Gerät gelöscht. Der Zeitverlauf bleibt erhalten."

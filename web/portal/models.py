@@ -41,6 +41,7 @@ class Device(models.Model):
     family = models.ForeignKey(Family, on_delete=models.PROTECT)
     name = models.CharField(max_length=100)
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    retired = models.BooleanField(default=False)
 
     @property
     def ledger_id(self):
