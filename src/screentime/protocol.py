@@ -163,6 +163,7 @@ class LeaseKeeper:
         child_id: str,
         device_id: str,
         session: str | None = None,
+        metered: bool = False,
     ) -> KeepAlive:
         """Grant, extend or refuse, for one heartbeat from one session.
 
@@ -198,6 +199,7 @@ class LeaseKeeper:
                 session,
                 now,
                 self._length_for(child_id),
+                metered=metered,
             )
 
         remaining = lease.deadline_boottime - now
@@ -231,6 +233,7 @@ class LeaseKeeper:
         session: str | None,
         now: float,
         length: int | None = None,
+        metered: bool = False,
     ) -> KeepAlive:
         length = self.ttl if length is None else length
         chunk = self._chunk(child_id, length)
@@ -250,6 +253,7 @@ class LeaseKeeper:
                 opened_at=self.clock.realtime(),
                 chunk_seconds=length,
                 opened_boottime=now,
+                metered=metered,
             )
         except (InsufficientFunds, LeaseConflict):
             # Neither is an error.  No funds is the normal end of a day's

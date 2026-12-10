@@ -157,6 +157,7 @@ class StoreTest(unittest.TestCase):
         old = Store()
         self.addCleanup(old.close)
         old.migrate()
+        old._conn.execute("DROP TABLE metered_leases")
         old._conn.execute("DROP TABLE live_adjustments")
         old._conn.execute("ALTER TABLE leases DROP COLUMN opened_boottime")
         old._conn.execute("PRAGMA user_version = 3")

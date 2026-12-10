@@ -139,6 +139,8 @@ def adjust(store, child_id, operation_id, action, expected=None):
                 )
                 result.update(web_event=action, recorded_at=now)
         else:
+            if action == "reset":
+                store.cancel_old_refunds(child_id)
             amount = left if action == "reset" else min(left, -int(action) * 60)
             if amount:
                 store._append_ledger(operation_id, child_id, -amount,
@@ -248,6 +250,8 @@ def adjust_live(store, child_id, operation_id, action, expected, now):
                 "VALUES (?, ?, ?, ?)", (operation_id, child_id, action, stamp))
             result["pending"] = True
         elif action != "pause":
+            if action == "reset":
+                store.cancel_old_refunds(child_id)
             amount = left if action == "reset" else min(left, -minutes * 60)
             if amount:
                 store._append_ledger(operation_id, child_id, -amount,
@@ -278,6 +282,8 @@ def finish_adjustment(store, child_id):
         action, op = row["action"], row["operation_id"]
         stamp = _timestamp()
         available = max(0, store.balance(child_id).available)
+        if action == "reset":
+            store.cancel_old_refunds(child_id)
         amount = (0 if action == "pause" else available if action == "reset"
                   else min(available, -booking_minutes(action) * 60))
         if amount:

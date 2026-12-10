@@ -130,6 +130,9 @@ class Server:
             log.warning("bad session id from %s: %r", device_id, session)
             return
 
+        if kind == wire.USAGE_FINAL:
+            self._final_usage(child_id, device_id, message)
+            return
         if kind == wire.RETURNED:
             self._returned(child_id, device_id, message)
             return
@@ -156,7 +159,8 @@ class Server:
         # policy treat a fresh session differently from a renewal.
         try:
             answer = self.keeper.keep_alive(
-                message["id"], child_id, device_id, session
+                message["id"], child_id, device_id, session,
+                metered=message.get("durable_usage") is True,
             )
         except (NotFound, NotAuthorised) as exc:
             # An unknown child, an unauthorised device pair, a malformed
@@ -193,6 +197,7 @@ class Server:
             # the client asks and the server answers "continued" forever.
             chunk_s=float(answer.chunk_seconds),
             available_s=float(self.store.balance(child_id).available),
+            metered=bool(answer.lease_id and self.store.is_metered(answer.lease_id)),
         )
         self.broker.publish(wire.topic_down(child_id, device_id), wire.encode(reply))
         self._publish_state(child_id)
@@ -211,6 +216,24 @@ class Server:
         self.broker.publish(wire.topic_down(child_id, device_id), wire.encode(reply))
         self._publish_state(child_id)
 
+    def _final_usage(self, child, device, message):
+        lease_id = message.get("lease")
+        if not isinstance(lease_id, str):
+            return
+        try:
+            used = wire.whole_seconds(message.get("used_s"), "used_s")
+            result = self.store.final_usage(child, device, lease_id, used, self.clock.realtime())
+        except (wire.WireError, StoreError) as exc:
+            log.warning("final usage rejected for %s/%s: %s", child, device, exc)
+            return
+        # ACK only a committed transaction; the client may retry indefinitely.
+        self.broker.publish(wire.topic_down(child, device), wire.encode(
+            wire.message(wire.USAGE_ACK, message["id"], lease=lease_id,
+                         used_s=result["used_seconds"])), retain=False)
+        self._publish_state(child)
+        if self.store.pending_adjustment(child):
+            self._advance_adjustment(child)
+
     def _close(self, child_id: str, device_id: str, message: dict[str, Any]) -> None:
         """A client says goodbye and reports what it used."""
         used = wire.whole_seconds(message.get("used_s", 0), "used_s")
@@ -227,6 +250,8 @@ class Server:
             self._ack(child_id, message["id"], ok=False, error="lease belongs elsewhere")
             return
         if lease.state == "open":
+            if self.store.is_metered(lease_id):
+                return  # require the durable final report, not a legacy BYE
             self.keeper.report_used(lease_id, used)
         self._ack(child_id, message["id"], ok=True)
         self._publish_state(child_id)
@@ -355,6 +380,9 @@ class Server:
         # A delayed ACK must not settle a grant created after the request.
         # The pending barrier prohibits new grants until it is finished.
         if lease.state == "open":
+            if self.store.is_metered(lease_id):
+                self._request_return(row, lease)
+                return
             if lease.remaining(self.clock.boottime()) <= 0:
                 self.keeper.give_up(lease_id)
             else:

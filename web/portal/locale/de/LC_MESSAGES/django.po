@@ -378,3 +378,6 @@ msgstr "Änderung angefordert. Warte auf das Ende offener Reservierungen."
 
 msgid "Offline devices may continue until their existing deadline."
 msgstr "Offline-Geräte können bis zum Ablauf ihrer bisherigen Freigabe weiterlaufen."
+
+msgid "Usage correction"
+msgstr "Verbrauchskorrektur"

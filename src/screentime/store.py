@@ -38,7 +38,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 # Lease states.  A lease is ``open`` while its seconds are reserved, and
 # ``settled`` once the consumed amount has been booked.  There is no
@@ -146,6 +146,14 @@ MIGRATIONS: list[str] = [
     );
     CREATE UNIQUE INDEX live_adjustment_pending
         ON live_adjustments(child_id) WHERE completed_at IS NULL;
+    """,
+    # 6: only grants negotiated with a durable root meter may be reconciled.
+    """
+    CREATE TABLE metered_leases (
+        lease_id TEXT PRIMARY KEY REFERENCES leases(lease_id),
+        refund_allowed INTEGER NOT NULL DEFAULT 1 CHECK (refund_allowed IN (0,1)),
+        final_used INTEGER CHECK (final_used >= 0)
+    );
     """
 ]
 
@@ -426,8 +434,8 @@ class Store:
 
     def balance(self, child_id: str) -> Balance:
         row = self._conn.execute(
-            "SELECT COALESCE(SUM(CASE WHEN seconds > 0 THEN seconds END), 0),"
-            "       COALESCE(SUM(CASE WHEN seconds < 0 THEN -seconds END), 0)"
+            "SELECT COALESCE(SUM(CASE WHEN seconds > 0 AND lease_id IS NULL THEN seconds END), 0),"
+            "       COALESCE(SUM(CASE WHEN seconds < 0 OR lease_id IS NOT NULL THEN -seconds END), 0)"
             "  FROM ledger WHERE child_id = ?",
             (child_id,),
         ).fetchone()
@@ -490,6 +498,7 @@ class Store:
         opened_at: str,
         chunk_seconds: int | None = None,
         opened_boottime: float | None = None,
+        metered: bool = False,
     ) -> dict[str, Any]:
         """Reserve ``seconds`` for one session, or refuse.
 
@@ -553,6 +562,8 @@ class Store:
                     opened_boottime,
                 ),
             )
+            if metered:
+                self._conn.execute("INSERT INTO metered_leases(lease_id) VALUES (?)", (lease_id,))
             return {"lease_id": lease_id, "reserved_seconds": seconds}
 
         return self._mutate(
@@ -563,6 +574,7 @@ class Store:
                 "device": device_id,
                 "session": session,
                 "seconds": seconds,
+                **({"metered": True} if metered else {}),
             },
             body,
         )
@@ -682,6 +694,71 @@ class Store:
 
         return self._mutate(operation_id, {"lease": lease_id, "unclear": True}, body)
 
+    def is_metered(self, lease_id):
+        return self._conn.execute(
+            "SELECT 1 FROM metered_leases WHERE lease_id = ?", (lease_id,)
+        ).fetchone() is not None
+
+    def cancel_old_refunds(self, child_id):
+        """Called inside the same transaction that resets a child's balance."""
+        self._conn.execute(
+            "UPDATE metered_leases SET refund_allowed = 0 WHERE lease_id IN "
+            "(SELECT lease_id FROM leases WHERE child_id = ?)", (child_id,))
+
+    def final_usage(self, child_id, device_id, lease_id, used_seconds, recorded_at):
+        """Exactly one authenticated final report, including after expiry.
+
+        A metered client irrevocably abandons the grant before reporting.
+        Expiry may provisionally charge it in full; only that charge can be
+        corrected. Legacy grants never acquire this capability retroactively.
+        """
+        if type(used_seconds) is not int or used_seconds < 0:
+            raise StoreError("Invalid final consumption")
+        def body():
+            lease = self.lease(lease_id)
+            if (lease.child_id, lease.device_id) != (child_id, device_id):
+                raise NotAuthorised("Lease belongs elsewhere")
+            row = self._conn.execute(
+                "SELECT * FROM metered_leases WHERE lease_id = ?", (lease_id,)
+            ).fetchone()
+            if row is None:
+                raise StoreError("Lease has no durable meter")
+            used = min(used_seconds, lease.reserved_seconds)
+            if row["final_used"] is not None:
+                # A different report must not create another credit.
+                return {"lease_id": lease_id, "used_seconds": row["final_used"],
+                        "refund_seconds": 0}
+            refund = 0
+            if lease.state == LEASE_OPEN:
+                if used:
+                    self._append_ledger(lease_id + "/metered-spent", child_id, -used,
+                                        f"lease {lease_id}", recorded_at, lease_id)
+                self._conn.execute(
+                    "UPDATE leases SET state = ?, settled_seconds = ? WHERE lease_id = ?",
+                    (LEASE_SETTLED, used, lease_id))
+            elif row["refund_allowed"]:
+                # Only timeout/unclear charges are provisional, not a
+                # normal settlement from an earlier protocol operation.
+                provisional = self._conn.execute(
+                    "SELECT 1 FROM ledger WHERE entry_id = ? AND lease_id = ?",
+                    (lease_id + "/unclear", lease_id)).fetchone()
+                if provisional:
+                    refund = max(0, lease.settled_seconds - used)
+                    if refund:
+                        self._append_ledger(lease_id + "/metered-refund", child_id, refund,
+                                            "usage correction", recorded_at, lease_id)
+                        self._conn.execute(
+                            "UPDATE leases SET settled_seconds = ? WHERE lease_id = ?",
+                            (lease.settled_seconds - refund, lease_id))
+            self._conn.execute("UPDATE metered_leases SET final_used = ? WHERE lease_id = ?",
+                               (used, lease_id))
+            return {"lease_id": lease_id, "used_seconds": used, "refund_seconds": refund}
+
+        # Canonical per-lease id, independent of the client's request id.
+        return self._mutate(lease_id + "/final-usage",
+                            {"child": child_id, "device": device_id,
+                             "lease": lease_id, "used": used_seconds}, body)
+
     def lease(self, lease_id: str) -> Lease:
         row = self._conn.execute(
             "SELECT * FROM leases WHERE lease_id = ?", (lease_id,)
@@ -789,7 +866,7 @@ class Store:
                 f"outside 0..{row['reserved_seconds']}"
             )
         rows = self._conn.execute(
-            "SELECT lease_id FROM ledger WHERE lease_id IS NOT NULL "
+            "SELECT lease_id FROM ledger WHERE lease_id IS NOT NULL AND seconds < 0 "
             "GROUP BY lease_id HAVING COUNT(*) > 1"
         ).fetchall()
         for row in rows:
@@ -813,7 +890,7 @@ class Store:
             "       (SELECT s.settled_seconds FROM leases s"
             "         WHERE s.lease_id = l.lease_id) AS settled"
             "  FROM ledger l"
-            " WHERE l.seconds < 0 AND l.lease_id IS NOT NULL"
+            " WHERE l.lease_id IS NOT NULL"
             " GROUP BY l.lease_id"
         ).fetchall()
         seen: set[str] = set()
