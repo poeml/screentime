@@ -6,8 +6,10 @@ import pwd
 import subprocess
 import threading
 import gettext
+import socket
 
 from .pair_client import DEFAULT_URL
+from .setup_inventory import parse_inventory
 
 _ = gettext.translation("screentime", fallback=True).gettext
 STEPS = {
@@ -64,6 +66,7 @@ def main():
         def __init__(self):
             super().__init__(application_id="de.zeitfarm.Setup")
             self.running = False
+            self.inventory = None
 
         def do_activate(self):
             if self.get_active_window():
@@ -86,6 +89,30 @@ def main():
             title = Gtk.Label(label=_("Set up Zeitfarm"))
             title.add_css_class("title-1")
             box.append(title)
+            self.overview = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            box.append(self.overview)
+            self.summary = Gtk.Label(wrap=True, xalign=0)
+            self.summary.add_css_class("title-3")
+            self.overview.append(self.summary)
+            self.device_label = Gtk.Label(label=socket.gethostname(), xalign=0)
+            self.overview.append(self.device_label)
+            self.inventory_group = Adw.PreferencesGroup(title=_("Existing pairings"))
+            self.overview.append(self.inventory_group)
+            self.inventory_rows = []
+            self.refresh = Gtk.Button(label=_("Refresh pairing status"))
+            self.refresh.connect("clicked", self.refresh_inventory)
+            self.overview.append(self.refresh)
+            self.add = Gtk.Button(label=_("Add another pairing"))
+            self.add.add_css_class("suggested-action")
+            self.add.connect("clicked", self.open_form)
+            self.add.set_sensitive(False)
+            self.overview.append(self.add)
+            self.form = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            box.append(self.form)
+            self.form.set_visible(False)
+            self.back = Gtk.Button(label=_("Back to overview"))
+            self.back.connect("clicked", self.back_to_overview)
+            self.form.append(self.back)
             self.url = Adw.EntryRow(title=_("Portal URL"), text=DEFAULT_URL)
             self.code = Adw.PasswordEntryRow(title=_("Optional old pairing code"))
             self.users = local_users()
@@ -94,22 +121,22 @@ def main():
             fields = Adw.PreferencesGroup()
             for widget in (self.url, self.user):
                 fields.add(widget)
-            box.append(fields)
+            self.form.append(fields)
             legacy = Gtk.Expander(label=_("Use an existing pairing code instead"))
             legacy_fields = Adw.PreferencesGroup()
             legacy_fields.add(self.code)
             legacy.set_child(legacy_fields)
-            box.append(legacy)
+            self.form.append(legacy)
             self.start = Gtk.CheckButton(label=_("Start metering immediately"))
             self.start.set_active(False)
-            box.append(self.start)
+            self.form.append(self.start)
             notice = Gtk.Label(label=_("Screen locking remains disabled. Starting the service charges real screen time."), wrap=True, xalign=0)
-            box.append(notice)
+            self.form.append(notice)
             self.go = Gtk.Button(label=_("Connect computer"))
             self.go.add_css_class("suggested-action")
             self.go.connect("clicked", self.begin)
             self.go.set_sensitive(bool(self.users))
-            box.append(self.go)
+            self.form.append(self.go)
             self.qr_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, halign=Gtk.Align.CENTER)
             self.qr_box.set_visible(False)
             self.qr_image = Gtk.Picture()
@@ -119,14 +146,14 @@ def main():
             self.qr_box.append(self.qr_label)
             self.cancel_button = Gtk.Button(label=_("Stop waiting"))
             self.cancel_button.connect("clicked", self.stop_waiting)
-            box.append(self.cancel_button)
+            self.form.append(self.cancel_button)
             self.cancel_button.set_visible(False)
-            box.append(self.qr_box)
+            self.form.append(self.qr_box)
             self.rows = {}
             for key, (label, technical) in STEPS.items():
                 row = Gtk.Label(label="○  " + _(label), xalign=0, wrap=True)
                 self.rows[key] = row
-                box.append(row)
+                self.form.append(row)
             self.result = Gtk.Label(wrap=True, xalign=0)
             self.result.add_css_class("title-3")
             box.append(self.result)
@@ -140,6 +167,88 @@ def main():
             expander.set_child(detail_box)
             box.append(expander)
             self.window.present()
+            self.refresh_inventory()
+
+        def refresh_inventory(self, *_args):
+            if self.running:
+                return
+            self.running = True
+            self.refresh.set_sensitive(False)
+            self.add.set_sensitive(False)
+            self.summary.set_text(_("Reading existing pairings…"))
+            threading.Thread(target=self.inventory_worker, daemon=True).start()
+
+        def inventory_worker(self):
+            rows = None
+            try:
+                result = subprocess.run(["/usr/bin/pkexec", "--disable-internal-agent",
+                                         "/usr/libexec/zeitfarm-setup-helper"],
+                    input=json.dumps({"operation": "inventory"}) + "\n",
+                    capture_output=True, text=True)
+                if result.returncode == 0:
+                    rows = parse_inventory(result.stdout)
+            except (OSError, ValueError):
+                pass
+            GLib.idle_add(self.inventory_done, rows)
+
+        def inventory_done(self, rows):
+            self.running = False
+            self.refresh.set_sensitive(True)
+            self.set_inventory(rows)
+            return False
+
+        def set_inventory(self, rows):
+            self.inventory = rows
+            for row in self.inventory_rows:
+                self.inventory_group.remove(row)
+            self.inventory_rows.clear()
+            if rows is None:
+                self.summary.set_text(_("Pairing status unavailable. Authenticate to refresh."))
+                self.add.set_sensitive(False)
+                return
+            self.summary.set_text(_("This computer is already configured") if rows else
+                                  _("This computer is not yet connected"))
+            for item in rows:
+                if not item["configured"]:
+                    status = _("Configuration needs attention")
+                elif item["service"] == "active":
+                    status = _("Service active · locking configured") if item["enforce"] else _("Service active · test mode")
+                elif item["service"] == "inactive":
+                    status = _("Configured · time metering not running")
+                elif item["service"] == "failed":
+                    status = _("Service failed")
+                else:
+                    status = _("Service status not confirmed")
+                row = Adw.ActionRow(title=item["user"] or _("Unknown local account"),
+                    subtitle=" · ".join(filter(None, (item["host"], status))))
+                self.inventory_group.add(row)
+                self.inventory_rows.append(row)
+            occupied = {item["user"] for item in rows}
+            self.users = [user for user in local_users() if user not in occupied]
+            self.user.set_model(Gtk.StringList.new(self.users))
+            self.user.set_selected(0 if self.users else Gtk.INVALID_LIST_POSITION)
+            blocked = any(not item["configured"] or item["id"] == "legacy" for item in rows)
+            self.add.set_label(_("Add another pairing") if rows else _("Connect computer"))
+            self.add.set_sensitive(bool(self.users) and not blocked)
+            if blocked:
+                self.summary.set_text(_("Existing configuration needs manual review before adding a pairing."))
+
+        def open_form(self, *_args):
+            if self.running or not self.add.get_sensitive():
+                return
+            self.overview.set_visible(False)
+            self.form.set_visible(True)
+            self.result.set_text("")
+            for key, row in self.rows.items():
+                row.set_text("○  " + _(STEPS[key][0]))
+            self.log.get_buffer().set_text("")
+            self.go.set_sensitive(bool(self.users))
+            self.back.set_sensitive(True)
+
+        def back_to_overview(self, *_args):
+            if not self.running:
+                self.form.set_visible(False)
+                self.overview.set_visible(True)
 
         def copy(self, *_args):
             buf = self.log.get_buffer()
@@ -152,8 +261,12 @@ def main():
                 return
             data = {"url": self.url.get_text().strip(), "user": self.users[index],
                     "code": self.code.get_text().strip(), "start": self.start.get_active()}
+            if not data["code"] and data["url"].rstrip("/") != DEFAULT_URL:
+                self.result.set_text(_("For another server, enter an existing pairing code."))
+                return
             self.code.set_text("")
             self.qr_box.set_visible(False)
+            self.back.set_sensitive(False)
             self.running = True
             self.cancel_event = threading.Event()
             self.cancel_button.set_sensitive(True)
@@ -173,6 +286,7 @@ def main():
 
         def worker(self, data):
             rc = 1
+            rows = None
             cancel = self.cancel_event
             try:
                 with subprocess.Popen(["/usr/bin/pkexec", "--disable-internal-agent", "/usr/libexec/zeitfarm-setup-helper"],
@@ -199,6 +313,10 @@ def main():
                                 pair = parse_pair(line)
                                 if pair:
                                     GLib.idle_add(self.show_pair, *pair)
+                                else:
+                                    snapshot = parse_inventory(line)
+                                    if snapshot is not None:
+                                        rows = snapshot
                         rc = proc.wait()
                     finally:
                         cancel.set()
@@ -207,7 +325,7 @@ def main():
                 pass
             finally:
                 data.clear()
-                GLib.idle_add(self.done, rc)
+                GLib.idle_add(self.done, rc, rows)
 
         def show_pair(self, url, code):
             self.qr_image.set_paintable(None)
@@ -240,7 +358,7 @@ def main():
             buf.insert(buf.get_end_iter(), STEPS[step][1] + " … " + STATUSES[status] + "\n")
             return False
 
-        def done(self, rc):
+        def done(self, rc, rows=None):
             self.running = False
             self.cancel_button.set_visible(False)
             self.qr_box.set_visible(False)
@@ -266,6 +384,18 @@ def main():
             else:
                 message = _("Setup not completed. Check the technical details. If configuration was saved, ask an administrator to check the existing installation before retrying.")
             self.result.set_text(message)
+            self.back.set_sensitive(True)
+            if rows is not None:
+                self.set_inventory(rows)
+            if rc == 0:
+                self.form.set_visible(False)
+                self.overview.set_visible(True)
+                if rows is None:
+                    self.set_inventory(None)
+                self.summary.set_text(message)
+            elif rows is not None:
+                # A failed final check can still leave a completed enrollment.
+                self.go.set_sensitive(bool(self.users) and self.add.get_sensitive())
             return False
 
     return Wizard().run([])

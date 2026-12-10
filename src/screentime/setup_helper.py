@@ -8,7 +8,7 @@ import threading
 import tomllib
 from types import SimpleNamespace
 from urllib.parse import urlsplit
-from . import pair_client, device_pair
+from . import pair_client, device_pair, setup_inventory
 from .mqtt import BrokerSettings, _paho
 
 STEPS = ("admin", "key", "paired", "saved", "service", "broker")
@@ -96,6 +96,9 @@ def main():
         if len(raw) > MAX_REQUEST:
             raise ValueError
         data = json.loads(raw)
+        if data == {"operation": "inventory"}:
+            print(json.dumps({"inventory": setup_inventory.inventory()}), flush=True)
+            return 0
         cancel = threading.Event()
         def watch_input():
             try:
@@ -105,7 +108,13 @@ def main():
             finally:
                 cancel.set()
         threading.Thread(target=watch_input, daemon=True).start()
-        return execute(data, cancel=cancel)
+        rc = execute(data, cancel=cancel)
+        # Re-read even on partial failure: a configuration may already exist.
+        try:
+            print(json.dumps({"inventory": setup_inventory.inventory()}), flush=True)
+        except Exception:
+            pass
+        return rc
     except Exception:
         emit("admin", "failed")
         return 1

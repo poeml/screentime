@@ -204,3 +204,54 @@ msgstr "Konfiguration wird gespeichert …"
 
 msgid "Administrator authentication was cancelled or unavailable."
 msgstr "Administratorauthentifizierung wurde abgebrochen oder ist nicht verfügbar."
+
+msgid "Existing pairings"
+msgstr "Vorhandene Kopplungen"
+
+msgid "Refresh pairing status"
+msgstr "Kopplungsstatus aktualisieren"
+
+msgid "Add another pairing"
+msgstr "Neue Kopplung hinzufügen"
+
+msgid "Back to overview"
+msgstr "Zur Übersicht"
+
+msgid "Reading existing pairings…"
+msgstr "Vorhandene Kopplungen werden gelesen …"
+
+msgid "Pairing status unavailable. Authenticate to refresh."
+msgstr "Kopplungsstatus nicht verfügbar. Zum Aktualisieren authentifizieren."
+
+msgid "This computer is already configured"
+msgstr "Dieser Rechner ist bereits eingerichtet"
+
+msgid "This computer is not yet connected"
+msgstr "Dieser Rechner ist noch nicht verbunden"
+
+msgid "Configuration needs attention"
+msgstr "Konfiguration muss geprüft werden"
+
+msgid "Service active · locking configured"
+msgstr "Dienst aktiv · Sperrfunktion konfiguriert"
+
+msgid "Service active · test mode"
+msgstr "Dienst aktiv · Testbetrieb"
+
+msgid "Configured · time metering not running"
+msgstr "Eingerichtet · Zeitmessung läuft nicht"
+
+msgid "Service failed"
+msgstr "Dienstfehler"
+
+msgid "Service status not confirmed"
+msgstr "Dienststatus nicht bestätigt"
+
+msgid "Unknown local account"
+msgstr "Unbekanntes lokales Konto"
+
+msgid "Existing configuration needs manual review before adding a pairing."
+msgstr "Vor einer neuen Kopplung muss die vorhandene Konfiguration manuell geprüft werden."
+
+msgid "For another server, enter an existing pairing code."
+msgstr "Für einen anderen Server bitte einen vorhandenen Kopplungscode eingeben."

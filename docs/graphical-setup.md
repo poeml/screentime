@@ -20,3 +20,16 @@ another credential. A failed pre-install enrollment can use the same
 code and local account, as with the CLI. No raw subprocess errors are
 displayed. Test PolicyKit interaction, GTK, service startup and broker
 connection on a real Debian desktop before release.
+
+## Local overview
+
+The assistant now reads the local inventory through the existing authenticated
+PolicyKit helper at startup and after pairing. It lists configured Linux logins,
+the portal hostname (if recorded), systemd ActiveState and the configured
+locking mode. No keys, certificate contents, broker credentials, or ledger IDs
+are returned as status data. A running service is not proof of connectivity or
+of actual lock enforcement. Refresh is read-only and requires administrator
+authentication. Existing logins are excluded from new enrollment; legacy or
+unreadable configurations require manual review. The success message returns
+to the overview, with diagnostics still available. QR is the default for
+zeitfarm.de; the GUI requires the classic code for other portals.
