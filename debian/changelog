@@ -6,6 +6,8 @@ screentime (0.7.1-1) unstable; urgency=medium
   * Keep offline grant deadlines on CLOCK_BOOTTIME; do not reuse old grants.
   * Invalidate outstanding refund rights when a parent resets the account.
   * Migrate the server ledger to schema 6 and add usage regression tests.
+  * Surface provisional usage in the parent portal and cover short suspends
+    and live controls in the usage tests.
 
  -- Dr. Peter Pöml <peter@poeml.de>  Thu, 10 Dec 2026 10:00:00 +0100
 
