@@ -1,3 +1,16 @@
+screentime (0.7.1-3) unstable; urgency=medium
+
+  * screentime-web: collect static files in postinst as screentimeapp when the
+    portal is configured, and reload a running Apache afterwards. Best effort:
+    an unconfigured host is skipped, a failure prints the command to run.
+  * screentime-client: restart the instances of screentime-client@.service on
+    upgrade, not just the template name debhelper handles, and reload the
+    manager first. A paired machine now runs the new code without a manual
+    "systemctl daemon-reload" and instance restart.
+  * Document that collectstatic is no longer a manual upgrade step.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Thu, 10 Dec 2026 11:40:00 +0100
+
 screentime (0.7.1-2) unstable; urgency=medium
 
   * Clarify permission status with lock icons and move the explicit
