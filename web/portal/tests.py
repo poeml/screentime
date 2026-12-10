@@ -560,3 +560,20 @@ class DeviceEnrollmentTests(TestCase):
             self.assertEqual(response.status_code, 200)
             access.refresh_from_db()
             self.assertNotEqual(access.credential, old_credential)
+
+
+class PortalMountTests(TestCase):
+    def test_manifest_at_root_and_prefixed_mount(self):
+        import json
+        from django.urls import get_script_prefix, set_script_prefix
+        old = get_script_prefix()
+        try:
+            for prefix in ("/", "/app/"):
+                set_script_prefix(prefix)
+                response = self.client.get("/manifest.webmanifest", SCRIPT_NAME=prefix.rstrip("/"))
+                self.assertEqual(response.status_code, 200)
+                manifest = json.loads(response.content)
+                self.assertEqual(manifest["start_url"], prefix)
+                self.assertEqual(manifest["scope"], prefix)
+        finally:
+            set_script_prefix(old)
