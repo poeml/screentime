@@ -139,9 +139,12 @@ def benchmark(clients=1000, active_ratio=.3, locked_ratio=.2, duration=600,
                 pstats.Stats(profiler).strip_dirs().sort_stats("cumulative").print_stats(25)
             timings = metrics.drain()
             problems = store.check_invariants()
-            for i, start in started.items():
+            for i in range(clients):
+                used = int(duration - started[i]) if i in started else 0
                 balance = store.balance(f"child-{i}")
-                if balance.spent != int(duration - start) or balance.reserved:
+                expected_credit = history * 300 + (duration + 1800 if i < active else 0)
+                if (balance.credited != expected_credit or balance.spent != history * 300 + used
+                        or balance.reserved or (i < active and i not in started)):
                     problems.append(f"unexpected final balance: synthetic child {i}")
             sizes = sum(p.stat().st_size for p in Path(directory).glob("ledger.db*"))
             return {"clients": clients, "active": active, "locked": locked,
