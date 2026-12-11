@@ -25,6 +25,7 @@ implementation of an interface rather than the only way to run the code.
 from __future__ import annotations
 
 import logging
+from time import perf_counter
 from threading import RLock
 from typing import Any, Protocol
 
@@ -55,6 +56,7 @@ class Server:
         broker: Broker,
         default_chunk: int = TTL_SECONDS,
         web_commands: bool = False,
+        metrics=None,
     ) -> None:
         self.store = store
         self.clock = clock
@@ -62,6 +64,7 @@ class Server:
         self.keeper = LeaseKeeper(store, clock, ttl=default_chunk)
         self.web_commands = web_commands
         self._lock = RLock()
+        self.metrics = metrics
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -75,26 +78,49 @@ class Server:
             for result in self.keeper.recover():
                 log.info("settled lapsed lease at startup: %s", result)
 
+    def _measured(self, kind, action):
+        """Measure lock contention separately from work; retain serialization."""
+        if self.metrics is None:
+            with self._lock:
+                return action()
+        started = perf_counter()
+        acquired = started
+        failed = True
+        try:
+            with self._lock:
+                acquired = perf_counter()
+                result = action()
+                if kind == "message":
+                    kind = result or "invalid"
+                failed = False
+        finally:
+            finished = perf_counter()
+            self.metrics.record("error" if kind == "message" else kind,
+                                acquired - started, finished - acquired, failed)
+        return result
+
     def sweep(self) -> None:
         """Charge leases whose deadline passed.  Call this every few seconds."""
-        with self._lock:
+        def work():
             for _ in self.keeper.sweep():
                 pass
             for row in self.store._conn.execute(
                     "SELECT child_id FROM live_adjustments WHERE completed_at IS NULL").fetchall():
                 self._advance_adjustment(row["child_id"])
+        self._measured("sweep", work)
 
     # -- dispatch ----------------------------------------------------------
 
     def on_message(self, topic: str, payload: bytes | str) -> None:
-        with self._lock:
+        def work():
             if self.web_commands and topic.startswith(web_rpc.REQUEST):
                 web_rpc.respond(self.store, self.clock.boottime(), topic, payload, self.broker,
                                 on_adjust=self._web_adjusted)
-                return
-            self._dispatch(topic, payload)
+                return "web_rpc"
+            return self._dispatch(topic, payload)
+        self._measured("message", work)
 
-    def _dispatch(self, topic: str, payload: bytes | str) -> None:
+    def _dispatch(self, topic: str, payload: bytes | str) -> str | None:
         try:
             parts = wire.parse_topic(topic)
         except wire.WireError as exc:
@@ -111,6 +137,7 @@ class Server:
                 log.warning("bad request from %s/%s: %s", child_id, device_id, exc)
                 return
             self._from_client(child_id, device_id, message)
+            return message["type"]
         elif kind == "cmd" and device_id is None:
             try:
                 message = wire.decode(payload, allowed=wire.PARENT_TYPES)
@@ -118,6 +145,7 @@ class Server:
                 log.warning("bad command for %s: %s", child_id, exc)
                 return
             self._from_parent(child_id, message)
+            return message["type"]
         else:
             log.warning("unexpected topic %s", topic)
 

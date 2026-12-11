@@ -18,6 +18,7 @@ because those two must stay free of sleeping, signal handling and file paths.
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import signal
 import sys
@@ -28,6 +29,7 @@ from . import notify
 from .clock import sample
 from .mqtt import BrokerSettings, MqttBroker, MqttUnavailable
 from .server import Server
+from .server_metrics import ServerMetrics
 from .store import Store
 
 log = logging.getLogger("screentime")
@@ -71,8 +73,9 @@ def server_main(argv: list[str] | None = None) -> int:
     store = Store(config.database)
     store.migrate()
     broker = MqttBroker(_broker(config.broker))
+    metrics = ServerMetrics() if config.metrics_interval else None
     server = Server(store, SystemClock(), broker, default_chunk=config.chunk_seconds,
-                    web_commands=config.web_commands)
+                    web_commands=config.web_commands, metrics=metrics)
 
     stopping = False
     failures = 0
@@ -99,9 +102,15 @@ def server_main(argv: list[str] | None = None) -> int:
                 time.sleep(1)
     server.start()
     log.info("server started, database %s", config.database)
+    if metrics is not None:
+        metrics.drain()  # exclude broker startup delays
+    next_report = time.monotonic() + config.metrics_interval
     try:
         while not stopping:
             server.sweep()
+            if metrics is not None and time.monotonic() >= next_report:
+                log.info("server_metrics %s", json.dumps(metrics.drain(), separators=(",", ":")))
+                next_report = time.monotonic() + config.metrics_interval
             time.sleep(5)
     finally:
         broker.stop()

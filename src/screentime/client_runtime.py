@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import random
 import secrets
 import signal
 from collections import deque
@@ -27,6 +28,7 @@ RELOCK_SECONDS = 2
 ENTRY_GRACE_SECONDS = 3
 ACCESS_POLL_SECONDS = 5
 ACCESS_VALID_SECONDS = 8
+ACCESS_IDLE_NEGATIVE_SECONDS = 30
 
 
 def denial_message(reason, translations=None):
@@ -137,6 +139,10 @@ class Meter:
                 log.info("session %s no longer chargeable (locked, inactive or ended)", self.session)
             self.close()
             self.session = sid
+            if sid is not None and self.denial_reason is not None:
+                # A child actively trying to resume must not wait for the
+                # slower background check. This does not authorise a lease.
+                self.access_next_at = 0.0
             self.entry_notice_pending = sid is not None
             # Locking, switching user or logging out must not erase a
             # denial or restart an unauthorised entry grace interval.
@@ -191,6 +197,12 @@ class Meter:
             reason = message.get("reason")
             if isinstance(reason, str) and reason in wire.DENIAL_REASONS:
                 self.denial_reason = reason
+                if self.session is None and reason in (wire.NO_CREDIT, wire.PAUSED):
+                    # Only slow down confirmed negative answers on an idle
+                    # desktop. Missing answers, positive hints, pending
+                    # settlement and active sessions retain the fast checks.
+                    # Credit/resume hints already reset access_next_at.
+                    self.access_next_at = now + ACCESS_IDLE_NEGATIVE_SECONDS + random.uniform(0, 5)
 
     def _entry_grace(self, now):
         if self.admission_started is None:

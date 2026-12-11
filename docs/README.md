@@ -23,6 +23,8 @@ development stages; check the current changelog before using them on a live syst
 
 ## Measuring
 
+- [server-profiling.md](server-profiling.md) — aggregate live timings and isolated synthetic server benchmark.
+
 - [service.md](service.md) — running the probe as a systemd service.
 - [probe-format.md](probe-format.md) — the JSON Lines record schema.
 - [probe-findings.md](probe-findings.md) — what the probe runs showed.

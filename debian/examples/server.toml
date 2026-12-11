@@ -5,6 +5,8 @@ database = "/var/lib/screentime/ledger.db"
 # The fallback grant length for a child without a policy of its own.
 # Must be a multiple of 300 (five minutes) -- ADR 0004.
 chunk_seconds = 900
+# Aggregate timings in the journal; 0 disables instrumentation.
+metrics_interval = 60
 
 [broker]
 # The name in the broker certificate, not "localhost": a client verifies the

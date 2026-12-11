@@ -95,11 +95,14 @@ class ServerConfig:
     database: str = str(STATE_DIR / "ledger.db")
     chunk_seconds: int = 900
     web_commands: bool = False
+    metrics_interval: int = 60
     broker: dict = field(default_factory=dict)
 
     def validate(self) -> "ServerConfig":
         if type(self.web_commands) is not bool:
             raise ConfigError("web_commands must be boolean")
+        if type(self.metrics_interval) is not int or (self.metrics_interval != 0 and not 5 <= self.metrics_interval <= 3600):
+            raise ConfigError("metrics_interval must be 0 (off) or 5..3600 seconds")
         if self.chunk_seconds <= 0 or self.chunk_seconds % 300:
             raise ConfigError("chunk_seconds must be a positive multiple of 300")
         return self

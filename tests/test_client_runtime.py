@@ -114,6 +114,28 @@ class MeterTest(unittest.TestCase):
         self.assertTrue(self.m.client.running)
         self.assertIsNone(self.m.denial_reason)
 
+    def test_idle_negative_access_checks_back_off_but_credit_wakes_them(self):
+        self.m.dry_run = False
+        self.session()
+        self.reply(action="lock", remaining=0, granted=0, available=0, lease=None)
+        self.m.step()
+        self.m.observe(True, None)
+        self.m.step()
+        op = self.link.last(wire.ACCESS_CHECK)["id"]
+        topic = wire.topic_down("ada", "pc")
+        self.m.receive(topic, wire.encode(wire.message(wire.ACCESS_STATUS, op,
+                                                      possible=False, reason=wire.NO_CREDIT)))
+        self.assertGreaterEqual(self.m.access_next_at, self.clock.boottime() + 30)
+        before = self.link.count(wire.ACCESS_CHECK)
+        self.clock.advance(5)
+        self.m.step()
+        self.assertEqual(self.link.count(wire.ACCESS_CHECK), before)
+        self.m.receive(topic, wire.encode(wire.message(wire.CREDIT_CHANGED, "credit/test",
+                                      credited_s=300, left_s=300, blocked=False, resumed=False)))
+        self.m.step()
+        self.assertEqual(self.link.count(wire.ACCESS_CHECK), before + 1)
+        self.assertIsNone(self.m.client)
+
     def test_real_final_warning_does_not_extend_grant(self):
         self.m.dry_run = False
         warnings = []
