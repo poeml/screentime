@@ -36,3 +36,14 @@ the extension or remove screentime-gnome. Do not remove the client.
 The display file contains no child name, credential or balance. It is
 readable locally by other users; it is not an authorisation channel.
 Use one managed client per local login. No automatic activation outside the graphical pairing option.
+
+## Notifications after a lock
+
+Denial notices are normal-urgency transient hints rather than persistent
+critical notifications. This avoids saving an obsolete "time is up" message
+in the notification history across unlock. A short asynchronous delay allows
+an already queued eligibility or grant response to supersede the hint before
+it is sent. The native lock request and its deadline are unchanged. Urgent
+pre-expiry warnings remain critical. Notification presentation and expiration
+are ultimately controlled by the desktop; old notifications created by older
+client versions may need to be dismissed once.

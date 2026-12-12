@@ -494,6 +494,7 @@ async def run_client(config, clock, broker, dry_run):
     translations = DesktopTranslations(config.user)
     notifier = notify.desktop_notifier(config.user)
     urgent_notifier = notify.desktop_notifier(config.user, critical=True)
+    denial_notifier = notify.desktop_notifier(config.user, transient=True)
 
     def task(coro):
         job = asyncio.create_task(coro)
@@ -531,8 +532,17 @@ async def run_client(config, clock, broker, dry_run):
         task(asyncio.to_thread(urgent_notifier, translations.gettext("%(title)s — time almost up") % {"title": title},
                                translations.gettext("%(body)s Save your work now.") % {"body": body}))
 
+    async def show_denial(title, body, reason):
+        # The lock itself is immediate. A desktop hint is not authoritative:
+        # let queued access/grant replies supersede it before delivery.
+        await asyncio.sleep(.2)
+        if (meter.denial_reason != reason or meter.access_until > clock.boottime()
+                or (meter.client is not None and meter.client.running and not meter.client.locked)):
+            return
+        await asyncio.to_thread(denial_notifier, title, body)
+
     def denial_notification(title, body):
-        task(asyncio.to_thread(urgent_notifier, title, body))
+        task(show_denial(title, body, meter.denial_reason))
 
     display = LockDisplay(config.user) if not dry_run else None
     journal = UsageJournal.for_client(config, clock)

@@ -366,3 +366,22 @@ def test_notify_test_reports_failure_and_succeeds_only_when_delivered(tmp_path):
         assert code == 1 and "FAILED" in out.getvalue()
     finally:
         notify.deliver = saved
+
+
+def test_denial_hint_is_transient_and_not_persistent(monkeypatch):
+    from screentime import notify
+    calls = []
+    monkeypatch.setattr(notify, "_channel", lambda user: ("/usr/bin/notify-send", 1000, "unix:path=/run/user/1000/bus"))
+    def run(args, **kwargs):
+        calls.append(args)
+        return type("Result", (), {"returncode": 0, "stderr": ""})()
+    monkeypatch.setattr(notify.subprocess, "run", run)
+    notify.desktop_notifier("ada", transient=True)("Zeitfarm", "Time is up")
+    args = calls[0]
+    assert "--hint=boolean:transient:true" in args
+    assert "--urgency=normal" in args
+    assert args[args.index("--expire-time") + 1] == "20000"
+    notify.desktop_notifier("ada", critical=True)("Zeitfarm", "Save your work")
+    args = calls[1]
+    assert "--urgency=critical" in args
+    assert "--hint=boolean:transient:true" not in args

@@ -57,7 +57,7 @@ def _channel(user: str) -> tuple[str, int, str] | None:
     return binary, uid, bus
 
 
-def deliver(user: str, summary: str, body: str, *, critical: bool = False) -> tuple[bool, str]:
+def deliver(user: str, summary: str, body: str, *, critical: bool = False, transient: bool = False) -> tuple[bool, str]:
     """Send one notification and say whether it really arrived.
 
     The hook used by the client swallows failure on purpose -- a desktop
@@ -88,6 +88,7 @@ def deliver(user: str, summary: str, body: str, *, critical: bool = False) -> tu
              "--icon=" + ("dialog-warning" if critical else "appointment-soon"),
              "--urgency=" + ("critical" if critical else "normal"),
              "--expire-time", "0" if critical else str(EXPIRES_SECONDS * 1000),
+             *(["--hint=boolean:transient:true"] if transient else []),
              "--", summary, body],
             env={"PATH": env["PATH"]},
             timeout=15,
@@ -105,7 +106,7 @@ def deliver(user: str, summary: str, body: str, *, critical: bool = False) -> tu
     return True, f"delivered as {user} over {bus}"
 
 
-def desktop_notifier(user: str, *, critical: bool = False):
+def desktop_notifier(user: str, *, critical: bool = False, transient: bool = False):
     """Return a ``notify(summary, body)`` callable, or a log-only stand-in.
 
     The system manager launches notify-send as the target user in a transient
@@ -114,7 +115,12 @@ def desktop_notifier(user: str, *, critical: bool = False):
 
     def send(summary: str, body: str) -> None:
         log.info("notification for %s: %s -- %s", user, summary, body)
-        ok, detail = deliver(user, summary, body, critical=True) if critical else deliver(user, summary, body)
+        options = {}
+        if critical:
+            options["critical"] = True
+        if transient:
+            options["transient"] = True
+        ok, detail = deliver(user, summary, body, **options)
         # Silence here was the worst part: notify-send exits non-zero when
         # there is no notification daemon on the bus, and every warning in the
         # log still claimed one had been shown.
