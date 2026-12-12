@@ -25,18 +25,25 @@
 </div>
 {% empty %}<p>{% trans "No child accounts assigned to you." %}</p>{% endfor %}
 {% else %}
+{% if history_child %}
+<p><a href="{% url 'dashboard' %}#account-{{ history_child.pk|unlocalize }}">← {% trans "Overview" %}</a></p>
+<h1 class="page-title">{% trans "Time account history" %} – {{ history_child.name }}</h1>
+<p class="muted">{{ history_child.family.name }}</p>
+{% else %}
 <h1 class="page-title">{% trans "Time account history" %}</h1>
+{% endif %}
 {% for card in cards %}
-<div class="panel"><h2 class="history-child">{{ card.child.name }}</h2>
+<div class="panel">{% if not history_child %}<h2 class="history-child">{{ card.child.name }}</h2>{% endif %}
 {% if card.state %}
 {% for entry in card.state.entries %}
 <div class="item"><span class="item-icon" aria-hidden="true">{% if entry.seconds > 0 %}↙{% elif entry.seconds < 0 %}↗{% else %}Ⅱ{% endif %}</span>
-<div class="entry-text">{{ card.child.name }} · {{ entry.reason|booking_reason }}<small>{{ entry.recorded_at|date:"DATETIME_FORMAT" }}</small></div>
+<div class="entry-text">{% if not history_child %}{{ card.child.name }} · {% endif %}{{ entry.reason|booking_reason }}<small>{{ entry.recorded_at|date:"DATETIME_FORMAT" }}</small></div>
 {% if entry.seconds %}<strong class="{% if entry.seconds > 0 %}positive{% endif %}">{% if entry.seconds > 0 %}+{% else %}−{% endif %}{{ entry.seconds|duration }}</strong>{% endif %}</div>
 {% empty %}<p>{% trans "No bookings yet" %}</p>{% endfor %}
 {% else %}<p>{% trans "Account unavailable. No changes were made." %}</p>{% endif %}
 </div>
 {% empty %}<p>{% trans "No child accounts assigned to you." %}</p>{% endfor %}
 <p class="muted">{% trans "Last ten entries per child. Open reservations are not yet bookings." %}</p>
+{% if history_child %}<p><a href="{% url 'history' %}">{% trans "All children’s history" %}</a></p>{% endif %}
 {% endif %}
 {% endblock %}

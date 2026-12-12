@@ -69,7 +69,7 @@
     </details>
     {% else %}<span class="reset-disabled">{% trans "Reset balance to zero" %}</span>{% endif %}
   </div>
-  <p class="account-history"><a href="{% url 'history' %}">{% trans "Time account history" %}</a></p>
+  <p class="account-history"><a href="{% url 'child_history' card.child.pk %}">{% trans "Time account history" %}</a></p>
   {% if card.state.pending_action %}
   <p class="pending-adjustment" role="status">{% if card.state.pending_action == "pause" %}{% trans "Suspension requested. Waiting for outstanding reservations to end." %}{% else %}{% trans "Change requested. Waiting for outstanding reservations to end." %}{% endif %} {% trans "Offline devices may continue until their existing deadline." %}</p>
   {% elif card.state.has_open_leases and not card.state.live_controls %}<p class="muted">{% trans "An open reservation prevents deductions or permission changes in this preview." %}</p>{% endif %}

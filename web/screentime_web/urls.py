@@ -18,6 +18,7 @@ urlpatterns = [
     path("children/<int:pk>/setup/", families.repair_child, name="repair_child"),
     path("settings/", views.preferences, name="preferences"),
     path("history/", views.dashboard, {"section": "history"}, name="history"),
+    path("children/<int:pk>/history/", views.child_history, name="child_history"),
     path("devices/", devices.overview, name="devices"),
     path("devices/family/<int:pk>/add/", devices.create, name="create_device"),
     path("devices/<int:pk>/delete/", devices.delete_device, name="delete_device"),

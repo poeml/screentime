@@ -495,3 +495,6 @@ msgstr "Fahre am Rechner fort, um die Einrichtung abzuschließen."
 
 msgid "Back to devices"
 msgstr "Zur Geräteübersicht"
+
+msgid "All children’s history"
+msgstr "Verlauf aller Kinder"

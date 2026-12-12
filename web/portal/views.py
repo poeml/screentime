@@ -104,6 +104,17 @@ def dashboard(request, section="overview"):
 @never_cache
 @login_required
 @require_GET
+def child_history(request, pk):
+    """Show only the selected child's recent entries, scoped to the parent."""
+    child = get_object_or_404(accessible_children(request.user).select_related("family"), pk=pk)
+    return render(request, "portal/dashboard.html", {
+        "cards": [_card(child)], "section": "history", "history_child": child,
+    })
+
+
+@never_cache
+@login_required
+@require_GET
 def confirm_reset(request, pk):
     child = get_object_or_404(accessible_children(request.user), pk=pk)
     try:

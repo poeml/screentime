@@ -38,6 +38,36 @@ class ParentDashboardTests(TestCase):
         self.assertContains(response, self.child.name + " ·")
         self.assertNotContains(response, self.other.name)
 
+    def test_child_history_loads_only_selected_child(self):
+        from unittest.mock import patch
+        from django.utils import timezone
+        sibling = ChildAccount.objects.create(family=self.child.family,
+                                              name="Selected sibling", ledger_child_id="sibling")
+        self.client.force_login(self.parent)
+        state = {"entries": [{"reason": "Selected booking", "seconds": 300,
+                              "recorded_at": timezone.now()}]}
+        with patch("portal.views.ledger.snapshot", return_value=state) as snapshot:
+            response = self.client.get(reverse("child_history", args=[sibling.pk]))
+            self.assertContains(response, sibling.name)
+            self.assertContains(response, "Selected booking")
+            self.assertNotContains(response, self.child.name)
+            self.assertNotContains(response, self.other.name)
+            snapshot.assert_called_once_with("sibling")
+            snapshot.reset_mock()
+            self.assertEqual(self.client.get(reverse("child_history", args=[self.other.pk])).status_code, 404)
+            snapshot.assert_not_called()
+        with patch("portal.views.ledger.snapshot", return_value=state):
+            response = self.client.get(reverse("dashboard"))
+            self.assertContains(response, reverse("child_history", args=[sibling.pk]))
+            self.assertContains(response, reverse("child_history", args=[self.child.pk]))
+            response = self.client.get(reverse("history"))
+            self.assertContains(response, sibling.name)
+            self.assertContains(response, self.child.name)
+
+    def test_child_history_requires_login(self):
+        response = self.client.get(reverse("child_history", args=[self.child.pk]))
+        self.assertEqual(response.status_code, 302)
+
     def balance(self, child="one"):
         with Store(str(self.path)) as store:
             return store.balance(child).credited
