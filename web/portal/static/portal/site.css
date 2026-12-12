@@ -123,19 +123,28 @@ input:not([type=hidden]) { display: block; width: 100%; padding: .7rem; margin: 
 .batch-preview strong.negative { color: var(--danger); }
 .batch-actions { display: flex; gap: .4rem; margin-top: .35rem; }
 .batch-actions .primary { flex: 1; width: auto; }
-/* Draw attention to an unbooked change, without moving the button or
- * flashing its text. A disabled or hidden action never animates. */
+/* Make an unbooked change unmistakable on touchscreens, too.
+ * Keep the text contrast and layout stable; only the fill and halo pulse.
+ * The amber ring contrasts with both light and dark themes. */
 .batch-actions .primary.booking-ready:not(:disabled) {
-  animation: booking-pulse 1.8s ease-in-out infinite;
+  border-color: #b77916;
+  animation: booking-pulse 1.4s ease-in-out infinite;
 }
 @keyframes booking-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(14, 118, 110, 0); }
-  50% { box-shadow: 0 0 0 4px rgba(14, 118, 110, .42); }
+  0%, 100% {
+    background-color: #0e766e;
+    box-shadow: 0 0 0 2px #e7a32a;
+  }
+  50% {
+    background-color: #07534e;
+    box-shadow: 0 0 0 3px #e7a32a, 0 0 0 7px rgba(231, 163, 42, .48);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .batch-actions .primary.booking-ready:not(:disabled) {
     animation: none;
-    box-shadow: 0 0 0 3px var(--accent);
+    background-color: #07534e;
+    box-shadow: 0 0 0 3px #e7a32a;
   }
 }
 
