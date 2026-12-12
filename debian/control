@@ -30,7 +30,7 @@ Depends: ${misc:Depends}, ${python3:Depends}, python3-paho-mqtt, openssl, ca-cer
 Replaces: screentime-probe (<< 0.2.0)
 Breaks: screentime-probe (<< 0.2.0)
 Recommends: systemd
-Suggests: screentime-client
+Suggests: screentime-client, screentime-loadtest
 Description: device-spanning screen time credits
  Part of the ScreenTime project: a child's screen time is one budget that
  follows the child from machine to machine.
@@ -81,6 +81,22 @@ Description: observe logind session state for the ScreenTime project
  It changes no PAM configuration, does not publish or subscribe to MQTT and
  is not enforcement. It exists to gather the evidence that the client and its
  PAM integration depend on.
+
+Package: screentime-loadtest
+Architecture: all
+Depends: ${misc:Depends}, ${python3:Depends}, screentime (= ${binary:Version})
+Description: synthetic benchmark for the ScreenTime server
+ Part of the ScreenTime project, a device-spanning screen time credit system
+ for Debian and GNOME.
+ .
+ This package contains screentime-loadtest, which drives the server with a
+ simulated population of clients against an in-memory broker and a
+ temporary SQLite database. It measures request throughput, lease and
+ settlement timings, and server growth, and checks the ledger invariants
+ afterwards.
+ .
+ It is a development and capacity-planning tool. It never contacts a real
+ broker, never touches a real ledger and needs no configuration.
 
 Package: screentime-web
 Architecture: all

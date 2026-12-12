@@ -1,0 +1,52 @@
+.TH SCREENTIME-LOADTEST 1 "December 2026" "screentime 0.7.2" "User Commands"
+.SH NAME
+screentime-loadtest \- synthetic benchmark for the ScreenTime server
+.SH SYNOPSIS
+.B screentime-loadtest
+.RI [ options ]
+.SH DESCRIPTION
+.B screentime-loadtest
+drives the real server code with a simulated population of clients against an
+in-memory broker and a temporary SQLite database.  It measures request
+throughput, lease and settlement timings and server growth, then verifies the
+final balances and the ledger invariants and removes the database.
+.PP
+It is a capacity planning and development tool.  It never connects to a real
+broker and cannot be pointed at a real database.
+.PP
+The report is printed to standard output as one JSON object.  The exit status
+is 0 when the run was clean and 1 when the server answered something unexpected
+or an invariant was violated.
+.SH OPTIONS
+.TP
+.BI \-\-clients " n"
+Number of simulated clients.  Default: 1000.
+.TP
+.BI \-\-active\-ratio " r"
+Fraction of clients with an active session.  Default: 0.3.
+.TP
+.BI \-\-locked\-ratio " r"
+Fraction of clients whose session is locked.  Default: 0.2.
+.TP
+.BI \-\-duration " seconds"
+Simulated seconds to process, not wall time.  Default: 600.
+.TP
+.BI \-\-poll " seconds"
+Poll interval of the simulated clients.  Default: 5.
+.TP
+.BI \-\-history " pairs"
+Credit and debit pairs to create per account before the run.  Default: 0.
+.TP
+.BI \-\-seed " n"
+Random seed, so a run can be repeated.  Default: 1.
+.TP
+.B \-\-profile
+Print a cumulative cProfile summary of the processing phase.  The
+instrumentation adds overhead; compare only runs with the same setting.
+.SH SEE ALSO
+.BR screentime-server (1),
+.BR screentime-probe (1)
+.SH BUGS
+The benchmark omits network, TLS, concurrent arrivals, browser requests, real
+desktop sessions and reconnection storms.  Its throughput is an application and
+database microbenchmark, not a simulation of a production deployment.

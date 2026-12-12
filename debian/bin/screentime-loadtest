@@ -1,0 +1,14 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Console entry point for the synthetic server benchmark.
+
+The module itself stays at screentime/loadtest.py so that
+"python3 -m screentime.loadtest" keeps working; this wrapper is what the
+package installs on PATH.
+"""
+import sys
+
+from screentime.loadtest import main
+
+if __name__ == "__main__":
+    sys.exit(main())

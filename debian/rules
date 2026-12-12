@@ -35,8 +35,18 @@ override_dh_auto_install:
 	install -D -m 644 docs/gnome-lock-display.md debian/screentime-gnome/usr/share/doc/screentime-gnome/README.md
 	install -D -m 644 locale/de/LC_MESSAGES/screentime.mo debian/screentime-client/usr/share/locale/de/LC_MESSAGES/screentime.mo
 	install -d debian/screentime/usr/lib/python3/dist-packages/screentime
-	install -m 644 src/screentime/*.py \
-		debian/screentime/usr/lib/python3/dist-packages/screentime/
+	# loadtest.py is a benchmark tool, not part of the library: it ships in
+	# screentime-loadtest so that a host which only runs the server does not
+	# carry it.  It is installed into the same screentime/ directory as the
+	# rest of the module -- dpkg allows two packages to own different files in
+	# one directory, and this keeps "python3 -m screentime.loadtest" working.
+	for f in src/screentime/*.py; do \
+		case "$$f" in *loadtest.py) continue ;; esac; \
+		install -m 644 "$$f" debian/screentime/usr/lib/python3/dist-packages/screentime/; \
+	done
+	install -D -m 644 src/screentime/loadtest.py \
+		debian/screentime-loadtest/usr/lib/python3/dist-packages/screentime/loadtest.py
+	install -D -m 755 debian/bin/screentime-loadtest debian/screentime-loadtest/usr/bin/screentime-loadtest
 	# The client and its pairing tool are in their own package, so that the
 	# shared library package does not drag dbus-next onto a server host.
 	install -D -m 755 debian/bin/screentime-client debian/screentime-client/usr/bin/screentime-client

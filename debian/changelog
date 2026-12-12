@@ -1,3 +1,22 @@
+screentime (0.7.2-9) unstable; urgency=medium
+
+  * New upstream source.  Denial notifications are now transient and a queued
+    hint that is superseded by a newer one is withdrawn instead of shown
+    later.  The setup assistant can edit and remove individual local pairings.
+    The GNOME lock screen information is now a default part of the client:
+    screentime-gnome no longer depends on gnome-shell and declares its
+    compatibility in the extension metadata, while screentime-client
+    recommends it, so it is installed by default without pulling GNOME Shell
+    onto other desktops.
+  * New binary package screentime-loadtest for the synthetic server
+    benchmark.  It was part of screentime before, which put a capacity
+    planning tool on every server host.  The module still lives at
+    screentime/loadtest.py so that "python3 -m screentime.loadtest" keeps
+    working; the package adds a screentime-loadtest command.
+  * docs/server-profiling.md names the package and the command.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Sat, 12 Dec 2026 10:05:00 +0100
+
 screentime (0.7.2-8) unstable; urgency=medium
 
   * New upstream source.  The setup assistant lists existing local pairings in

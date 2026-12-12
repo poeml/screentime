@@ -1,7 +1,14 @@
-Test-Command: PYTHONPATH=src python3 -m unittest discover -s tests -v
-Depends: @, python3
+# pytest, not "unittest discover": tests/test_notifications.py is written in
+# the pytest style, so discover loads that file and silently finds zero tests
+# in it.  The build uses pytest for the same reason.
+Test-Command: PYTHONPATH=src:tests python3 -m pytest -p no:cacheprovider -q tests/
+Depends: @, python3, python3-pytest
 Restrictions: allow-stderr
 
 Test-Command: screentime-web test portal --settings=screentime_web.test_settings
 Depends: screentime-web
+Restrictions: allow-stderr
+
+Test-Command: screentime-loadtest --clients 20 --duration 30
+Depends: screentime-loadtest
 Restrictions: allow-stderr

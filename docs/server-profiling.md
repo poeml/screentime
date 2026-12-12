@@ -20,6 +20,10 @@ latencies. A quiet server still reports its periodic sweep.
 
 ## Isolated benchmark
 
+From a Debian package, install `screentime-loadtest` and run
+`screentime-loadtest`; the `python3 -m screentime.loadtest` form below is the
+equivalent and needs that package too. It never contacts a real broker.
+
 The following command creates a new temporary WAL database, seeds synthetic
 accounts, exercises the real Server, wire messages and Store, verifies final
 balances and ledger invariants, then removes the database. It cannot connect

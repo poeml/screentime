@@ -1,3 +1,15 @@
+screentime (0.7.2-9) unstable; urgency=medium
+
+  The load test moved to its own package
+
+  The synthetic server benchmark used to ship inside the screentime package,
+  so every host that keeps the account carried a capacity planning tool.
+  It is now in screentime-loadtest, with a screentime-loadtest command.  The
+  module stays at screentime/loadtest.py, so "python3 -m screentime.loadtest"
+  keeps working once that package is installed.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Sat, 12 Dec 2026 10:05:00 +0100
+
 screentime (0.7.1-4) unstable; urgency=medium
 
   Upgrades now say what they did
