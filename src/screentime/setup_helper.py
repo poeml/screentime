@@ -8,14 +8,15 @@ import threading
 import tomllib
 from types import SimpleNamespace
 from urllib.parse import urlsplit
-from . import pair_client, device_pair, setup_inventory
+from . import pair_client, device_pair, setup_inventory, setup_gnome
 from .mqtt import BrokerSettings, _paho
 
-STEPS = ("admin", "key", "paired", "saved", "service", "broker")
+STEPS = ("admin", "key", "paired", "saved", "service", "broker", "gnome")
 MAX_REQUEST = 8192
 
 def validate(data):
-    if not isinstance(data, dict) or set(data) != {"url", "user", "code", "start"}:
+    if (not isinstance(data, dict) or set(data) not in ({"url", "user", "code", "start"},
+            {"url", "user", "code", "start", "gnome"}) or type(data.get("gnome", False)) is not bool):
         raise ValueError("invalid request")
     url, user, code, start = (data[k] for k in ("url", "user", "code", "start"))
     if not all(isinstance(v, str) for v in (url, user, code)) or type(start) is not bool:
@@ -74,6 +75,11 @@ def execute(data, report=emit, show_pair=None, cancel=None):
         last = "broker"
         broker_check(final)
         progress("broker")
+        if data.get("gnome", False):
+            state = setup_gnome.configure(args.user, "enable")
+            report("gnome", "ok" if state == "enabled" else "skipped" if state == "missing" else "failed")
+        else:
+            report("gnome", "skipped")
     except device_pair.PairFlowError as exc:
         report(last, "failed")
         return {"cancelled": 2, "expired": 3, "declined": 4, "unavailable": 5}.get(exc.status, 1)
@@ -88,6 +94,19 @@ def emit_pair(url, code):
     print(json.dumps({"pair_url": url, "control_code": code}), flush=True)
 
 
+def change_extension(data):
+    """Only change an existing paired account, never an arbitrary user."""
+    if (not isinstance(data, dict) or set(data) != {"operation", "id", "enabled"}
+            or data["operation"] != "gnome" or not isinstance(data["id"], str)
+            or type(data["enabled"]) is not bool):
+        raise ValueError("invalid extension request")
+    rows = setup_inventory.inventory()
+    row = next((r for r in rows if r["id"] == data["id"] and r["configured"]), None)
+    if row is None:
+        raise ValueError("unknown pairing")
+    state = setup_gnome.configure(row["user"], "enable" if data["enabled"] else "disable")
+    return state == ("enabled" if data["enabled"] else "disabled")
+
 def main():
     if os.geteuid() != 0 or len(sys.argv) != 1:
         return 1
@@ -99,6 +118,10 @@ def main():
         if data == {"operation": "inventory"}:
             print(json.dumps({"inventory": setup_inventory.inventory()}), flush=True)
             return 0
+        if isinstance(data, dict) and data.get("operation") == "gnome":
+            ok = change_extension(data)
+            print(json.dumps({"inventory": setup_inventory.inventory()}), flush=True)
+            return 0 if ok else 1
         cancel = threading.Event()
         def watch_input():
             try:

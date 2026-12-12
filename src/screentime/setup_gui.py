@@ -19,6 +19,7 @@ STEPS = {
     "saved": ("Configuration saved", "Writing client.toml"),
     "service": ("ScreenTime service configured", "Enabling and starting systemd service"),
     "broker": ("Broker connection verified", "Connecting to MQTT broker"),
+    "gnome": ("GNOME lock screen display", "Configuring GNOME lock screen display"),
 }
 STATUSES = {"ok": "OK", "failed": "FAILED", "skipped": "SKIPPED"}
 
@@ -130,6 +131,9 @@ def main():
             self.start = Gtk.CheckButton(label=_("Start metering immediately"))
             self.start.set_active(False)
             self.form.append(self.start)
+            self.gnome = Gtk.CheckButton(label=_("Enable Zeitfarm GNOME lock screen display"))
+            self.gnome.set_active(True)
+            self.form.append(self.gnome)
             notice = Gtk.Label(label=_("Screen locking remains disabled. Starting the service charges real screen time."), wrap=True, xalign=0)
             self.form.append(notice)
             self.go = Gtk.Button(label=_("Connect computer"))
@@ -178,27 +182,41 @@ def main():
             self.summary.set_text(_("Reading existing pairings…"))
             threading.Thread(target=self.inventory_worker, daemon=True).start()
 
-        def inventory_worker(self):
+        def inventory_worker(self, request=None):
             rows = None
+            rc = 1
             try:
                 result = subprocess.run(["/usr/bin/pkexec", "--disable-internal-agent",
                                          "/usr/libexec/zeitfarm-setup-helper"],
-                    input=json.dumps({"operation": "inventory"}) + "\n",
+                    input=json.dumps(request or {"operation": "inventory"}) + "\n",
                     capture_output=True, text=True)
-                if result.returncode == 0:
-                    rows = parse_inventory(result.stdout)
+                rc = result.returncode
+                rows = parse_inventory(result.stdout)
             except (OSError, ValueError):
                 pass
-            GLib.idle_add(self.inventory_done, rows)
+            GLib.idle_add(self.inventory_done, rows, request, rc)
 
-        def inventory_done(self, rows):
+        def inventory_done(self, rows, request=None, rc=0):
             self.running = False
             self.refresh.set_sensitive(True)
             self.set_inventory(rows)
+            if request is not None:
+                self.result.set_text(_("GNOME setting saved.") if rc == 0 else _("GNOME setting could not be confirmed. Check the status below the account."))
             return False
+
+        def change_gnome(self, button, identity, enabled):
+            if self.running:
+                return
+            self.running = True
+            self.refresh.set_sensitive(False)
+            self.add.set_sensitive(False)
+            self.inventory_group.set_sensitive(False)
+            self.result.set_text(_("Updating GNOME setting…"))
+            threading.Thread(target=self.inventory_worker, args=({"operation": "gnome", "id": identity, "enabled": enabled},), daemon=True).start()
 
         def set_inventory(self, rows):
             self.inventory = rows
+            self.inventory_group.set_sensitive(True)
             for row in self.inventory_rows:
                 self.inventory_group.remove(row)
             self.inventory_rows.clear()
@@ -223,6 +241,23 @@ def main():
                     subtitle=" · ".join(filter(None, (item["host"], status))))
                 self.inventory_group.add(row)
                 self.inventory_rows.append(row)
+                state = item["gnome"]
+                description = {
+                    "missing": _("Extension not installed (screentime-gnome)"),
+                    "enabled": _("Enabled for this account"),
+                    "disabled": _("Disabled for this account"),
+                    "global-disabled": _("Configured, but GNOME extensions are globally disabled"),
+                    "unavailable": _("GNOME setting unavailable"),
+                }[state]
+                extension = Adw.ActionRow(title=_("GNOME lock screen display"), subtitle=description)
+                if item["configured"] and state in ("enabled", "disabled", "global-disabled"):
+                    enabled = state == "disabled"
+                    button = Gtk.Button(label=_("Enable") if enabled else _("Disable"),
+                                        valign=Gtk.Align.CENTER)
+                    button.connect("clicked", self.change_gnome, item["id"], enabled)
+                    extension.add_suffix(button)
+                self.inventory_group.add(extension)
+                self.inventory_rows.append(extension)
             occupied = {item["user"] for item in rows}
             self.users = [user for user in local_users() if user not in occupied]
             self.user.set_model(Gtk.StringList.new(self.users))
@@ -260,10 +295,12 @@ def main():
                 self.result.set_text(_("Select a local account."))
                 return
             data = {"url": self.url.get_text().strip(), "user": self.users[index],
-                    "code": self.code.get_text().strip(), "start": self.start.get_active()}
+                    "code": self.code.get_text().strip(), "start": self.start.get_active(),
+                    "gnome": self.gnome.get_active()}
             if not data["code"] and data["url"].rstrip("/") != DEFAULT_URL:
                 self.result.set_text(_("For another server, enter an existing pairing code."))
                 return
+            self.pairing_user = data["user"]
             self.code.set_text("")
             self.qr_box.set_visible(False)
             self.back.set_sensitive(False)
@@ -271,7 +308,7 @@ def main():
             self.cancel_event = threading.Event()
             self.cancel_button.set_sensitive(True)
             self.cancel_button.set_visible(True)
-            for widget in (self.go, self.url, self.code, self.user, self.start):
+            for widget in (self.go, self.url, self.code, self.user, self.start, self.gnome):
                 widget.set_sensitive(False)
             self.log.get_buffer().set_text("")
             self.result.set_text(_("Waiting for administrator authentication…"))
@@ -383,6 +420,9 @@ def main():
                 message = _("QR pairing is unavailable. Try again or use an existing pairing code.")
             else:
                 message = _("Setup not completed. Check the technical details. If configuration was saved, ask an administrator to check the existing installation before retrying.")
+            if rc == 0 and self.gnome.get_active() and (rows is None or not any(
+                    item["user"] == self.pairing_user and item["gnome"] == "enabled" for item in rows)):
+                message += "\n" + _("GNOME display not confirmed; see account status.")
             self.result.set_text(message)
             self.back.set_sensitive(True)
             if rows is not None:

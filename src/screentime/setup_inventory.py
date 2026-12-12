@@ -5,7 +5,7 @@ import re
 import subprocess
 from urllib.parse import urlsplit
 
-from . import pair_client
+from . import pair_client, setup_gnome
 from .config import load_client
 
 PRINCIPAL = re.compile(r"zf-pair-[0-9a-f]{32}")
@@ -43,7 +43,7 @@ def inventory(root=None):
             candidates.append((directory.name, directory, "screentime-client@" + directory.name + ".service"))
     for identity, directory, unit in candidates:
         row = {"id": identity, "user": "", "host": "", "configured": False,
-               "enforce": False, "service": service_state(unit)}
+               "enforce": False, "service": service_state(unit), "gnome": "unavailable"}
         try:
             config = load_client(directory / "client.toml")
             if not isinstance(config.user, str) or type(config.enforce) is not bool:
@@ -52,6 +52,7 @@ def inventory(root=None):
             row["host"] = portal_host(directory)
             row["configured"] = True
             row["enforce"] = config.enforce
+            row["gnome"] = setup_gnome.configure(config.user)
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             pass
         rows.append(row)
@@ -65,13 +66,15 @@ def parse_inventory(line):
             return None
         rows = obj["inventory"]
         for row in rows:
-            if not isinstance(row, dict) or set(row) != {"id", "user", "host", "configured", "enforce", "service"}:
+            if not isinstance(row, dict) or set(row) != {"id", "user", "host", "configured", "enforce", "service", "gnome"}:
                 return None
-            if not all(isinstance(row[k], str) for k in ("id", "user", "host", "service")):
+            if not all(isinstance(row[k], str) for k in ("id", "user", "host", "service", "gnome")):
                 return None
             if row["id"] != "legacy" and not PRINCIPAL.fullmatch(row["id"]):
                 return None
             if len(row["user"]) > 128 or len(row["host"]) > 253 or row["service"] not in STATES:
+                return None
+            if row["gnome"] not in setup_gnome.STATES:
                 return None
             if type(row["configured"]) is not bool or type(row["enforce"]) is not bool:
                 return None

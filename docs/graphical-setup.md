@@ -13,8 +13,7 @@ Starting metering is an explicit opt-in, with enforcement disabled as in
 the CLI. When not selected, the systemd start step is marked skipped.
 The configuration is installed even if later broker verification fails.
 
-The current prototype does not repair installed pairings or enable the
-GNOME extension. If pairing succeeded but a subsequent step failed,
+The current prototype does not repair installed pairings. If pairing succeeded but a subsequent step failed,
 inspect the existing configuration and service rather than generating
 another credential. A failed pre-install enrollment can use the same
 code and local account, as with the CLI. No raw subprocess errors are
@@ -33,3 +32,12 @@ authentication. Existing logins are excluded from new enrollment; legacy or
 unreadable configurations require manual review. The success message returns
 to the overview, with diagnostics still available. QR is the default for
 zeitfarm.de; the GUI requires the classic code for other portals.
+
+## GNOME display
+
+Install the optional screentime-gnome package. The overview shows the
+per-account extension setting and offers Enable/Disable through the existing
+administrator-authenticated helper. New graphical pairings enable it by
+default unless deselected. Failure or absence of the optional extension does
+not undo a successful pairing. No global GNOME setting is changed. See
+[gnome-lock-display.md](gnome-lock-display.md) for limitations.

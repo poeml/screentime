@@ -255,3 +255,42 @@ msgstr "Vor einer neuen Kopplung muss die vorhandene Konfiguration manuell gepr�
 
 msgid "For another server, enter an existing pairing code."
 msgstr "Für einen anderen Server bitte einen vorhandenen Kopplungscode eingeben."
+
+msgid "GNOME lock screen display"
+msgstr "GNOME-Sperrbildschirmanzeige"
+
+msgid "Enable Zeitfarm GNOME lock screen display"
+msgstr "Zeitfarm-Sperrbildschirmanzeige in GNOME aktivieren"
+
+msgid "Extension not installed (screentime-gnome)"
+msgstr "Erweiterung nicht installiert (screentime-gnome)"
+
+msgid "Enabled for this account"
+msgstr "Für dieses Konto aktiviert"
+
+msgid "Disabled for this account"
+msgstr "Für dieses Konto deaktiviert"
+
+msgid "Configured, but GNOME extensions are globally disabled"
+msgstr "Konfiguriert, aber GNOME-Erweiterungen sind generell deaktiviert"
+
+msgid "GNOME setting unavailable"
+msgstr "GNOME-Einstellung nicht verfügbar"
+
+msgid "Enable"
+msgstr "Aktivieren"
+
+msgid "Disable"
+msgstr "Deaktivieren"
+
+msgid "GNOME setting saved."
+msgstr "GNOME-Einstellung gespeichert."
+
+msgid "GNOME setting could not be confirmed. Check the status below the account."
+msgstr "GNOME-Einstellung konnte nicht bestätigt werden. Bitte den Kontostatus prüfen."
+
+msgid "Updating GNOME setting…"
+msgstr "GNOME-Einstellung wird aktualisiert …"
+
+msgid "GNOME display not confirmed; see account status."
+msgstr "GNOME-Anzeige nicht bestätigt; siehe Kontostatus."
