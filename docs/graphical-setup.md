@@ -41,3 +41,21 @@ administrator-authenticated helper. New graphical pairings enable it by
 default unless deselected. Failure or absence of the optional extension does
 not undo a successful pairing. No global GNOME setting is changed. See
 [gnome-lock-display.md](gnome-lock-display.md) for limitations.
+
+## Edit or remove an existing pairing
+
+Each enrolled account offers Edit and Remove. Edit can change the local
+Linux login (not the server-side child), enforcement mode and whether the
+service should run now and at boot. The helper validates the account and
+rejects duplicate logins, serializes with enrollment, stops the instance,
+updates only the two local configuration keys, and starts it if requested.
+A failed restart is reported; check the refreshed state before retrying.
+Legacy single-file configurations require manual administration.
+
+Remove requires explicit confirmation and administrator authentication.
+It disables and stops only the selected service, verifies it is stopped,
+then removes its local pairing directory. It does not delete the OS account,
+server history or durable usage journal. Unacknowledged usage may be charged
+conservatively on expiry; local removal cannot revoke the server certificate.
+Revoke the corresponding device access in the parent portal separately.
+GNOME extension preferences are retained; they can be disabled before removal.

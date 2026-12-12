@@ -8,7 +8,7 @@ import threading
 import tomllib
 from types import SimpleNamespace
 from urllib.parse import urlsplit
-from . import pair_client, device_pair, setup_inventory, setup_gnome
+from . import pair_client, device_pair, setup_inventory, setup_gnome, setup_manage
 from .mqtt import BrokerSettings, _paho
 
 STEPS = ("admin", "key", "paired", "saved", "service", "broker", "gnome")
@@ -120,6 +120,14 @@ def main():
             return 0
         if isinstance(data, dict) and data.get("operation") == "gnome":
             ok = change_extension(data)
+            print(json.dumps({"inventory": setup_inventory.inventory()}), flush=True)
+            return 0 if ok else 1
+        if isinstance(data, dict) and data.get("operation") in ("edit", "remove"):
+            ok = True
+            try:
+                setup_manage.manage(data)
+            except Exception:
+                ok = False
             print(json.dumps({"inventory": setup_inventory.inventory()}), flush=True)
             return 0 if ok else 1
         cancel = threading.Event()

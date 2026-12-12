@@ -201,18 +201,81 @@ def main():
             self.refresh.set_sensitive(True)
             self.set_inventory(rows)
             if request is not None:
-                self.result.set_text(_("GNOME setting saved.") if rc == 0 else _("GNOME setting could not be confirmed. Check the status below the account."))
+                if request["operation"] == "gnome":
+                    message = _("GNOME setting saved.") if rc == 0 else _("GNOME setting could not be confirmed. Check the status below the account.")
+                elif rc == 0:
+                    message = _("Local pairing removed. Revoke its access in the parent portal.") if request["operation"] == "remove" else _("Pairing settings saved.")
+                else:
+                    message = _("Operation not confirmed. Check the current service and configuration status.")
+                self.result.set_text(message)
             return False
 
         def change_gnome(self, button, identity, enabled):
+            self.manage_request({"operation": "gnome", "id": identity, "enabled": enabled},
+                                _("Updating GNOME setting…"))
+
+        def manage_request(self, request, message):
             if self.running:
                 return
             self.running = True
             self.refresh.set_sensitive(False)
             self.add.set_sensitive(False)
             self.inventory_group.set_sensitive(False)
-            self.result.set_text(_("Updating GNOME setting…"))
-            threading.Thread(target=self.inventory_worker, args=({"operation": "gnome", "id": identity, "enabled": enabled},), daemon=True).start()
+            self.result.set_text(message)
+            threading.Thread(target=self.inventory_worker, args=(request,), daemon=True).start()
+
+        def edit_pairing(self, button, item):
+            if self.running:
+                return
+            occupied = {r["user"] for r in self.inventory if r["id"] != item["id"]}
+            users = [u for u in local_users() if u not in occupied]
+            dialog = Adw.MessageDialog(transient_for=self.window, modal=True,
+                heading=_("Edit pairing"), body=item["user"])
+            group = Adw.PreferencesGroup()
+            account = Adw.ComboRow(title=_("Child's Linux account"), model=Gtk.StringList.new(users))
+            account.set_selected(users.index(item["user"]) if item["user"] in users else Gtk.INVALID_LIST_POSITION)
+            group.add(account)
+            enforce = Adw.SwitchRow(title=_("Enforce screen locking"), active=item["enforce"])
+            group.add(enforce)
+            start = Adw.SwitchRow(title=_("Start service and enable at boot"), active=item["service"] == "active")
+            group.add(start)
+            dialog.set_extra_child(group)
+            dialog.set_body(_("Saving restarts or stops this account's service. Time is charged while metering runs, even in test mode. Changing the Linux login does not change the child in the parent portal."))
+            dialog.add_response("cancel", _("Cancel"))
+            dialog.add_response("save", _("Save"))
+            dialog.set_response_appearance("save", Adw.ResponseAppearance.SUGGESTED)
+            dialog.set_close_response("cancel")
+            def update_selection(*_args):
+                dialog.set_response_enabled("save", account.get_selected() < len(users))
+            account.connect("notify::selected", update_selection)
+            update_selection()
+            def response(widget, choice):
+                if choice == "save" and account.get_selected() < len(users):
+                    self.manage_request({"operation": "edit", "id": item["id"],
+                                         "user": users[account.get_selected()],
+                                         "enforce": enforce.get_active(), "start": start.get_active()},
+                                        _("Saving pairing settings…"))
+            dialog.connect("response", response)
+            dialog.present()
+
+        def remove_pairing(self, button, item):
+            if self.running:
+                return
+            dialog = Adw.MessageDialog(transient_for=self.window, modal=True,
+                heading=_("Remove local pairing?"),
+                body=_("This stops time metering and screen locking for this account and deletes its local credentials. The Linux account and server history remain. Revoke access separately in the parent portal. Outstanding usage may be settled conservatively by the server."))
+            dialog.add_response("cancel", _("Cancel"))
+            dialog.add_response("remove", _("Remove"))
+            dialog.set_response_appearance("remove", Adw.ResponseAppearance.DESTRUCTIVE)
+            dialog.set_default_response("cancel")
+            dialog.set_close_response("cancel")
+            def response(widget, choice):
+                if choice == "remove":
+                    self.manage_request({"operation": "remove", "id": item["id"]},
+                                        _("Removing local pairing…"))
+            dialog.connect("response", response)
+            dialog.present()
+
 
         def set_inventory(self, rows):
             self.inventory = rows
@@ -239,6 +302,16 @@ def main():
                     status = _("Service status not confirmed")
                 row = Adw.ActionRow(title=item["user"] or _("Unknown local account"),
                     subtitle=" · ".join(filter(None, (item["host"], status))))
+                if item["id"] != "legacy":
+                    actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4, valign=Gtk.Align.CENTER)
+                    if item["configured"]:
+                        edit = Gtk.Button(icon_name="document-edit-symbolic", tooltip_text=_("Edit pairing"))
+                        edit.connect("clicked", self.edit_pairing, item)
+                        actions.append(edit)
+                    remove = Gtk.Button(icon_name="user-trash-symbolic", tooltip_text=_("Remove local pairing"))
+                    remove.connect("clicked", self.remove_pairing, item)
+                    actions.append(remove)
+                    row.add_suffix(actions)
                 self.inventory_group.add(row)
                 self.inventory_rows.append(row)
                 state = item["gnome"]
@@ -399,7 +472,7 @@ def main():
             self.running = False
             self.cancel_button.set_visible(False)
             self.qr_box.set_visible(False)
-            for widget in (self.go, self.url, self.code, self.user, self.start):
+            for widget in (self.go, self.url, self.code, self.user, self.start, self.gnome):
                 widget.set_sensitive(True)
             self.qr_label.set_text("")
             self.qr_image.set_paintable(None)

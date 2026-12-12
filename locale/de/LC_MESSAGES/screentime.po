@@ -294,3 +294,45 @@ msgstr "GNOME-Einstellung wird aktualisiert …"
 
 msgid "GNOME display not confirmed; see account status."
 msgstr "GNOME-Anzeige nicht bestätigt; siehe Kontostatus."
+
+msgid "Local pairing removed. Revoke its access in the parent portal."
+msgstr "Lokale Kopplung entfernt. Bitte den Zugriff im Elternportal widerrufen."
+
+msgid "Pairing settings saved."
+msgstr "Kopplungseinstellungen gespeichert."
+
+msgid "Operation not confirmed. Check the current service and configuration status."
+msgstr "Vorgang nicht bestätigt. Bitte Dienst- und Konfigurationsstatus prüfen."
+
+msgid "Edit pairing"
+msgstr "Kopplung bearbeiten"
+
+msgid "Enforce screen locking"
+msgstr "Bildschirmsperre durchsetzen"
+
+msgid "Start service and enable at boot"
+msgstr "Dienst starten und beim Systemstart aktivieren"
+
+msgid "Saving restarts or stops this account's service. Time is charged while metering runs, even in test mode. Changing the Linux login does not change the child in the parent portal."
+msgstr "Beim Speichern wird der Dienst dieses Kontos neu gestartet oder gestoppt. Laufende Zeitmessung verbraucht auch im Testbetrieb Guthaben. Ein anderes Linux-Konto ändert nicht das zugeordnete Kind im Elternportal."
+
+msgid "Save"
+msgstr "Speichern"
+
+msgid "Saving pairing settings…"
+msgstr "Kopplungseinstellungen werden gespeichert …"
+
+msgid "Remove local pairing?"
+msgstr "Lokale Kopplung entfernen?"
+
+msgid "This stops time metering and screen locking for this account and deletes its local credentials. The Linux account and server history remain. Revoke access separately in the parent portal. Outstanding usage may be settled conservatively by the server."
+msgstr "Zeitmessung und Sperrdurchsetzung für dieses Konto werden beendet und die lokalen Zugangsdaten gelöscht. Das Linux-Konto und der serverseitige Verlauf bleiben erhalten. Bitte den Zugriff separat im Elternportal widerrufen. Noch offene Nutzungszeit kann der Server vorsorglich vollständig abrechnen."
+
+msgid "Remove"
+msgstr "Entfernen"
+
+msgid "Removing local pairing…"
+msgstr "Lokale Kopplung wird entfernt …"
+
+msgid "Remove local pairing"
+msgstr "Lokale Kopplung entfernen"
