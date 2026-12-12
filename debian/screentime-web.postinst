@@ -1,8 +1,10 @@
 #!/bin/sh
 set -e
 
-# debhelper appends the snippets it generates here (daemon-reload and the
-# handling of the pairing units).
+# debhelper appends the snippets it generates here (the handling of the
+# pairing units).  It does not append a daemon-reload for this package:
+# override_dh_installsystemd only covers client, server and probe, so the
+# reload is done below, where the units may actually have changed.
 #DEBHELPER#
 
 # This package is an opt-in preview: the administrator creates the database
@@ -37,6 +39,14 @@ reload_apache()
 		echo "screentime-web: reloaded apache2"
 	fi
 }
+
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+	# The pairing socket and template unit are replaced by every unpack.
+	# Without a reload systemd keeps the definition it read at boot, and a
+	# later "systemctl enable --now screentime-pair-sign.socket" warns that
+	# the unit changed on disk or starts the previous one.
+	systemctl daemon-reload >/dev/null 2>&1 || true
+fi
 
 if [ "$1" = configure ]; then
 	# The configuration file exists only after the documented setup, so it is

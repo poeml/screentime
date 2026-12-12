@@ -45,7 +45,8 @@ class ParentDashboardTests(TestCase):
                                               name="Selected sibling", ledger_child_id="sibling")
         self.client.force_login(self.parent)
         state = {"entries": [{"reason": "Selected booking", "seconds": 300,
-                              "recorded_at": timezone.now()}]}
+                              "recorded_at": timezone.now()}],
+                 "left_seconds": 5100}
         with patch("portal.views.ledger.snapshot", return_value=state) as snapshot:
             response = self.client.get(reverse("child_history", args=[sibling.pk]))
             self.assertContains(response, sibling.name)

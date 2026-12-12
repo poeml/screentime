@@ -1,3 +1,31 @@
+screentime (0.7.2-8) unstable; urgency=medium
+
+  * New upstream source.  The setup assistant lists existing local pairings in
+    its overview, returns there after enrollment, and exposes authentication
+    and network wait states before the QR code appears.  Per-account
+    management of the GNOME extension is now part of the assistant
+    (setup_gnome), which needs dbus-daemon for the private session bus it
+    starts on accounts that are not logged in; screentime-gnome is a Suggests
+    of screentime-setup.
+  * The portal opens the booking history of a single child from that child's
+    account card instead of the combined list, and highlights pending change
+    requests in both colour schemes.
+  * The server can aggregate request timings into the journal
+    (metrics_interval, 0 disables it).  server.toml in the examples documents
+    the new key; existing configurations keep running unchanged.
+  * Declare the daemon-reload in screentime-web.postinst explicitly.  The
+    pairing socket and template unit are replaced by every unpack, and
+    override_dh_installsystemd covers only client, server and probe, so the
+    reload never happened for this package and systemd kept the definition it
+    read at boot.
+  * Fix the test fixture of the new child history test: its mocked ledger
+    snapshot lacked left_seconds, so rendering the dashboard failed with a
+    ValueError in the duration template filter.  Caught by the full test run
+    in the build.
+  * Build tests: 338 pytest tests and 50 Django tests pass.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Sat, 12 Dec 2026 09:40:00 +0100
+
 screentime (0.7.2-7) unstable; urgency=medium
 
   * New upstream source: device-initiated QR enrollment.  A device shows a
