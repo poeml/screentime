@@ -49,3 +49,17 @@ class SetupTests(unittest.TestCase):
                 parameters = args.posonlyargs + args.args + args.kwonlyargs
                 parameters += [arg for arg in (args.vararg, args.kwarg) if arg is not None]
                 self.assertNotIn("_", [arg.arg for arg in parameters], node.name)
+
+    def test_new_pairing_defaults_to_gnome_and_respects_opt_out(self):
+        for opt_out in (False, True):
+            data = self.request()
+            if opt_out:
+                data["gnome"] = False
+            with patch("screentime.setup_helper.pair_client.pair", return_value=Path("/fake")), \
+                 patch("screentime.setup_helper.broker_check"), \
+                 patch("screentime.setup_helper.setup_gnome.configure", return_value="enabled") as configure:
+                self.assertEqual(execute(data, lambda *event: None), 0)
+                if opt_out:
+                    configure.assert_not_called()
+                else:
+                    configure.assert_called_once_with("child", "enable")

@@ -7,6 +7,7 @@ class GnomeTests(unittest.TestCase):
     def test_runs_as_child_and_not_root(self):
         account = SimpleNamespace(pw_uid=1002, pw_gid=1002, pw_dir="/home/kid")
         with patch.object(setup_gnome, "EXTENSION", Mock(is_file=lambda: True)), \
+             patch.object(setup_gnome, "SHELL", Mock(is_file=lambda: True)), \
              patch.object(setup_gnome.pwd, "getpwnam", return_value=account), \
              patch.object(setup_gnome.os, "getgrouplist", return_value=[1002]), \
              patch.object(setup_gnome.Path, "exists", return_value=False), \
@@ -32,3 +33,10 @@ class GnomeTests(unittest.TestCase):
              patch.object(setup_gnome, "configure", return_value="enabled") as configure:
             self.assertTrue(setup_helper.change_extension({"operation": "gnome", "id": "pair", "enabled": True}))
             configure.assert_called_once_with("kid", "enable")
+
+    def test_no_gnome_shell_does_not_change_settings(self):
+        with patch.object(setup_gnome, "EXTENSION", Mock(is_file=lambda: True)), \
+             patch.object(setup_gnome, "SHELL", Mock(is_file=lambda: False)), \
+             patch.object(setup_gnome.subprocess, "run") as run:
+            self.assertEqual(setup_gnome.configure("kid", "enable"), "missing")
+            run.assert_not_called()

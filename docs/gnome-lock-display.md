@@ -1,9 +1,11 @@
-# Experimental GNOME 48 lock-screen information
+# GNOME 48 lock-screen information
 
-Install screentime-gnome alongside the matching client packages. In Zeitfarm
-Setup, enable the GNOME lock screen display for the child's paired Linux
-account. New graphical pairings select this option by default. Existing
-pairings offer Enable/Disable. A login or a logout/login may be needed for
+The client recommends screentime-gnome, so ordinary APT installations
+include the extension without pulling in GNOME Shell on other desktops.
+New pairings enable it for the child's Linux account by default when GNOME
+and the extension are installed. Opt out in Zeitfarm Setup or pass
+--no-gnome to screentime-pair. Existing pairings offer Enable/Disable;
+package upgrades do not rewrite existing user preferences. A login or a logout/login may be needed for
 GNOME to load a newly installed extension. Alternatively, as the managed
  desktop user (not root), run:
 
@@ -15,7 +17,7 @@ grant access, unlock the session or replace GNOME authentication. The
 existing native switch-user mechanism remains available. Ordinary locks
 without a Zeitfarm denial retain the original GNOME appearance.
 
-This is a first visual prototype, not a secure custom lock screen.
+This is a standard visual feature on GNOME 48, not a secure custom lock screen.
 GNOME's clock container is an internal API; verify it on Debian 13.
 The card is not visible while the monitor is powered off; existing
 blanking behaviour is unchanged. No automatic unlock is attempted:
@@ -35,7 +37,8 @@ the extension or remove screentime-gnome. Do not remove the client.
 
 The display file contains no child name, credential or balance. It is
 readable locally by other users; it is not an authorisation channel.
-Use one managed client per local login. No automatic activation outside the graphical pairing option.
+Use one managed client per local login. Activation is scoped to new pairings
+and explicit changes in Setup; no global GNOME defaults are modified.
 
 ## Notifications after a lock
 

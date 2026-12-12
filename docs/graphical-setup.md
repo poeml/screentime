@@ -35,10 +35,12 @@ zeitfarm.de; the GUI requires the classic code for other portals.
 
 ## GNOME display
 
-Install the optional screentime-gnome package. The overview shows the
+The client recommends screentime-gnome, installed by default by APT
+without pulling in GNOME Shell. The overview shows the
 per-account extension setting and offers Enable/Disable through the existing
 administrator-authenticated helper. New graphical pairings enable it by
-default unless deselected. Failure or absence of the optional extension does
+default unless deselected. CLI pairings do likewise unless --no-gnome is
+specified. Existing preferences are not overwritten on package upgrade. Failure or absence of the optional extension does
 not undo a successful pairing. No global GNOME setting is changed. See
 [gnome-lock-display.md](gnome-lock-display.md) for limitations.
 

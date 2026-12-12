@@ -155,16 +155,30 @@ def main(argv=None):
     parser.add_argument("--user", help="Existing local Linux username")
     parser.add_argument("--start", action="store_true", help="Start metering immediately (without locking)")
     parser.add_argument("--qr", action="store_true", help="Request approval on the parent smartphone")
+    parser.add_argument("--no-gnome", action="store_true", help="Do not configure the GNOME lock screen display")
     args = parser.parse_args(argv)
     try:
         if args.qr:
             from .device_pair import pair_qr
-            pair_qr(args, lambda url, code: print(f"Open {url} on your phone. Check code: {code}", flush=True))
+            final = pair_qr(args, lambda url, code: print(f"Open {url} on your phone. Check code: {code}", flush=True))
         else:
-            pair(args)
+            final = pair(args)
     except (OSError, ValueError, RuntimeError, KeyError, subprocess.SubprocessError) as exc:
         print(f"screentime-pair: {exc}", file=sys.stderr)
         return 1
+    if not args.no_gnome:
+        # Use the installed config, including when the login was entered
+        # interactively. This is a visual preference, not part of enrollment.
+        from . import setup_gnome
+        try:
+            from .config import load_client
+            state = setup_gnome.configure(load_client(final / "client.toml").user, "enable")
+            if state == "enabled":
+                print("GNOME lock screen display enabled for the paired account.")
+            elif state != "missing":
+                print("GNOME lock screen display not confirmed; check Zeitfarm Setup.", file=sys.stderr)
+        except Exception:
+            print("GNOME lock screen display not confirmed; check Zeitfarm Setup.", file=sys.stderr)
     return 0
 
 

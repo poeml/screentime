@@ -75,7 +75,7 @@ def execute(data, report=emit, show_pair=None, cancel=None):
         last = "broker"
         broker_check(final)
         progress("broker")
-        if data.get("gnome", False):
+        if data.get("gnome", True):
             state = setup_gnome.configure(args.user, "enable")
             report("gnome", "ok" if state == "enabled" else "skipped" if state == "missing" else "failed")
         else:

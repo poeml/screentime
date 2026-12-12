@@ -8,6 +8,7 @@ from pathlib import Path
 
 UUID = "zeitfarm@zeitfarm.de"
 EXTENSION = Path("/usr/share/gnome-shell/extensions") / UUID / "metadata.json"
+SHELL = Path("/usr/bin/gnome-shell")
 STATES = {"missing", "enabled", "disabled", "global-disabled", "unavailable"}
 # Fixed code, not interpolated with any user input. Gio uses the normal
 # dconf backend, including administrator lockdown and the user's defaults.
@@ -54,7 +55,7 @@ print("global-disabled" if configured and settings.get_boolean("disable-user-ext
 def configure(user, action="status"):
     if action not in ("status", "enable", "disable"):
         return "unavailable"
-    if not EXTENSION.is_file():
+    if not EXTENSION.is_file() or not SHELL.is_file():
         return "missing"
     if not isinstance(user, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", user):
         return "unavailable"

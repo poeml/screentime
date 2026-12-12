@@ -53,7 +53,7 @@ Depends: ${misc:Depends}, ${python3:Depends}, python3-dbus-next, screentime (= $
 # python3-dbus-next is here and not in the shared library package.
 Replaces: screentime (<< 0.6.1-2)
 Breaks: screentime (<< 0.6.1-2)
-Recommends: systemd, libnotify-bin
+Recommends: systemd, libnotify-bin, screentime-gnome (= ${binary:Version})
 Description: enforcement client for the ScreenTime project
  Part of the ScreenTime project: a child's screen time is one budget that
  follows the child from machine to machine.
@@ -96,11 +96,14 @@ Description: parent web interface for ScreenTime (development preview)
 
 Package: screentime-gnome
 Architecture: all
-Depends: ${misc:Depends}, screentime-client (= ${binary:Version}), gnome-shell (>= 48~), gnome-shell (<< 49~)
-Description: experimental Zeitfarm lock screen information for GNOME 48
- Optional visual extension for the native GNOME lock screen. It does not
- grant access or replace the enforcement client. Enable it for each managed
- user through Zeitfarm Setup or directly in their GNOME session.
+Depends: ${misc:Depends}, screentime-client (= ${binary:Version}), python3-gi, gir1.2-glib-2.0, dbus-daemon
+Enhances: gnome-shell
+Description: Zeitfarm lock screen information for GNOME 48
+ Standard visual extension for the native GNOME lock screen on Debian 13.
+ Installed by default with the client, without installing GNOME Shell on
+ other desktops. GNOME Shell compatibility is declared in extension metadata.
+ Enabled for newly paired accounts unless explicitly declined. It does not
+ grant access or replace the enforcement client.
 
 Package: screentime-setup
 Architecture: all
