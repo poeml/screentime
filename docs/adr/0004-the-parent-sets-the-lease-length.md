@@ -1,5 +1,8 @@
 # 0004 — The parent sets the lease length, in blocks of five minutes
 
+> Historical decision record; not current operating instructions. Current note: the authority policy, not the heartbeat or current parent UI, chooses block length. Paid and free grants differ; free blocks cap at 300 seconds. See ledger.md.
+> [Current design](../../DESIGN.md) · [Documentation index](../README.md)
+
 - Status: accepted
 - Date: 2026-12-07
 - Amends: ADR 0003 (which fixed the chunk at 15 minutes)

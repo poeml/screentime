@@ -1,5 +1,8 @@
 # 0008 — Time account and permission are independent
 
+> Historical decision record; not current operating instructions. Current note: the live withdrawal protocol is implemented (schema 5+), and unlimited usage was added in schema 7. The local demo still has different restrictions.
+> [Current design](../../DESIGN.md) · [Documentation index](../README.md)
+
 Status: accepted for Zeitfarm web preview, 2026-12-09.
 
 Parents grant and deduct 5, 15 or 30 minutes. Deductions clamp at zero.

@@ -1,5 +1,8 @@
 # 0003 — Broker outside the house, granted time survives a lost connection
 
+> Historical decision record; not current operating instructions. Current note: Home Assistant was superseded by ADR 0006; ADR 0004 corrects the offline overlap bound, and durable final usage may correct provisional charges. See ledger.md and wire.md.
+> [Current design](../../DESIGN.md) · [Documentation index](../README.md)
+
 - Status: accepted
 - Date: 2026-12-06 (amended by ADR 0004)
 - Supersedes: the 60-second lease proposal in DESIGN §5, and §5's statement

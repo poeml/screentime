@@ -1,5 +1,8 @@
 # 0010 — Managed devices and enrollment
 
+> Historical decision record; not current operating instructions. Current note: current default portal is https://zeitfarm.de/app; QR pairing, rate limits, child creation/retirement and --enforce exist. Use current setup.md and device-pair.md instead of these original instructions.
+> [Current design](../../DESIGN.md) · [Documentation index](../README.md)
+
 Experimental private deployment, not a public enrollment service.
 
 A family owns a physical Device. DeviceAccess binds it to a child; v1 uses a

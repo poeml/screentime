@@ -1,5 +1,8 @@
 # 0006 — A standalone web service, not a Home Assistant dependency
 
+> Historical decision record; not current operating instructions. Current note: the portal uses PostgreSQL identities and the SQLite authority through MQTT (ADR 0009); a PostgreSQL ledger is deferred, not implemented. The hosted family-testing service exists.
+> [Current design](../../DESIGN.md) · [Documentation index](../README.md)
+
 - Status: accepted (direction); implementation in stages
 - Date: 2026-12-08
 - Amends: the frontend and deployment plans in DESIGN.md, not the v1 device protocol.

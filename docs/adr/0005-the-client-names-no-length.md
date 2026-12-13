@@ -1,5 +1,8 @@
 # 0005 — The client names no length; the parent's policy does
 
+> Historical decision record; not current operating instructions. Current note: the client now also negotiates durable_usage, never a length. Home Assistant is no longer the parent UI.
+> [Current design](../../DESIGN.md) · [Documentation index](../README.md)
+
 - Status: accepted
 - Date: 2026-12-07
 - Amends: ADR 0004 (which let the grant length be passed in)

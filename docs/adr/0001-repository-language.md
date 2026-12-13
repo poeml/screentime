@@ -1,5 +1,8 @@
 # 0001 — Repository language is English
 
+> Historical decision record; not current operating instructions. Current note: technical documentation remains English where possible; German and English end-user guides and README are now provided. The current German DESIGN is intentional.
+> [Current design](../../DESIGN.md) · [Documentation index](../README.md)
+
 - Status: accepted
 - Date: 2026-12-06
 

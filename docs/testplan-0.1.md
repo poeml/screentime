@@ -1,6 +1,8 @@
 # Gate 0.1 test plan — GNOME enforcement feasibility
 
-Status: draft, to be worked through on the test VM.
+Historical initial feasibility plan. No completed acceptance gate is claimed.
+Keep the bypass and lifecycle tests as open real-world checks against the
+current client. See [current design](../DESIGN.md) and [client runtime](client-runtime.md).
 Result column: `pass`, `fail`, or `n/a` plus a one-line note and the probe file
 that covers it.
 

@@ -1,5 +1,8 @@
 # 0002 — One global budget, no work/play modes
 
+> Historical decision record; not current operating instructions. Current note: no work/play classification. Unlimited is now an independent usage permission preserving the single paid balance (not a second currency).
+> [Current design](../../DESIGN.md) · [Documentation index](../README.md)
+
 - Status: accepted
 - Date: 2026-12-06
 - Supersedes: nothing. Closes an option opened in conversation.

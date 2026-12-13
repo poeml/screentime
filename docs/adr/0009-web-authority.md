@@ -1,5 +1,8 @@
 # 0009 — A single authority over MQTT
 
+> Historical decision record; not current operating instructions. Current note: the broker generator now includes the web ACL. Live deductions, pause and mode changes use the return barrier; retirement and enrollment exist. See ledger.md, wire.md and setup.md.
+> [Current design](../../DESIGN.md) · [Documentation index](../README.md)
+
 Status: experimental, opt-in. The existing device v1 protocol is unchanged.
 
 Django owns family membership and the stable child mapping; the ScreenTime

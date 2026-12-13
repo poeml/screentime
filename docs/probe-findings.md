@@ -1,4 +1,6 @@
-# What three probe runs showed
+# What three early probe runs showed
+
+Historical measurements, not current lock-enforcement acceptance evidence.
 
 Three short runs in December 2026, two on a Debian 13 VM and one on a physical
 machine with a different user (`ada`, uid 1001). Together they cover about

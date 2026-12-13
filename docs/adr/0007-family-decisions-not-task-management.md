@@ -1,5 +1,8 @@
 # 0007 — Family decisions, not a task management system
 
+> Historical decision record; not current operating instructions. Current note: unlimited usage preserves the account; requests and checklist features remain deferred.
+> [Current design](../../DESIGN.md) · [Documentation index](../README.md)
+
 - Status: accepted (product direction); optional features deferred
 - Date: 2026-12-08
 
