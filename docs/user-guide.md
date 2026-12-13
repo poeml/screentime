@@ -23,8 +23,10 @@ is also available before sign-in at https://zeitfarm.de/app/help/.
 For Face ID, long-press the installed icon and check whether iOS actually
 offers Require Face ID for that web app. If offered, enable and test it,
 including access through Safari. Apple documents locking apps generally,
-not universal PWA support. If absent, Zeitfarm currently has no biometric
-app gate or passkey login. Use a protected parent phone with a private device
+not universal PWA support. If absent, Zeitfarm has no biometric app gate. From 0.7.2-15, use Settings → Sign-in &
+security to create a passkey after confirming your password. Sign in with it
+next time; your device verifies you. Sign-ins last 12 hours or 30 days by
+explicit choice. Remove a lost passkey and sign out on all devices separately. Use a protected parent phone with a private device
 passcode, do not hand an unlocked authenticated phone to a child, and sign
 out when needed. Password autofill biometrics do not protect an existing
 session. See [Apple's app-lock guide](https://support.apple.com/guide/iphone/iph00f208d05/ios)

@@ -230,3 +230,8 @@ Test iOS standalone, Android install, mobile navigation, redirects, logout,
 network loss during a write, and both / and /app/ deployments. No biometric
 app gate or Passkey implementation yet; never promise universal Face ID
 support for installed web apps.
+
+## Parent authentication (0.7.2-15)
+
+See [parent security](../docs/parent-security.md) for WebAuthn, session expiry,
+revocation and portal migration 0007. Password fallback is retained.

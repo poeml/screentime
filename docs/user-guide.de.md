@@ -83,6 +83,18 @@ hinzufügen“ bzw. „App installieren“, wenn angeboten, und öffne das Symbo
 Die Bezeichnungen und der App-Schutz hängen von Browser und Gerät ab.
 Verwende die Gerätesperre und melde dich auf gemeinsam genutzten Geräten ab.
 
+### Mit Passkey anmelden (ab 0.7.2-15)
+
+Melde dich zunächst mit deinem Passwort an. Unter **Einstellungen →
+Anmeldung & Sicherheit** kannst du einen Passkey anlegen. Vergib einen Namen,
+bestätige dein aktuelles Passwort und folge der Geräteabfrage (Face ID,
+Touch ID, Geräte-PIN oder Sicherheitsschlüssel). Danach kannst du beim
+Anmelden „Mit Passkey anmelden“ wählen, ohne den Benutzernamen einzugeben.
+Die Passkeys sind an den HTTPS-Host gebunden. Bewahre das Passwort als
+Rückfallmöglichkeit auf. Die Anmeldung gilt 12 Stunden, oder bei ausdrücklicher
+Auswahl 30 Tage. Bei Verlust eines Geräts: Passkey entfernen und auf allen
+Geräten abmelden. Ein Passkey schützt nicht eine bereits geöffnete Sitzung.
+
 ## 4. Software auf dem Kinderrechner installieren
 
 Auf einem Debian-13-Rechner mit bereits eingerichteter Paketquelle:

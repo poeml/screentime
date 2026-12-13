@@ -1,6 +1,6 @@
 # Zeitfarm documentation
 
-Current baseline: 0.7.2-13 (13 December 2026). Check the installed version
+Current baseline: 0.7.2-15 (13 December 2026). Check the installed version
 and the [changelog](../debian/changelog). Implementation and tests, not old
 design proposals, are the final reference for behaviour.
 
@@ -8,6 +8,7 @@ design proposals, are the final reference for behaviour.
 
 - [Erste Schritte und Alltag (Deutsch)](user-guide.de.md)
 - [Getting started (English)](user-guide.md)
+- [Parent authentication and passkeys](parent-security.md)
 - [Graphical setup, editing and removal](graphical-setup.md)
 - [Device-initiated pairing](device-pair.md)
 - [GNOME lock-screen information](gnome-lock-display.md)
