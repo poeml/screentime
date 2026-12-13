@@ -147,6 +147,24 @@ class ParentDashboardTests(TestCase):
         return self.client.post(reverse("adjust", args=[(child or self.child).pk]),
                                 {"operation": operation or uuid.uuid4(), "action": action, **extra})
 
+    def test_unlimited_mode_preserves_balance_and_is_family_scoped(self):
+        self.client.force_login(self.parent)
+        self.action("+15")
+        self.action("unlimited")
+        self.assertTrue(self.state()["unlimited"])
+        self.assertEqual(self.state()["left_seconds"], 900)
+        page = self.client.get(reverse("dashboard"))
+        self.assertContains(page, 'value="limited"')
+        self.assertContains(page, "Unlimited")
+        self.assertEqual(self.action("unlimited", child=self.other).status_code, 404)
+        self.action("pause")
+        self.assertTrue(self.state()["blocked"])
+        self.assertTrue(self.state()["unlimited"])
+        self.action("resume")
+        self.action("limited")
+        self.assertFalse(self.state()["unlimited"])
+        self.assertEqual(self.state()["left_seconds"], 900)
+
     def state(self):
         from .ledger import snapshot
         return snapshot("one")

@@ -459,8 +459,16 @@ class Meter:
             return
         self.seen_credit.append(op)
         unlimited = message.get("unlimited") is True
+        mode_changed = message.get("mode_changed") is True
+        if mode_changed:
+            # Invalidate advisory eligibility issued before the mode changed.
+            self.access_until = 0.0
+            self.access_id = None
+            self.access_next_at = 0.0
         if unlimited:
             body = self.translations.gettext("Screen time is currently unlimited.")
+        elif mode_changed:
+            body = self.translations.gettext("The screen time limit is active again.")
         elif added:
             body = self.translations.gettext("You received %(duration)s of screen time.") % {"duration": format_duration(added)}
         else:

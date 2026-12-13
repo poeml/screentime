@@ -43,3 +43,22 @@ class UnlimitedTests(unittest.TestCase):
         self.assertFalse(self.store.is_unlimited("ada"))
         self.assertEqual(self.store.balance("ada").available, 600)
         self.assertEqual(self.store.check_invariants(), [])
+
+    def test_free_renewal_pause_and_saved_balance_edits(self):
+        self.store.credit("credit", "ada", 600, "test", self.clock.realtime())
+        self.change("unlimited", "free")
+        now = self.clock.boottime()
+        self.store.grant_lease("grant", "free1", "ada", "pc", "session", 300, now+300, self.clock.realtime())
+        self.store.renew_lease("renew", "free1", 300, now+600)
+        self.assertEqual(self.store.balance("ada").reserved, 0)
+        self.assertFalse(self.change("-5", "debit").get("pending", False))
+        self.assertEqual(self.store.balance("ada").available, 300)
+        self.assertTrue(self.change("pause", "pause")["pending"])
+        with self.assertRaises(NotAuthorised):
+            self.store.renew_lease("blocked-renew", "free1", 300, now+900)
+        self.store.charge_unclear("free1/unclear", "free1", self.clock.realtime())
+        accounts.finish_adjustment(self.store, "ada")
+        self.assertTrue(self.store.is_blocked("ada"))
+        self.assertTrue(self.store.is_unlimited("ada"))
+        self.assertEqual(self.store.balance("ada").available, 300)
+        self.assertEqual(self.store.check_invariants(), [])

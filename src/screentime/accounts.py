@@ -256,7 +256,11 @@ def adjust_live(store, child_id, operation_id, action, expected, now):
                 result.update(web_event=action, recorded_at=stamp)
             if action == "resume":
                 return result
-        if leases:
+        # A saved balance edit during unlimited usage does not withdraw
+        # any paid reservation: free leases never reserve those seconds.
+        balance_only = (action == "reset" or minutes is not None) and not any(
+            not lease.free_usage for lease in leases)
+        if leases and not balance_only:
             store._conn.execute(
                 "INSERT INTO live_adjustments(operation_id, child_id, action, requested_at) "
                 "VALUES (?, ?, ?, ?)", (operation_id, child_id, action, stamp))

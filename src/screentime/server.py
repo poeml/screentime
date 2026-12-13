@@ -397,7 +397,8 @@ class Server:
             return
         if seconds <= 0 and not resumed:
             return
-        self._credit_hint(child, raw["operation"], max(0, seconds), resumed)
+        self._credit_hint(child, raw["operation"], max(0, seconds), resumed,
+                          mode_changed=result.get("web_event") in ("unlimited", "limited"))
 
     def _request_return(self, pending, lease):
         message = wire.message(
@@ -435,7 +436,7 @@ class Server:
             self._publish_state(child)
             self._control_done(child, result["operation_id"])
             if result["action"] in ("unlimited", "limited"):
-                self._credit_hint(child, result["operation_id"], 0, resumed=True)
+                self._credit_hint(child, result["operation_id"], 0, resumed=True, mode_changed=True)
 
     def _returned(self, child, device, message):
         operation, lease_id = message.get("operation"), message.get("lease")
@@ -469,13 +470,14 @@ class Server:
                 self.keeper.report_used(lease_id, used)
         self._advance_adjustment(child)
 
-    def _credit_hint(self, child, operation, seconds, resumed=False):
+    def _credit_hint(self, child, operation, seconds, resumed=False, mode_changed=False):
         now = self.clock.boottime()
         payload = wire.encode(wire.message(
             wire.CREDIT_CHANGED, "credit/" + operation,
             credited_s=seconds, left_s=max(0, self.store.left(child, now)),
             blocked=self.store.is_blocked(child), resumed=resumed,
             unlimited=self.store.is_unlimited(child),
+            **({"mode_changed": True} if mode_changed else {}),
         ))
         devices = self.store._conn.execute(
             "SELECT device_id FROM device_children WHERE child_id = ?", (child,)

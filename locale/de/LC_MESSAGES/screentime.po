@@ -357,3 +357,6 @@ msgstr "Lokale Kopplung entfernt, aber die Bereinigung der GNOME-Einstellung kon
 
 msgid "Screen time is currently unlimited."
 msgstr "Du darfst den Rechner derzeit zeitlich unbegrenzt nutzen."
+
+msgid "The screen time limit is active again."
+msgstr "Die Bildschirmzeitbegrenzung ist wieder aktiv."
