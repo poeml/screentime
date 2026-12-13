@@ -1,0 +1,241 @@
+# Zeitfarm – vom ersten Login bis zum Familienalltag
+
+Stand: 0.7.2-13, Dezember 2026. Zeitfarm wird derzeit im Familienalltag erprobt.
+Diese Anleitung setzt einen bereitgestellten Elternzugang voraus. Für die
+Serverinstallation siehe [Einrichtung](setup.md). Eine öffentliche
+Selbstregistrierung gibt es noch nicht.
+
+## 1. Was du brauchst
+
+- Ein Eltern-Smartphone oder einen Browser, Internetzugang und deine Zugangsdaten.
+- Einen Rechner des Kindes mit Debian 13 und GNOME 48; ein eigenes normales
+  Linux-Benutzerkonto pro Kind, ohne Administratorrechte.
+- Zugang zu einem separaten Administratorkonto auf dem Rechner. Gib dem Kind
+  dessen Passwort nicht. Bei Fernverwaltung muss der SSH-Zugang unabhängig
+  vom verwalteten Kinderkonto bleiben.
+
+Zeitfarm ist ein Zeitguthaben, kein tägliches Limit. Ein Kind hat ein
+gemeinsames Guthaben für alle gekoppelten Rechner. Es startet bei null, lädt
+sich nicht automatisch auf und verfällt nicht um Mitternacht.
+
+## 2. Zum ersten Mal anmelden
+
+1. Öffne [zeitfarm.de/app/](https://zeitfarm.de/app/) mit deinem Elternzugang.
+   Bei einem selbst betriebenen Server verwende dessen HTTPS-Portal.
+2. Melde dich mit Benutzername und Passwort an. Wähle gegebenenfalls die
+   Sprache; sie kann auch unter Einstellungen geändert werden.
+3. Öffne im Menü **Meine Familie**. Lege deine Familie an, wenn noch keine
+   vorhanden ist. Lege ein Kind mit einem Namen oder Spitznamen an.
+   Alternativ kannst du es beim Koppeln direkt anlegen.
+4. Überprüfe, dass das Zeitkonto eingerichtet ist. Falls seine Einrichtung
+   nicht bestätigt wurde, wiederhole sie über die Familienverwaltung.
+   Der vorhandene Kontostand wird dadurch nicht zurückgesetzt.
+
+Andere Elternzugänge müssen derzeit durch den Betreiber eingerichtet und
+der richtigen Familie zugeordnet werden. Teile nicht dasselbe Passwort mit Kindern.
+
+## 3. Zeitfarm als App auf dem Smartphone
+
+### iPhone/iPad
+
+1. Öffne die Portal-Startseite in Safari.
+2. Tippe auf Teilen (je nach Safari-Layout zunächst auf das Menü).
+3. Wähle **Zum Home-Bildschirm**.
+4. Falls angezeigt, aktiviere **Als Web-App öffnen**, dann **Hinzufügen**.
+5. Starte Zeitfarm über das neue Symbol. Melde dich dort gegebenenfalls erneut an.
+
+Das vorhandene Manifest ermöglicht eine eigenständige Web-App ohne
+Browser-Adressleiste. Es gibt noch keinen Service Worker, keine Offline-Buchungen
+und keine Push-Benachrichtigungen an Eltern. Die Desktopmeldungen beim Kind sind
+davon unabhängig.
+
+### Schutz durch Face ID: bitte prüfen, nicht voraussetzen
+
+Halte auf dem Home-Bildschirm das Zeitfarm-Symbol gedrückt. Falls iOS für
+**diese Web-App** die Option „Face ID anfordern“ anbietet, aktiviere sie und
+prüfe den Schutz durch Schließen, erneutes Öffnen und Aufruf derselben
+Portaladresse in Safari. Apple beschreibt die Funktion für Apps allgemein;
+Home-Screen-Web-Apps unterstützen sie nicht auf allen Versionen. Wenn
+die Option fehlt, gibt es in Zeitfarm derzeit keinen eigenen biometrischen
+App-Schutz und keinen Passkey-Login. Ein App-Symbol allein ist keine Sperre.
+
+Verwende dann ein gesperrtes Elterntelefon mit eigenem, dem Kind unbekanntem
+Gerätecode. Lass Kinder nicht mit einem bereits entsperrten Elterntelefon
+oder einer angemeldeten Safari-Sitzung allein. Melde dich bei Bedarf
+unter Einstellungen ab; auch in anderen Browsern/Sitzungen separat.
+Face ID für gespeicherte Passwörter ist nicht dasselbe wie Schutz einer
+bereits angemeldeten Sitzung. Die App-Sperre kann je nach iOS-Einstellungen
+auch den Gerätecode als Ersatz zulassen.
+
+Apple: [Website als Web-App hinzufügen](https://support.apple.com/de-de/guide/iphone/iphea86e5236/ios),
+[Apps sperren oder ausblenden](https://support.apple.com/de-de/guide/iphone/iph00f208d05/ios).
+Zur Einschränkung bei PWAs siehe auch [diese plattformspezifische Notiz](https://intercom.help/progressier/en/articles/11649686-can-you-use-require-face-id-to-limit-access-to-an-installed-pwa-on-ios).
+Die konkrete Zeitfarm-Web-App wurde nicht auf allen iOS-Versionen getestet.
+
+### Android
+
+Öffne das Portal in Chrome. Wähle im Browsermenü „Zum Startbildschirm
+hinzufügen“ bzw. „App installieren“, wenn angeboten, und öffne das Symbol.
+Die Bezeichnungen und der App-Schutz hängen von Browser und Gerät ab.
+Verwende die Gerätesperre und melde dich auf gemeinsam genutzten Geräten ab.
+
+## 4. Software auf dem Kinderrechner installieren
+
+Auf einem Debian-13-Rechner mit bereits eingerichteter Paketquelle:
+
+    sudo apt update
+    sudo apt install screentime-setup
+
+Ohne grafisches Setup genügt `sudo apt install screentime-client`.
+Die GNOME-Erweiterung wird bei normaler APT-Installation empfohlen und
+mitinstalliert. Falls die Paketquelle noch fehlt, siehe
+[APT-Einrichtung](setup.md#1-package-repository). Verwende Version 0.7.2-13
+oder neuer für die hier gezeigten Aktivierungsmodi und CLI-Optionen.
+
+## 5. Koppeln mit dem Setup-Tool (empfohlen)
+
+1. Öffne **Zeitfarm Setup** als normaler Desktopbenutzer, nicht als root.
+   Bestätige die Administratorabfrage zur Bestandsaufnahme.
+2. Wähle „Rechner verbinden“ bzw. „Weitere Kopplung hinzufügen“.
+   Wähle das vorhandene Linux-Konto des Kindes.
+3. Wähle den Aktivierungsmodus:
+
+   | Modus | Wirkung |
+   | --- | --- |
+   | Nur verbinden | Dienst bleibt aus, Sperrdurchsetzung für später konfiguriert |
+   | Bildschirmzeitbegrenzung sofort aktivieren | Dienst startet und sperrt bei fehlender Freigabe |
+   | Testmodus | Verbraucht echtes Guthaben, sperrt aber nicht |
+
+   Für den normalen Betrieb wähle den zweiten Modus. Lasse die GNOME-
+   Sperrbildschirmanzeige aktiviert. Bei null Guthaben ist eine Sperre
+   zu erwarten; halte den Administratorzugang bereit.
+4. Starte die Kopplung und bestätige PolicyKit. Der Vergleichscode erscheint
+   groß oberhalb des QR-Codes. Scanne den QR-Code mit dem Eltern-Smartphone
+   oder öffne im Elternportal Geräte / Neuen Rechner verbinden und gib den
+   sechsstelligen Vergleichscode ein.
+5. Melde dich gegebenenfalls an. Vergleiche Rechnername, Linux-Konto und
+   Code. Wähle das Kind oder lege direkt auf der Seite ein neues Kind an.
+   Ein vorhandenes Gerät kann ausgewählt werden, wenn weitere Kinder
+   denselben Rechner nutzen. Bestätige erst nach dem Vergleich.
+6. Warte auf die Abschlussmeldung im Setup. Prüfe, dass beim richtigen
+   Linux-Konto der Dienst aktiv und die Sperre konfiguriert ist.
+   „Testmodus“ bedeutet ausdrücklich, dass keine Sperre greift.
+
+Die Anfrage gilt zehn Minuten. „Warten beenden“ beendet nur das lokale Warten;
+eine bereits erteilte Freigabe im Portal wird nicht zurückgenommen. Bei
+einer abgelaufenen oder teilweise erfolgreichen Kopplung den Bestand
+prüfen und gegebenenfalls die alte Berechtigung widerrufen, nicht blind
+weitere Kopplungen erzeugen. Technische Details erscheinen nur bei Inhalt.
+
+## 6. Alternative: aus der Ferne per SSH koppeln
+
+Melde dich als Administrator am Kinderrechner an. Das Linux-Konto muss
+bereits existieren. Beispiel mit dem Login `johan`:
+
+    sudo apt install screentime-client
+    sudo screentime-pair --qr --user johan --start --enforce
+
+Öffne die ausgegebene HTTPS-Adresse auf deinem Eltern-Gerät, vergleiche
+den sechsstelligen Code und bestätige wie oben. Ein Smartphone oder eine
+laufende GNOME-Sitzung auf dem Kinderrechner ist nicht erforderlich.
+
+Alternativ erzeuge im Elternportal unter Geräte für ein Kind einen
+klassischen Kopplungscode (15 Minuten gültig):
+
+    sudo screentime-pair --user johan --start --enforce
+
+Der lange Code wird verdeckt abgefragt. Nicht in Shell-History, Chats oder
+Supportprotokolle kopieren. Der Vergleichscode der QR-Kopplung ist kein
+solcher langer Einmalcode.
+
+Ohne `--start` bleibt der Dienst aus. Ohne `--enforce` wird die
+CLI-Konfiguration als Testmodus angelegt, auch bei `--start`.
+`--no-gnome` verzichtet auf die GNOME-Erweiterung; `--url` wählt einen
+anderen HTTPS-Server. Die GNOME-Anzeige wird sonst für genau dieses
+Linux-Konto eingerichtet; gegebenenfalls ist Ab-/Anmelden nötig.
+Ein Erfolg der Einstellung ist noch kein Nachweis der sichtbaren Anzeige.
+
+## 7. Vor dem Alltag: kurze Funktionsprüfung
+
+Teste mit einem normalen Kinderkonto, nicht mit deinem einzigen
+Administratorzugang:
+
+1. Bei null Guthaben anmelden: der Rechner darf nach der kurzen
+   Anmelde-/Prüfphase nicht benutzbar bleiben.
+2. Im Elternportal fünf Minuten hinzufügen **und buchen**. Das Kind muss
+   sich gegebenenfalls selbst entsperren; Zeitfarm entsperrt nicht automatisch.
+3. Warte auf die Warnung und den Ablauf. Prüfe die tatsächliche Sperre.
+4. Gib erneut Zeit, sperre die Sitzung regulär oder wechsle den Benutzer.
+   Kontrolliere, dass nicht verbrauchte Zeit nach dem Abgleich erhalten bleibt.
+5. Prüfe Pause/Freigabe, unbegrenzte Nutzung und Rückkehr zur Begrenzung,
+   auch bei zwei Rechnern. Beachte mögliche ausstehende Rückgaben.
+
+Wenn der Rechner trotz Ablauf benutzbar bleibt, ist die Einrichtung
+nicht erfolgreich abgenommen. Prüfe zuerst den Aktivierungsmodus.
+GNOME-Logind-Sperren sind noch kein nachgewiesen manipulationssicherer
+PAM-/GDM-Zugangsschutz; ein Client-Absturz oder alternative Sitzungen
+bleiben relevante Testfälle.
+
+## 8. Im Alltag
+
+| Wunsch | So geht es |
+| --- | --- |
+| Mehr oder weniger Zeit | Auf der Übersicht +/− 5, 15, 30 Minuten kombinieren, dann **Buchen**. Vor dem Buchen ist es nur ein Entwurf. |
+| Falscher Entwurf | Verwerfen; nach einer Buchung mit einer Gegenbuchung korrigieren. |
+| Heute keine Nutzung | Nutzung pausieren und bestätigen; Guthaben bleibt erhalten. |
+| Nutzung wieder erlauben | Nutzung freigeben. Eine Zeitgutschrift hebt die Pause nicht auf. |
+| Guthaben auf null setzen | Reset bestätigen. Die Historie bleibt. |
+| Unbegrenzte Nutzung | Unbegrenzt erlauben; vorhandenes Guthaben bleibt gespeichert. Pause hat weiterhin Vorrang. |
+| Wieder mit Guthaben begrenzen | Zeitlimit wieder verwenden. Ausstehende Freigaben müssen erst enden. |
+| Verbrauch/Buchungen ansehen | Verlauf bzw. Link zum Verlauf des Kindes. |
+| Weitere Rechner | Dasselbe Kind koppeln; kein zweites Zeitkonto anlegen. |
+
+Bei paralleler Benutzung verschiedener Rechner wird die Zeit der beiden
+Sitzungen aus demselben Konto bezahlt. Ein Gerät mit offener Freigabe ist
+nicht unbedingt online. Bei Verbindungsverlust kann bereits erteilte Zeit
+bis zur bestehenden Deadline genutzt werden; keine neue Freigabe ohne
+Server. Eine Änderung kann deshalb als ausstehend angezeigt werden.
+Bei Standard-Leases von 15 Minuten sind nach einer Verlängerung bis zu
+20 Minuten Restfreigabe möglich, begrenzt durch Guthaben und tatsächliche
+Freigabe. Unbegrenzte Nutzung ist ebenfalls nur in kurzen Blöcken
+freigegeben. Keine nachträgliche Offline-Buchung im Browser.
+
+Der angezeigte Countdown ist eine Schätzung zwischen Serverantworten.
+Bei Ausfall wird der Stand als veraltet bzw. nicht verfügbar angezeigt.
+Nach einem Offline-Verbrauch kann der Server zunächst konservativ abbuchen
+und später nicht verbrauchte Zeit korrigieren. Bei fehlender Buchungsbestätigung
+denselben Vorgang erneut versuchen oder den Kontostand prüfen, nicht
+blind eine zweite Gutschrift erzeugen.
+
+## 9. Kopplung oder Kind entfernen
+
+- Im Setup vorhandene Kopplung bearbeiten (Stift): Linux-Login, Sperrmodus
+  und Dienststart ändern. Keine neue Kopplung nötig, um den Testmodus zu verlassen.
+- Im Elternportal Geräte: nur die Berechtigung des betreffenden Kindes
+  widerrufen, wenn ein gemeinsam genutzter Rechner weiter verwendet wird.
+  Vor dem Entfernen eines Gerätes müssen beanspruchte Zugänge widerrufen sein.
+- Unter Meine Familie ein Kind entfernen und bestätigen. Dies legt das
+  Konto dauerhaft still und widerruft seine Berechtigungen einschließlich
+  unbegrenzter Nutzung. Bei einem Fehler den Vorgang wiederholen.
+  Andere Kinder, Linux-Konten und der bisherige Verlauf bleiben erhalten.
+  Eine vollständige personenbezogene Datenlöschung ist das nicht.
+- Lokal die obsolete Kopplung im Setup entfernen. Die lokale Entfernung
+  ist nicht automatisch ein erfolgreicher serverseitiger Widerruf; beide
+  Seiten überprüfen. Bei Deinstallation siehe [Setup](graphical-setup.md).
+
+## 10. Wenn etwas nicht funktioniert
+
+Prüfe in der Übersicht des Setup-Tools Linux-Konto, Dienststatus und
+Sperrmodus. Auf der Kommandozeile als Administrator:
+
+    systemctl list-units 'screentime-client*' --all
+    journalctl -u 'screentime-client*' -n 50 --no-pager
+    apt-cache policy screentime-client
+
+Die Zeile beim Dienststart nennt die effektive Sperrdurchsetzung:
+`enforcement=on` bzw. `off (dry-run)`. Der reine Dienststatus sagt
+noch nichts über die physische Sperre. Diagnosebericht bzw. ausgewählte
+Logzeilen für Support nutzen; keine Schlüssel, Codes oder Passwörter weitergeben.
+Bei fehlender GNOME-Anzeige siehe [GNOME-Integration](gnome-lock-display.md).
+
+[Dokumentationsübersicht](README.md)

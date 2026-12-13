@@ -1,0 +1,96 @@
+# Getting started with Zeitfarm
+
+Baseline: 0.7.2-13, December 2026. [Ausführliche deutsche Anleitung](user-guide.de.md).
+This is a family-testing release, not a certified tamper-proof parental
+control system. You need an existing parent login provided by the operator
+(no public self-registration), an ordinary non-admin account for each
+child on Debian 13/GNOME 48, and independent administrator access.
+
+## First sign-in and phone app
+
+Visit https://zeitfarm.de/app/ (or your own HTTPS portal), sign in, choose
+your language in Settings and create your family in My family if needed.
+Add a child now or during device pairing. Each account starts at zero.
+
+On iPhone/iPad, open the portal in Safari, use Share (possibly under the
+menu), Add to Home Screen, Open as Web App if offered, and Add. Open the
+new icon and sign in again if required. On Android/Chrome, use Add to Home
+screen or Install app if offered. The current manifest provides standalone
+display; service-worker caching, offline bookings and parent push are absent.
+
+For Face ID, long-press the installed icon and check whether iOS actually
+offers Require Face ID for that web app. If offered, enable and test it,
+including access through Safari. Apple documents locking apps generally,
+not universal PWA support. If absent, Zeitfarm currently has no biometric
+app gate or passkey login. Use a protected parent phone with a private device
+passcode, do not hand an unlocked authenticated phone to a child, and sign
+out when needed. Password autofill biometrics do not protect an existing
+session. See [Apple's app-lock guide](https://support.apple.com/guide/iphone/iph00f208d05/ios)
+and [web-app limitations](https://intercom.help/progressier/en/articles/11649686-can-you-use-require-face-id-to-limit-access-to-an-installed-pwa-on-ios).
+
+## Install and pair
+
+On the child's Debian 13 computer, [configure APT](setup.md#1-package-repository)
+if needed, then install `sudo apt install screentime-setup`. Open Zeitfarm
+Setup as a desktop user, authenticate as administrator, choose the child's
+existing Linux login and activation mode. Connect only leaves the service
+stopped; activate screen time limits now enables locking and starts the
+service; test mode charges actual credit but does not lock. Leave the GNOME
+display enabled unless unwanted.
+
+Start pairing and compare the prominent six-digit code on the computer with
+the parent page opened via the QR code. Alternatively enter that code under
+Devices / Connect a new computer. Choose or create the child, optionally
+select the existing physical device, compare and confirm. Check the setup
+result: service active and locking configured, not test mode. The request
+expires after ten minutes; stopping the local wait is not server-side
+revocation.
+
+For SSH/headless enrollment, install only screentime-client:
+
+    sudo apt install screentime-client
+    sudo screentime-pair --qr --user johan --start --enforce
+
+Open the printed HTTPS URL on the parent's own device and compare the code.
+Or issue a long enrollment code for a device/child in Devices and use:
+
+    sudo screentime-pair --user johan --start --enforce
+
+The long code is prompted without echo and expires after fifteen minutes.
+Without --start the service remains stopped; without --enforce the CLI
+configures test mode. --no-gnome opts out of the display; --url selects a
+self-hosted portal. GNOME settings are applied for the specified login,
+including offline accounts; actual extension loading may need a new login.
+
+## Test, then use
+
+Keep independent administrator access. Test a zero-credit login, add five
+minutes and press Book, authenticate normally on the child's computer,
+wait for warnings and actual locking, then grant time again. Test pause,
+resume, unlimited mode and returning to limited use. The portal does not
+automatically unlock a device. A running service is not proof of enforcement.
+
+In the overview combine +/- five, fifteen or thirty minutes and Book;
+Discard clears an unbooked draft. Reset requires confirmation and leaves
+history. Suspend usage preserves credit; adding credit does not resume a
+pause. Unlimited preserves paid credit, and suspension still wins. Use the
+same child for every computer: simultaneous sessions consume the shared
+budget. No nightly reset or automatic refill.
+
+Changes that withdraw existing grants may be pending until devices return
+them or their deadlines expire. Offline devices cannot obtain new grants.
+The normal 15-minute block may have up to 20 minutes remaining after a
+renewal; free blocks are capped at five minutes plus renewal overlap.
+The countdown is an estimate; stale/unavailable data are marked. Do not
+book the same credit again if a response was lost: retry the same request
+or check the balance. Unused time can be corrected after reconnect.
+
+Under Devices revoke only the intended child's access to a shared machine.
+My family allows permanent child retirement with explicit confirmation;
+failed revocations are retryable, and history and Linux accounts remain.
+It is not data erasure. In Setup, edit the existing pairing to change
+activation mode or remove it locally; verify server revocation separately.
+For diagnostics use the status overview and
+`journalctl -u 'screentime-client*' -n 50 --no-pager`. Never share private
+keys or pairing codes. See [graphical setup](graphical-setup.md) and
+[GNOME display](gnome-lock-display.md) for troubleshooting.

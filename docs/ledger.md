@@ -1,199 +1,150 @@
-# The time account
+# The time account and persisted data
 
-`src/screentime/store.py` implements DESIGN §4 and §5: an append-only ledger,
-leases that reserve seconds before they are spent, and idempotent operations.
-It contains no MQTT, no logind and no clock of its own — time, identity and the
-session all arrive as arguments. That is what makes it testable, and it is why
-it can be finished while Gate 0.1 is still open: whoever ends up enforcing the
-lock, the arithmetic underneath does not change.
+Current implementation: Store schema **8** (0.7.2-12 and later).
+Source of truth: [store.py](../src/screentime/store.py), accounts.py,
+protocol.py, usage_journal.py and their regression tests. The Django
+database does not contain a second credit balance.
 
-This document explains the model and the reasoning, not the API; the docstrings
-have that, and `tests/test_store.py` has the behaviour in executable form.
+## Schema and migrations
 
-## Balance is derived, never stored
+SQLite foreign keys, BEGIN IMMEDIATE for mutations, busy timeout and
+transactional migrations controlled by PRAGMA user_version. See MIGRATIONS
+in store.py for exact SQL and constraints.
+
+| Migration | Changes |
+| --- | --- |
+| 1 | children, devices, device_children, ledger, leases, commands; append-only ledger triggers |
+| 2 | leases.chunk_seconds (original policy block, default 900) |
+| 3 | policy(child_id, chunk_seconds) |
+| 4 | leases.opened_boottime, backfilled from deadline minus reservation |
+| 5 | live_adjustments, unique pending action per child |
+| 6 | metered_leases, durable final usage and refund eligibility |
+| 7 | children.unlimited, leases.free_usage |
+| 8 | children.retired, permanent authority refusal |
+
+| Table | Persisted fields and purpose |
+| --- | --- |
+| children | child_id PK, display_name, blocked, rule_version (not used for fencing), unlimited, retired |
+| devices | device_id PK, display_name |
+| device_children | composite PK (device_id, child_id), authorization |
+| ledger | entry_id PK, child_id, signed nonzero integer seconds, reason, recorded_at, optional lease_id; update/delete prohibited by triggers |
+| leases | lease_id PK, child_id, device_id, session, reserved_seconds, deadline_boottime, state (open/settled), opened_at, settled_seconds, chunk_seconds, opened_boottime, free_usage |
+| commands | operation_id PK, serialized argument fingerprint and result |
+| policy | child_id PK, chunk_seconds |
+| live_adjustments | operation_id PK, child_id, action, requested_at, completed_at, applied_seconds |
+| metered_leases | lease_id PK/FK, refund_allowed, final_used |
+
+Budget amounts are integers; time coordinates are floating-point seconds.
+There is one open grant per device within a child's account, checked by the
+store/keeper; distinct devices may hold simultaneous grants against the
+same balance. Session labels are not a cryptographic fencing token.
+
+## Balance and displayed remainder
 
 ```
-credited  = sum of the ledger's positive rows          (everything ever given)
-spent     = minus the sum of its negative rows         (everything ever booked)
+credited  = sum(positive ledger seconds without lease_id)
+spent     = sum(-seconds where seconds < 0 OR lease_id IS NOT NULL)
 balance   = credited - spent
-available = balance - sum(leases.reserved_seconds where open)
+reserved  = sum(reserved_seconds of open paid leases)
+available = balance - reserved
+left      = available + sum(remaining of open paid leases)
 ```
 
-A stored balance would be a second source of truth for the same number. Two
-copies of a number eventually disagree, and the disagreement surfaces at the
-worst moment — after a crash, during a migration, in a support question nobody
-can answer. `Balance` is computed on every read and carries `credited`, `spent`,
-`reserved` and `available` separately, because §4 requires parents to see the
-difference.
+A positive correction linked to a lease reduces spent, not parent credit.
+Negative parent adjustments also contribute to spent. Free leases reserve
+permission but do not reserve paid credit. Store.left truncates to integer
+seconds; the parent snapshot clamps negative displayed time to zero.
+The browser extrapolates only from server-provided paid lease durations.
+Ledger and commands are not pruned automatically.
 
-`credited` and `spent` are **totals, not net figures.** A single net number
-answers none of the questions a parent asks: it cannot say how much was given
-(it shrinks with every block) and it cannot say how much was used (it is zero
-whenever nothing is reserved). Both were read as if they were net, and the
-result was ``show`` printing a "given" that fell by a quarter of an hour every
-quarter of an hour, and a "used" that stayed at zero through a whole evening of
-gaming. Totals cannot drift like that.
+## Grants, renewal, expiry
 
-`available` is the reservable figure, and it moves in steps: a running block is
-reserved whole, so free credit drops by a block at its start and then not at all
-until the next renewal. The figure that ticks is `Store.left()`:
+The server chooses the length, default 900 s, per-child policy in multiples
+of 300 s at the policy interface; the client cannot name a length.
+A final short grant is possible. Renewal begins at one third of the original
+block remaining and extends both the reservation and deadline; an offline
+remaining window can therefore be up to 4/3 of the block (20 minutes for
+the normal 15-minute block). Longer paid policies increase this window.
+Free grants cap the block at 300 seconds, plus the same renewal overlap.
 
-```
-left = available + sum(remaining of every open lease)
-```
+CLOCK_BOOTTIME includes suspend and bounds offline authorization.
+CLOCK_MONOTONIC measures awake usage in the durable client meter.
+A lease deadline and its original start are on the authority's boot clock;
+ISO timestamps are for history. A server process restart on the same boot
+sweeps lapsed leases and keeps valid ones. A full host reboot or restoration
+from another boot is not protected by a complete server boot-ID/fencing
+protocol. Do not restore live leases as though the clocks were comparable.
+A clean metered client does not reuse an old lease after restarting.
 
-Both are right, for different questions. `available` answers "may another block
-start?"; `left` answers "how much time does the child have?" — and only `left`
-is worth showing a parent, because a number that is constant for fifteen minutes
-reads as broken.
+## Settlement and durable usage
 
-`opened_boottime` (schema 4) is what makes the second half of that sum possible;
-before it, a running block had a deadline but no start, so nothing could say how
-much of it was gone. The migration backfills it as `deadline - reserved`, the
-invariant every writer has kept. `Store.lease_problems()` states that invariant
-as a check, because a row that breaks it consumed time it never booked, and the
-resulting ledger looks entirely plausible.
+Legacy goodbye/return settles an existing grant, bounded by the reservation;
+expiry conservatively charges all paid seconds. A new metered lease is
+negotiated through durable_usage / metered. The client checkpoints usage
+about every five awake seconds and finalizes an irrevocable local report
+before transmission. Its root-owned SQLite outbox is in
+/var/lib/screentime-client/<sha256(child + NUL + device)>.db, mode 0600,
+directory 0700, with a separate exclusive lock. Table reports: lease PK,
+used, reserved, mono, boot, final. An active checkpoint is not permission.
+Same-boot crash recovery includes elapsed awake time conservatively; an
+unclean reboot charges the last confirmed reservation. Acknowledged final
+reports are removed locally. Do not delete the outbox on upgrade.
 
-## Integer seconds
+The server checks child/device binding and metered eligibility, records
+one final_used value and acknowledges after commit. A late authenticated
+final report can correct a provisional charge via an append-only positive
+entry; reset cancels refund rights of older leases. Free leases settle
+zero paid seconds. No legacy grant acquires refund rights retroactively.
 
-`seconds` is `INTEGER NOT NULL CHECK (seconds <> 0)`. Floats are refused at the
-API boundary. Rounding drift in a budget turns into an argument about a
-minute, and there is no reason to accept that.
+## Parent operations
 
-## The ledger is history
+Positive bookings, debits and resets are idempotent by operation ID; a
+different fingerprint with the same ID is refused. Balance edits are
+bounded at zero. Pause and credit are independent. In MQTT mode an
+active paid debit/reset or mode change, and suspension, use a durable
+live_adjustments barrier where applicable: deny new grants, ask for return,
+settle or await deadlines, then finish the action. Pause blocks immediately
+at the authority, not necessarily instantly on an offline screen.
+A paid-balance edit during free usage need not withdraw free reservations.
+An in-progress action must not be interpreted as already enforced.
+Legacy privileged MQTT revoke is different: it conservatively settles
+open grants and sends a lock; use the web barrier for normal management.
 
-Triggers refuse `UPDATE` and `DELETE` on `ledger`. A correction is a new row
-with its own reason, not an edit. This costs a little convenience in a repair
-script and buys the property that any past state can be recomputed.
+Unlimited is a boolean, never a negative balance or infinite lease.
+Each lease's free_usage flag fixes its accounting class. Pause takes
+priority. Retirement is permanent (blocked and not eligible for unlimited),
+removes all device bindings, refuses new grants and new registration,
+and preserves history. Existing permissions end through return or expiry.
+The portal's retiring flag keeps incomplete revocations retryable.
 
-Spending never appears as a negative credit: `credit()` is for granting time
-and for corrections; consumption is booked by settling a lease. The distinction
-matters because "the parent gave 30 minutes" and "30 minutes were used" are
-different events with different reasons in any later review.
+## Web identity database (migration 0006)
 
-## Leases
+Django/PostgreSQL in deployment, SQLite for isolated tests. See
+[models.py](../web/portal/models.py) and portal/migrations.
 
-A lease reserves seconds up front and settles once.
+| Model | Purpose |
+| --- | --- |
+| Family, ParentMembership | family identity and scoped Django user membership |
+| ChildAccount | family, name, globally unique ledger_child_id, retiring, retired |
+| ParentPreference | per-user language |
+| Device | family, name, unique public_id, retired; derived zf-dev- identity |
+| DeviceAccess | device/child unique pair, credential UUID (zf-pair- principal), code_hash, expires_at, csr_hash, issued_at, revoked, revocation_confirmed |
+| PairRequest | public_id, token_hash, csr_hash, hostname, login, six-digit code, expires_at, last_poll, access, credential, rejected |
+| PairRate | hashed rate-limit key, window, count |
 
-| State | Meaning |
-|---|---|
-| `open` | seconds reserved, session may use them, counted as unavailable |
-| `settled` | consumption booked, `settled_seconds` holds the final figure |
+Django users and sessions are separate from device credentials. The web
+authority's trusted mTLS RPC is not accessible to ordinary clients.
+Retired portal objects remain as tombstones; no personal-data erasure API.
+See [wire.md](wire.md), [child retirement](child-retirement.md) and
+[device pairing](device-pair.md).
 
-There is no third state, and no intermediate state a crash could leave behind:
-the settlement and the balance it changes are one transaction, so either both
-happened or neither did.
+## Backup and upgrade
 
-`settle_lease()` clamps the reported consumption to `[0, reserved]`. A client
-that reports more than it reserved does not get to spend more, and a negative
-figure is nonsense — both are refused by clamping rather than by trusting the
-client's arithmetic.
-
-`charge_unclear()` settles a lease by charging **all** of it. §5 is explicit:
-no silent refund on a timeout. Disconnecting must never be cheaper than
-staying connected, so the conservative reading is the only safe one.
-
-## Idempotency
-
-Every mutation takes a caller-chosen `operation_id`. The `commands` table keeps
-the arguments' fingerprint and the result, all written in the same transaction
-as the effect. Consequences:
-
-- Repeating an operation returns the first result and changes nothing.
-- Reusing an id with different arguments raises `ReusedOperationId` instead of
-  silently overwriting — a retry and a bug look identical otherwise.
-- A **refused** operation leaves no `commands` row, so its id is free. Without
-  this, a lease refused for lack of funds would stay refused after the parent
-  added credit, because the retry would replay the stored refusal.
-
-## Concurrency
-
-`BEGIN IMMEDIATE` takes the write lock at the start of the transaction, so two
-writers cannot both read a balance and then both reserve against it. With
-`busy_timeout` set, contention waits instead of failing. The test
-`test_two_concurrent_grants_cannot_overdraw` starts four writers against a
-100-second balance with 60-second requests and asserts that exactly one
-succeeds.
-
-## Prices and deadlines
-
-`deadline_boottime` is stored as a float (`CLOCK_BOOTTIME` seconds), because it
-is compared against a clock, not against a budget. The *amount* is integer
-seconds; the *instant* is not.
-
-`expired()` only reports; it never settles anything. Deciding what an expired
-lease means — charge it, revoke it, write it off — belongs to the caller, and
-that decision deserves to be visible in one place rather than implied by a
-background sweep.
-
-## The handshake (protocol.py)
-
-`LeaseKeeper` is the state machine above the store: grant, renew, lapse,
-settle, revoke. TTL is 60 seconds, as decided; it is a parameter, not a
-constant in the logic, so replacing the guess with a measurement is a
-one-line change once the probe has numbers.
-
-**Renewing reserves.** A renewal adds 60 seconds to `reserved_seconds` *and*
-moves the deadline by the same amount. Extending the deadline alone would let
-a client hold one minute and consume two, and "what is allowed" would depend
-on when you looked. The invariant is therefore: `reserved_seconds` equals the
-width of `[opened_at, deadline_boottime]`, which is checked by
-`test_the_reservation_always_covers_the_whole_window` and bounds settlement to
-something a client cannot inflate.
-
-**Deadlines use `CLOCK_BOOTTIME`.** `MONOTONIC` stops while the machine sleeps,
-so a laptop suspended for an hour would come back with its deadline untouched —
-an hour of screen time for free. `REALTIME` can be moved, by the user or by
-NTP. `test_a_monotonic_deadline_would_have_given_the_suspend_away_for_free`
-keeps the counter-example visible.
-
-**One live lease per device.** Enforced by the store, not by convention: a
-second open lease on the same device is a `LeaseConflict`. Without it, a client
-that crashed could simply ask for a fresh lease and spend its old reservation
-alongside the new one.
-
-**A restart costs what it owes.** A client that comes back immediately gets
-`lock`, not a new lease: its old reservation may well have been spent, and
-refunding it silently is the same as granting free time. It can resume once
-the old lease lapses and is swept.
-
-**A server restart is not a session end.** `recover()` settles only what is
-already past its deadline; leases still inside their window stay open and
-their clients keep renewing.
-
-**Granted time outlives the connection (ADR 0003).** A valid lease is used with
-no network at all; only new chunks need the broker. The chunk is 15 minutes, so
-a lost connection costs at most the remainder of one, and a child cannot obtain
-a second one offline. Online revocation stays immediate, which is why the two
-mechanisms can coexist: the network is not required to *enforce*, only to
-*authorise*.
-
-**The block length is the parent's (ADR 0004, ADR 0005).** A grant is a whole
-number of five-minute blocks, carried on the lease itself; renewal continues
-at the length the lease was granted with. The length is not a heartbeat
-argument: the client asks for time, and the server reads the parent's policy
-for that child (schema 3, `policy.chunk_seconds`, default 15 minutes). The default is 15 minutes, and it is a
-default and not a ceiling: a parent who grants two hours for a train ride is
-granting two hours the child really has, offline included.
-
-**The last chunk is short.** `_chunk()` grants `min(ttl, available)`, so a
-budget of 12 minutes buys a 12-minute lease instead of a refusal.
-
-**Revocation is immediate.** Blocking a child settles every open lease at
-once, charging in full. Refusing only new leases would leave up to a minute of
-running session after the button was pressed.
-
-## What this does not do yet
-
-- No `commands` retention policy. Rows accumulate; a few hundred bytes per
-  operation, so this is a problem in years, not weeks. It needs a rule before
-  release: keep long enough to cover any plausible retry, then prune.
-- No session binding enforcement. `session` is recorded, not checked; §5's
-  "one active device binding per child" is a policy of the caller.
-- No `rule_version` behaviour. The column exists, nothing reads it.
-- No transport. `protocol.py` is a state machine with function calls; MQTT
-  (§5) is a later layer that must not change its semantics.
-- The module ships inside `screentime-probe` for now because the probe package
-  is the only one that exists. It is inert there: nothing imports it except the
-  tests. §9 splits the source into `screentime-common`, `-server` and
-  `-client`; the file will move then.
+Upgrade the authority before web and clients. Back up the SQLite database
+using the SQLite backup API (not a raw copy of a live WAL database), the
+PostgreSQL identity database, CA/ACL material and protected configuration.
+Keep them access restricted. Test restoration with no outstanding grants
+or a documented conservative recovery procedure; never run two authorities.
+Server startup migrates automatically; the web package attempts migrations
+as screentimeapp. Downgrades after schema 8 / portal 0006 are not automatic.
+See [setup](setup.md) and [web deployment](../web/deployment.md).

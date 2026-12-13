@@ -1,116 +1,161 @@
-# The message format
+# MQTT protocol v1 and trusted web RPC
 
-Protocol version 1.  Everything here is implemented in `src/screentime/wire.py`
-and exercised by `tests/test_wire.py`, `tests/test_server.py` and
-`tests/test_client.py`.
+Baseline 0.7.2-13. Contract: wire.py, server.py, client.py, client_runtime.py,
+protocol.py, accounts.py and web_rpc.py in src/screentime. Version is still
+1; optional fields and additional types were introduced incrementally.
+Upgrade the authority first, then web and clients. Old clients do not
+understand every new control or denial message.
 
-## Topics
+## Topics and trust
 
 ```
-screentime/v1/<child>/<device>/up     client  -> server   requests
-screentime/v1/<child>/<device>/down   server  -> client   leases
-screentime/v1/<child>/state           server  -> home     retained account state
-screentime/v1/<child>/cmd             home    -> server   commands
-screentime/v1/<child>/ack             server  -> home     command results
+screentime/v1/<child>/<device>/up     device -> authority
+screentime/v1/<child>/<device>/down   authority -> device
+screentime/v1/<child>/state           retained legacy/admin state
+screentime/v1/<child>/cmd             privileged legacy commands
+screentime/v1/<child>/ack             privileged legacy results
+screentime/web/v1/request/<hex32>      Django service -> authority
+screentime/web/v1/reply/<hex32>        authority -> Django service
 ```
 
-The version is in the topic *and* in the body; an old client must be visibly
-wrong, not subtly wrong.  A broker ACL binds each machine's certificate to its
-own `<child>/<device>` subtree, so a device can only speak for itself.
+Mutual TLS and broker ACLs bind a certificate principal to its exact
+device/child pair. Devices cannot read siblings or write commands, retained
+state or web RPC. The parent browser communicates only via HTTPS with Django.
+The old Home Assistant ACL/command surface is compatibility, not the current
+frontend. No MQTT secret is sent to the browser.
 
-## Envelope
+## Envelope and timing
+
+Every device/legacy message has v=1, type and nonempty string id.
+The topic identifies child/device. Correlation IDs bind replies to requests;
+idempotent mutations persist operation fingerprints/results. Not every
+read-only message or heartbeat is a stored mutation. Validation includes
+type/allowed direction and type-specific checks in handlers.
 
 ```json
-{"v": 1, "type": "beat", "id": "laptop/beat/7", "session": "4"}
+{"v":1,"type":"hello","id":"pc/hello/run-1","session":"4","lease":null,"durable_usage":true}
 ```
 
-* `v` — protocol version, integer, must be `1`.
-* `type` — one of the names below.
-* `id` — the *operation id*.  A retry repeats it; the server answers from its
-  command log instead of granting twice.
+Durations cross the wire; the client computes its own CLOCK_BOOTTIME deadline
+from the received remaining_s. Continued/time-up replies must not extend
+an existing deadline. Do not equate this with a fully replay-/boot-epoch-safe
+fencing protocol. Wall timestamps such as updated_at are display/history only.
 
-## Deadlines are durations
+## Device messages
 
-No message carries a timestamp that means anything on the other side.  A lease
-says how long it has left, and each side counts with its own `CLOCK_BOOTTIME`:
+All fields below are in addition to the envelope. Optional fields are
+marked with ?; the code handles legacy variants.
 
-```json
-{"v":1,"type":"lease","id":"laptop/beat/7","action":"granted",
- "lease":"ada@laptop/2026-12-07T08:00:00Z",
- "granted_s":900,"remaining_s":900,"chunk_s":900,"available_s":14100}
-```
-
-Server and client clocks differ, time zones differ, NTP jumps; a duration does
-not care.
-
-## Client to server
-
-| type | fields | meaning |
+| Up type | Fields | Meaning |
 | --- | --- | --- |
-| `hello` | `session` | a session just started, give me time |
-| `beat` | `session`, `lease` | still running, renew if needed |
-| `bye` | `session`, `lease`, `used_s` | clean end, here is what I used |
+| hello | session?, lease?, durable_usage? | request new grant |
+| beat | session?, lease, durable_usage? | renew/check existing grant |
+| bye | session?, lease, used_s | legacy clean close |
+| usage/final | lease, used_s | irrevocably finalized durable consumption, retry until ACK |
+| lease/returned | operation, lease, used_s | return in response to a withdrawal barrier |
+| access/check | none | read-only eligibility check; never a grant |
 
-A client never sends a length, a chunk size, a balance or a child name.  The
-topic carries identity; the server carries policy (ADR 0005).
-
-## Server to client
-
-```json
-{"type":"lease","action":"granted|renewed|continued|lock", ...}
-```
-
-* `granted` — a new lease; `remaining_s` is what it is worth.
-* `renewed` — the same lease, extended; `remaining_s` is the total left.
-* `continued` — nothing to do yet; keep the deadline you have.
-* `lock` — no time (or a revocation): end the session now.
-
-`lock` also arrives unprompted, on `<child>/<device>/down`, when a parent
-revokes.  That is the one message the client must handle outside its heartbeat
-rhythm, so the screen goes dark when the button is pressed and not up to a
-renewal interval later.
-
-## Home to server
-
-| type | fields | meaning |
+| Down type | Fields | Meaning |
 | --- | --- | --- |
-| `policy/set` | `chunk_s` | length of one grant, multiple of 300 |
-| `revoke` | `reason` | end the session now, refuse new time until lifted |
-| `unblock` | — | lift a revocation |
+| lease | action, lease, granted_s, remaining_s, chunk_s, available_s, metered?, unlimited?, reason? | lease reply or refusal |
+| usage/ack | lease, used_s | committed final report, including retry |
+| lease/return | operation, lease, session?, action | withdraw old grant for parent adjustment |
+| control/done | operation, blocked, left_s | adjustment completed |
+| credit/changed | credited_s, left_s, blocked, resumed, unlimited, mode_changed? | advisory change; wake/recheck only |
+| access/status | possible, reason | correlated read-only eligibility reply |
 
-`revoke` is deliberately sticky: settling the current lease alone would be
-followed by a fresh grant a second later, because the budget is untouched.
+The server chooses grant length and amount. granted_s is cumulative
+reservation for the lease, not an extra increment on each reply;
+remaining_s is the relative remaining window. chunk_s is the lease's policy
+block, available_s is unreserved credit. Lease actions: granted, renewed,
+continued, lock. A lock with an existing valid remainder and reason time_up
+can mean no further renewal; it does not mint time or necessarily end the
+remaining grant early. An unconditional lock has null lease and zero duration.
+Unsolicited lock is used by legacy revoke. Denial reasons: no_credit, time_up,
+paused, pending, not_authorised, no_grant.
 
-## Server to home
+durable_usage=true negotiates a metered lease on new grants; metered=true
+confirms support. usage/final is persisted before send and retried until
+usage/ack. An old lease cannot become metered retroactively. A free lease
+is signalled with unlimited=true; the accounting flag is immutable for that
+lease. Free grants remain finite (see ledger). Positive access/status and
+credit/changed never unlock or grant permission.
 
-`state`, retained:
+Return actions are pause, reset, signed negative minutes, unlimited, limited.
+The barrier refuses new grants until previous permissions settle or expire.
+A metered grant is settled with usage/final rather than trusting a legacy
+return as a final report. Control messages and credit hints are non-retained.
+On reconnect a positive eligibility answer allows a short fresh HELLO
+attempt; an actual grant is still required.
+
+## Legacy privileged commands and state
+
+| Type | Fields |
+| --- | --- |
+| policy/set | chunk_s (integer multiple of 300, at least 300) |
+| revoke | reason? (sticky block; conservative settlement) |
+| unblock | none |
+| ack | ok, error? |
+
+Legacy revoke is not the normal balance-preserving web pause.
+Retained state includes child, credited_s, reserved_s, available_s, chunk_s,
+blocked, unlimited, pending_action, lease (first open lease's device,
+remaining_s, reserved_s or null), updated_at. It is not a full inventory
+of simultaneous devices or proof of online presence. Use a fresh web
+snapshot for the parent UI.
+
+## Trusted web RPC
+
+Enabled by web_commands=true in server.toml; dedicated service certificate.
+Each non-retained request uses a random 32-character lower-case hexadecimal
+correlation topic. The service subscribes and waits for SUBACK before sending,
+with message expiry and a bounded request timeout (default 5 s).
 
 ```json
-{"v":1,"type":"state","id":"state/ada/1000",
- "child":"ada","credited_s":14400,"reserved_s":900,"available_s":13500,
- "chunk_s":900,"blocked":false,
- "lease":{"device":"laptop","remaining_s":880,"reserved_s":900},
- "updated_at":"2026-12-07T08:00:00Z"}
+{"v":1,"method":"adjust","child":"zf-example","operation":"web/1/1/request-uuid","action":"+15","expected":null}
 ```
 
-`credited_s` is everything ever given to this child, not what is left: it does
-not fall when a block is spent.  `reserved_s` is bound by open leases and
-`available_s = credited_s - spent - reserved_s`, where the spent part is the
-ledger's negative rows.  Until 0.4.7 `credited_s` was the net figure; a
-dashboard that subtracted a block from it double-counted, and one that labelled
-it "total given" showed a number that shrank all evening.
+| Method | Fields beyond v, method, child |
+| --- | --- |
+| snapshot | none |
+| ensure | name |
+| register_device | device, name, principal |
+| revoke_device | device, principal |
+| retire_child | none |
+| adjust | operation (web/ prefix, max 200 chars), action, expected? |
 
-Retained so a restarted dashboard learns the current state without waiting for
-something to happen.  `updated_at` is for humans; it decides nothing.
+adjust accepts signed minutes in multiples of five up to 1440 absolute,
+reset (confirmed expected seconds), pause, resume, unlimited and limited.
+Results are JSON objects wrapped in {v:1, ok:true, data:...}; errors use
+{v:1, ok:false, error:...}. Errors include adjustment_pending,
+open_reservations, balance_changed, not_found, refused, unavailable.
+A timeout is not proof that the action failed; retry the same operation ID.
 
-`ack`, per command: `{"ok": true}` or `{"ok": false, "error": "..."}`.
+snapshot includes left_seconds, available_seconds, lease_remaining_ms
+(paid only), left_minutes, hours, minutes, seconds, blocked, unlimited,
+live_controls, pending_action, has_open_leases, has_provisional_usage,
+devices (id/name/reserved), entries (seconds/reason/recorded_at; recent
+history). The web browser estimates remaining credit from these relative
+durations and stops treating stale data as live.
+
+## HTTPS enrollment
+
+See [device-pair.md](device-pair.md). Classic POST /api/v1/pair/ carries
+code and csr. QR POST /api/v1/device-pair/start/ carries token_hash, csr_hash,
+hostname and login; returns id, code, expires_in, interval. Poll POST
+/api/v1/device-pair/poll/ carries the device token as code and the exact csr.
+The public UUID/six-digit code are not certificate bearer secrets. A successful
+redeem/poll returns v, child, device, principal, host, port, certificate, ca;
+the private key stays local. Paths are relative to the portal mount.
+Django authenticates and scopes parent approval separately.
 
 ## Failure behaviour
 
-* **Malformed or foreign version** — dropped with a log line; never an exception
-  in the message loop.
-* **No answer** — the client keeps its local deadline and retries the same
-  operation id every 30 s.  Silence is not a refusal.
-* **Deadline passed** — the client locks, without asking (that is the train).
-* **Server restarted** — it settles leases past their deadline at startup and
-  keeps the rest; clients renew into the same lease.
+Malformed messages are rejected by envelope/handler checks. No reply
+does not extend a deadline. An enforcing client without a grant has a
+short initial admission grace (3 s); denial persists across observed
+session transitions, with read-only checks and bounded re-locking.
+Idle negative eligibility checks back off to 30–35 s, while fresh hints
+wake checks. Test mode does not lock. Existing offline grants end locally
+at their deadline. See [client runtime](client-runtime.md) and [ledger](ledger.md)
+for recovery, timing and known enforcement/fencing limitations.

@@ -1,41 +1,39 @@
-# Documentation
+# Zeitfarm documentation
 
-Start with the [project README](../README.md) and the [parent portal guide](../web/README.md).
-The manual [setup checklist](setup.md) and some other guides describe earlier
-development stages; check the current changelog before using them on a live system.
+Current baseline: 0.7.2-13 (13 December 2026). Check the installed version
+and the [changelog](../debian/changelog). Implementation and tests, not old
+design proposals, are the final reference for behaviour.
 
-## Setting up
+## Parents and desktop administrators
 
-- [setup.md](setup.md) — repository, broker, certificates, server, first
-  account, client, and what usually breaks.
-- [../web/README.md](../web/README.md) — standalone parent web interface (development preview).
+- [Erste Schritte und Alltag (Deutsch)](user-guide.de.md)
+- [Getting started (English)](user-guide.md)
+- [Graphical setup, editing and removal](graphical-setup.md)
+- [Device-initiated pairing](device-pair.md)
+- [GNOME lock-screen information](gnome-lock-display.md)
+- [Unlimited use](unlimited.md) and [removing a child](child-retirement.md)
 
-## How it works
+## Server operators
 
-- [deployment.md](deployment.md) — the deployment as a whole, and the
-  alternatives that were not chosen.
-- [client-runtime.md](client-runtime.md) — event-driven Linux client and rollout checks.
-- [desktop-i18n.md](desktop-i18n.md) — desktop language selection and acceptance tests.
-- [unlimited.md](unlimited.md) — per-child unlimited usage and mode changes.
-- [ledger.md](ledger.md) — the time account: credits, leases, idempotency.
-- [wire.md](wire.md) — topics, envelopes, and why deadlines travel as
-  durations.
-- [adr/](adr/) — every decision, with its rejected alternatives.
+- [Package installation and self-hosted setup](setup.md)
+- [Deployment architecture and trust boundaries](deployment.md)
+- [Django portal](../web/README.md) and [HTTPS deployment](../web/deployment.md)
+- [URL prefix deployment](portal-mount.md)
+- [AppArmor](server-apparmor.md), [profiling](server-profiling.md)
+- [OBS release process](../packaging/obs/README.md) (repository)
 
-## Measuring
+## Implementation and development
 
-- [server-apparmor.md](server-apparmor.md) — authority confinement, initially in complain mode.
+- [Current design (German)](../DESIGN.md)
+- [Ledger schema 8 and accounting](ledger.md)
+- [MQTT v1 device protocol and trusted web RPC](wire.md)
+- [Client runtime](client-runtime.md), [desktop localization](desktop-i18n.md)
+- [Probe service](service.md), [record schema](probe-format.md)
+- [Architecture decision records](adr/) — dated decisions, not deployment instructions.
+- [Early probe findings](probe-findings.md) and [original enforcement test plan](testplan-0.1.md)
+  — historical evidence and still-useful test cases, not a passed acceptance gate.
 
-- [server-profiling.md](server-profiling.md) — aggregate live timings and isolated synthetic server benchmark.
-
-- [service.md](service.md) — running the probe as a systemd service.
-- [probe-format.md](probe-format.md) — the JSON Lines record schema.
-- [probe-findings.md](probe-findings.md) — what the probe runs showed.
-
-## Working on it
-
-- [testplan-0.1.md](testplan-0.1.md) — the Gate 0.1 checklist for a test VM.
-
-The specification is [../DESIGN.md](../DESIGN.md) (German, draft). Both this
-index and the specification ship in the package, under
-`/usr/share/doc/screentime/`.
+Home Assistant is **not** required or supported as the parent frontend.
+[Historical integration note](home-assistant.md). No public self-registration,
+parent Web Push, native mobile application, application filtering or tamper-proof
+pre-login enforcement is claimed by this release.
