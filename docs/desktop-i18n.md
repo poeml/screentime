@@ -12,4 +12,5 @@ Each configured Linux user has an independent catalogue. The client reads LC_ALL
 - Test login after service start, missing user manager, unsupported language, network loss and a real expired balance. Confirm notifications do not change lock deadlines or usage.
 - Verify language lookup also works inside the hardened installed systemd service. This requires a real Debian/GNOME host; unit tests mock the locale lookup.
 
-Build validation: `msgfmt --check` is part of the Debian build. `PYTHONPATH=src:tests python3 -m unittest test_i18n` exercises the catalogue and per-user isolation when gettext is installed. No release version or OBS publication is implied by this change.
+Build validation: `msgfmt --check` is part of the Debian build. `PYTHONPATH=src:tests python3 -m unittest test_i18n` exercises the catalogue and per-user isolation when gettext is installed. The setup assistant uses the same gettext domain in its desktop user's
+language; the web portal uses its own Django catalogue and parent preference.

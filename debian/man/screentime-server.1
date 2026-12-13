@@ -1,4 +1,4 @@
-.TH SCREENTIME-SERVER 1 "December 2026" "screentime 0.2.0" "User Commands"
+.TH SCREENTIME-SERVER 1 "December 2026" "Zeitfarm" "User Commands"
 .SH NAME
 screentime-server \- keep the screen time account
 .SH SYNOPSIS
@@ -7,12 +7,14 @@ screentime-server \- keep the screen time account
 .SH DESCRIPTION
 .B screentime-server
 holds the ledger, answers the heartbeats of the clients, and applies the
-commands that come from home: set the length of one grant, revoke a child's
-time, lift a revocation.
+trusted web RPC (when enabled) for parent adjustments, provisioning and
+retirement, plus legacy privileged MQTT policy/command messages.
 .PP
-Time is stored as an append-only ledger plus short-lived leases.  A lease
-reserves seconds before they are spent, so the balance is always derived and
-never stored twice.
+Time is stored as an append-only ledger plus leases. Paid leases reserve
+seconds before spending them; free leases preserve paid credit. The balance
+is derived. Durable final reports can correct conservative expiry charges.
+Schema 8 includes pending withdrawals, meter state, unlimited use and retired
+accounts. See the installed ledger and wire documentation.
 .PP
 The server never trusts a client with a number: the length of a grant is the
 parents' policy, kept in the database, and a request that arrives without a
@@ -28,10 +30,12 @@ Log at debug level.
 .SH FILES
 .TP
 .I /etc/screentime/server.toml
-Broker address, database path and the default grant length.
+Broker address, database path, default grant length, web_commands and
+metrics_interval.
 .TP
 .I /var/lib/screentime/ledger.db
-The SQLite database.
+The authoritative SQLite database. Startup migrates it; back up consistently
+before upgrade. Do not copy live leases across boot clocks.
 .SH SEE ALSO
 .BR screentime-client (1),
 .BR screentime-probe (1)

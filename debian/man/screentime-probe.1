@@ -1,4 +1,4 @@
-.TH SCREENTIME-PROBE 1 "December 2026" "screentime 0.1.0" "User Commands"
+.TH SCREENTIME-PROBE 1 "December 2026" "Zeitfarm" "User Commands"
 .SH NAME
 screentime-probe \- observe logind session state for the ScreenTime feasibility study
 .SH SYNOPSIS
@@ -17,7 +17,8 @@ and
 properties, together with the monotonic, boottime and realtime clocks and the
 kernel boot ID.
 .PP
-The probe only observes.  It installs no service, changes no PAM
+The probe only observes. The Debian package ships an optional systemd service
+which is not enabled or started automatically. The probe changes no PAM
 configuration, publishes nothing, and does not enforce anything.
 .PP
 Note that

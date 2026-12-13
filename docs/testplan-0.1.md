@@ -128,9 +128,9 @@ If C4/C5 show that PAM cannot reliably refuse the unlock:
 Only needed once the probe is meant to run unattended. Skip if the probe is
 started by hand.
 
-- [ ] `systemctl status screentime-probe` shows `active (running)` after
-      `apt install screentime-probe`, without a `systemctl start`.
-- [ ] `systemctl is-enabled screentime-probe` says `enabled`.
+- [ ] A fresh `apt install screentime-probe` does not start or enable it.
+- [ ] After explicitly running `systemctl enable --now screentime-probe`,
+      check `active (running)` and `enabled`.
 - [ ] A record appears in `/var/log/screentime-probe/probe-YYYYMMDD.jsonl`
       within a few seconds, mode 0640, one JSON object per line.
 - [ ] `systemctl restart screentime-probe` loses no data: the file keeps

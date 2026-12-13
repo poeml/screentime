@@ -8,7 +8,8 @@ but the meter does not call it periodically.
 
 The main asyncio thread owns the lease state. MQTT replies for earlier
 requests or sessions are ignored. The lease clock still uses CLOCK_BOOTTIME
-and a first grant must arrive within 30 seconds; an existing grant is not
+and real enforcement allows only a three-second initial unanswered grant
+attempt (30 seconds in test mode); an existing grant is not
 extended during an outage. Dry-run denial retries after 30 seconds without
 disconnecting. The desktop notification runs in a short-lived systemd unit
 under the selected UID, not by setreuid in the daemon. A failed notification
@@ -17,9 +18,11 @@ it is not proof of tamper-resistant GNOME enforcement.
 
 ## Upgrade and verification
 
-Install screentime and its Debian python3-dbus-next dependency, then restart
-the specific enabled client instance. Existing TOML, certificates, server
-protocol and ledger stay unchanged. No migration or re-pairing.
+Install/upgrade screentime-client with its matching screentime dependency.
+Upgrade the authority and web first, including schema 8 / portal 0006.
+The client package attempts to restart running instances; verify the actual
+instance and logs. Existing TOML and certificates remain; no re-pairing
+is needed merely for a package upgrade.
 
 Verify idle and active CPU/threads, no recurring loginctl execve, login,
 logout, lock/unlock, network loss and recovery, a restarted client in
@@ -36,7 +39,8 @@ system-manager policy; do not weaken the daemon sandbox to work around it.
 ## Desktop warning presentation (0.6.0-2)
 
 Normal status and earlier warnings use ordinary notifications. The final
-minute is sent as critical with a warning icon and save-work reminder.
+minute and the final pre-deadline warning can be critical, with save-work
+reminders; denial notices are transient and normal urgency.
 GNOME Shell ignores the requested expiration duration; critical banners
 are intended to remain until dismissed, but presentation is controlled by
 the desktop. The notification is not a live countdown or enforcement;
@@ -65,10 +69,10 @@ commits, the server sends lease/return for each outstanding reservation.
 A client invalidates the old lease and any pending reply before acknowledging
 lease/returned. For suspension or reset, the real-enforcement client waits
 until the monitored session is no longer chargeable; dry-run simulates this.
-For a debit it attempts an uninterrupted replacement grant with at most a
+For a debit or a usage-mode change it attempts an uninterrupted replacement grant with at most a
 three-second handoff, bounded by the previous local deadline. Without a
-replacement it requests a lock. Server settlement uses its own elapsed
-reservation as a floor. A lost acknowledgement is retried and an unreturned
+replacement it requests a lock. Legacy return settlement uses a conservative elapsed reservation floor;
+negotiated metered leases use the durable final report described below. A lost acknowledgement is retried and an unreturned
 reservation is conservatively charged at expiry, never released early.
 No new lease is granted across the barrier. Once all old reservations are
 settled, the requested debit or reset commits once; control/done wakes the
@@ -83,8 +87,7 @@ means the authority refuses new grants. Existing offline grants and the
 preexisting relative-deadline protocol are not proof of instant remote lock.
 Direct ledger administration and legacy privileged MQTT revoke semantics are
 not the new web control workflow; avoid concurrent administrative changes
-while a live adjustment is pending. Back up the ledger before the schema 5
-migration. Server startup migrates automatically; downgrade is not automatic.
+while a live adjustment is pending. Back up the ledger before migrations (current schema 8). Server startup migrates automatically; downgrade is not automatic.
 
 ## Entry notifications (0.7.0-2)
 
@@ -95,8 +98,8 @@ notification already showing the balance takes its place during entry.
 In the final minute the configured urgent warning takes precedence. The
 welcome is best effort, not permission to use a device without a lease.
 The snapshot is local remaining time plus unreserved account credit; other
-devices' outstanding reservations are not included. Notification language
-remains English until the client translation work. INFO lease logs put the
+devices' outstanding reservations are not included. Notification language is selected per desktop account (German/English;
+see desktop-i18n.md). Unlimited grants have a separate entry message. INFO lease logs put the
 usable total first and use compact durations; IDs and protocol details are
 at DEBUG level.
 
@@ -129,8 +132,8 @@ sent before asking for a fresh grant. A normal screen lock, user switch or
 shutdown also closes the metering interval. No sleep delay inhibitor is
 required for correctness. If offline, the report survives reboot and is
 retried every two seconds when the daemon can run. A new lease is withheld
-until the previous report is acknowledged. The normal thirty-second initial
-denial grace and the three-second live debit handoff are not new grants.
+until the previous report is acknowledged. The three-second initial admission grace in real enforcement and the
+three-second live debit/mode handoff are not new grants.
 
 The authority still conservatively charges an expired unreturned grant in
 full. For a negotiated metered lease, an authenticated final report can
@@ -156,8 +159,8 @@ balance; the correction appears on reconnect. A capped parent debit is not
 retroactively expanded by a later correction; explicit reset does cancel
 old refunds. Existing dry-run and GNOME lock limitations remain.
 
-Upgrade server and web first (back up the SQLite ledger before automatic
-schema 6 migration), then clients. Legacy clients continue the old settlement
+Upgrade server and web first (back up SQLite before migrations; current
+schema 8 includes the schema 6 durable accounting migration), then clients. Legacy clients continue the old settlement
 path; existing legacy grants retain their old semantics until closed.
 
 
@@ -199,7 +202,8 @@ an actual lease enables continued use. Credit pushes wake the eligibility
 check, not the desktop. Old/stale replies and failed network checks do not
 clear the latch. A normal valid grant clears it. No session is automatically
 unlocked. Upgrade the authority first: an old server cannot answer the new
-eligibility check. No ledger schema migration is required.
+eligibility check. This particular protocol addition did not itself require
+a schema migration.
 
 The client requests a transient normal-urgency, reason-specific notification on denial,
 without delaying the lock, at most once per 30 seconds. In real mode it
@@ -209,7 +213,7 @@ visibility on a GNOME lock screen depends on GNOME settings; this is not a
 custom lock screen. Logind's LockSession request is not confirmation of a
 physical lock, and the denial latch is process-local. A privileged
 pre-login/unlock gate (including PAM/GDM paths), a verified enforcement
-fallback and verification of the GNOME information display remain necessary before claiming
+fallback and real-world acceptance testing remain necessary before claiming
 tamper-proof enforcement. Keep independent administrator access when
 testing; the existing TerminateSession fallback can lose unsaved work.
 

@@ -1,9 +1,11 @@
 # Running the probe permanently
 
 The probe is only useful if it runs for days. The package therefore ships a
-service unit, started automatically on first installation:
+service unit, not enabled or started automatically. On a test machine where
+observation is wanted, explicitly enable and start it:
 
 ```bash
+sudo systemctl enable --now screentime-probe
 systemctl status screentime-probe
 journalctl -u screentime-probe -n 20
 ls -l /var/log/screentime-probe/
@@ -27,8 +29,8 @@ a long-running probe needs no restart at midnight.
 ## Deliberate stop
 
 `systemctl stop screentime-probe` then `systemctl disable` keeps it stopped.
-An upgrade restarts it only if it was running (`try-restart`); an installation
-starts it; a removal stops it.
+The package does not automatically start the probe. After upgrades, check
+its state and explicitly restart an already running probe if necessary.
 
 Note that the data are the point of the exercise. Removing the package leaves
 `/var/log/screentime-probe` in place, so an uninstall does not destroy the
