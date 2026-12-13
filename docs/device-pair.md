@@ -1,18 +1,18 @@
 # Device-initiated pairing (experimental)
 
-Install the updated web package and apply database migration 0005 first.
+Install matching authority/web/client packages (ledger schema 8, portal migration 0006).
 Set DEVICE_PAIRING = "1" in /etc/screentime-web/settings.toml and reload
 the web application. The feature is off by default; existing long-code
 pairing is unaffected.
 
 In Zeitfarm Setup select the local account and start. Authenticate through
 PolicyKit. Scan the locally generated QR code, sign in on the phone,
-compare the six-digit code, select a child (and optionally an existing
+compare the six-digit code, select or create a child (and optionally an existing
 device in the same family), and confirm. Alternatively open the portal's
 Devices / Connect a new computer and enter the displayed code.
 The old long-code workflow remains under the alternative setup option.
-The CLI supports screentime-pair --qr --user LOGIN and prints the link
-and code.
+The CLI supports screentime-pair --qr --user LOGIN --start --enforce and
+prints the link and code. Without --enforce the CLI is in test mode.
 
 The request is valid for ten minutes. The QR contains only a random public
 UUID; a separate 256-bit device token is sent only in HTTPS polling requests.
@@ -37,5 +37,5 @@ Stopping the wait or a transient error can be resumed by starting the
 assistant again with the same account and portal. Stopping the wait does
 not cancel an approval on the server. An expired or interrupted approved
 enrollment may require explicit revocation before retrying the same device
-access. Start metering remains opt-in and enforcement remains disabled
-during preview. Update the server before installing the new clients.
+access. Setup offers connect only, immediate enforcement or explicit test mode.
+Update the server before web and clients. See the [parent guide](user-guide.md).

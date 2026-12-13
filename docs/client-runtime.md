@@ -1,4 +1,4 @@
-# Linux client runtime (0.6.0)
+# Linux client runtime (current through 0.7.2-13)
 
 The metering daemon uses a long-lived system D-Bus connection and a
 single Paho network loop. logind signals invalidate the snapshot; a
@@ -81,7 +81,7 @@ LockedHint is still not tamper-proof; dry-run does not lock at all. The
 portal deliberately says requested while a barrier is pending, and suspended
 means the authority refuses new grants. Existing offline grants and the
 preexisting relative-deadline protocol are not proof of instant remote lock.
-Direct ledger administration and legacy Home Assistant revoke semantics are
+Direct ledger administration and legacy privileged MQTT revoke semantics are
 not the new web control workflow; avoid concurrent administrative changes
 while a live adjustment is pending. Back up the ledger before the schema 5
 migration. Server startup migrates automatically; downgrade is not automatic.
@@ -190,8 +190,9 @@ locked again immediately; repeated requests while it remains active are
 rate-limited to two seconds. An unknown LockedHint on an otherwise active
 graphical session is not evidence that it is locked.
 
-While denied, the client asks access/check every five seconds, including
-while the desktop is locked. The server answers access/status on the
+While denied, the client asks access/check, including while locked.
+Idle negative replies back off to 30–35 seconds; active/rechecking requests
+use the 5-second baseline. The server answers access/status on the
 existing device down topic. This is read-only and creates no reservation.
 A correlated, fresh positive reply allows one short attempt at HELLO; only
 an actual lease enables continued use. Credit pushes wake the eligibility
@@ -200,7 +201,7 @@ clear the latch. A normal valid grant clears it. No session is automatically
 unlocked. Upgrade the authority first: an old server cannot answer the new
 eligibility check. No ledger schema migration is required.
 
-The client requests a critical, reason-specific notification on denial,
+The client requests a transient normal-urgency, reason-specific notification on denial,
 without delaying the lock, at most once per 30 seconds. In real mode it
 also warns in the final ten seconds of a confirmed local deadline, even
 if it has not received a renewal answer. Notification
@@ -208,6 +209,10 @@ visibility on a GNOME lock screen depends on GNOME settings; this is not a
 custom lock screen. Logind's LockSession request is not confirmation of a
 physical lock, and the denial latch is process-local. A privileged
 pre-login/unlock gate (including PAM/GDM paths), a verified enforcement
-fallback and a lock-screen explanation remain necessary before claiming
+fallback and verification of the GNOME information display remain necessary before claiming
 tamper-proof enforcement. Keep independent administrator access when
 testing; the existing TerminateSession fallback can lose unsaved work.
+
+## Current modes and retirement
+
+The setup activation mode and CLI --enforce are described in [graphical setup](graphical-setup.md). Unlimited usage uses bounded free leases; the client suppresses paid-time countdown notices. Child retirement removes authority bindings and permanently refuses new grants. Existing offline grants may survive until their deadline. See [ledger schema 8](ledger.md) and [wire](wire.md) for the current model. Upgrade authority and portal before clients; the old migration notes above describe individual historical steps.

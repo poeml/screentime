@@ -14,7 +14,8 @@ renewal overlap), so unlimited usage is not an unlimited offline entitlement.
 An unreachable authority still causes fail-closed behaviour at expiry.
 No automatic unlock is attempted.
 
-Upgrade the authority (ledger migration 7), web portal and clients before
+Unlimited was introduced by ledger migration 7; current schema is 8.
+Upgrade the authority, web portal and clients before
 using this feature. Old clients can understand the finite lease but may show
 ordinary countdown messages and do not understand the new return actions;
 an outstanding old lease then has to expire. Older authorities cannot read

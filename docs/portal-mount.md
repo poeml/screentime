@@ -17,8 +17,8 @@ Add zeitfarm.de to the allowed hosts in the existing web configuration.
 Keep the same database, secret, broker and signing socket. Existing sessions
 on app.zeitfarm.de do not transfer to the new origin. Validate login, logout,
 CSRF, static resources, all controls, PWA manifest and enrollment at the new
-mount before retiring the old hostname. No live server settings are changed
-by this source change.
+mount before retiring the old hostname. Changing the mount requires explicit operator configuration; installing
+packages does not relocate an existing portal.
 
 After upgrading, optionally set COOKIE_PATH = "/app/" in settings.toml.
 The session, CSRF, language and message cookies then use the portal path.

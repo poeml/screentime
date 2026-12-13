@@ -1,4 +1,4 @@
-# Graphical setup (first prototype)
+# Graphical setup and local management
 
 Install screentime-setup on Debian 13. Launch Zeitfarm Setup from the
 application menu, as an ordinary user. Enter the portal URL (including
@@ -18,7 +18,7 @@ enable both screen locking and service startup. The CLI retains its old
 safe default; use screentime-pair --start --enforce to activate both.
 The configuration is installed even if later broker verification fails.
 
-The current prototype does not repair installed pairings. If pairing succeeded but a subsequent step failed,
+Use the inventory and edit functions for existing pairings. If pairing succeeded but a subsequent step failed,
 inspect the existing configuration and service rather than generating
 another credential. A failed pre-install enrollment can use the same
 code and local account, as with the CLI. No raw subprocess errors are

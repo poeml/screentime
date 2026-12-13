@@ -29,44 +29,26 @@ Three files land in `build/obs/`:
 | `screentime_<version>.debian.tar.xz` | `debian/`, prefix stripped |
 | `screentime_<version>.dsc` | the manifest, unsigned |
 
-The tarballs are byte-reproducible: file order is sorted, owners are root and
-mtimes are fixed, so a rebuild of unchanged sources produces identical
-checksums.
+Archive member order, owners and mtimes are normalized. Byte-for-byte
+reproducibility is not established (gzip headers and source changes matter).
+The current generator can change the orig tarball even at the same upstream
+version; fixing upstream/revision separation remains packaging work.
 
-## Upload
+## OBS targets and status
 
-```bash
-osc checkout home:poeml && cd home:poeml/screentime
-/path/to/screentime/packaging/obs/make-dsc.py --out .
-osc add *.dsc *.tar.gz *.tar.xz
-osc commit -m "screentime 0.1.6"
-```
-
-The project already carries `Debian_13` (x86_64, aarch64), `Debian_12` and
-`Debian_Unstable` repositories.
+Debian_13 (x86_64, aarch64) and Debian_Unstable (x86_64) are active in recent
+builds; Debian_12 is disabled. See actual results rather than assuming an
+available binary repository.
 
 ```bash
 osc results home:poeml screentime
 osc remotebuildlog home:poeml screentime Debian_13 x86_64
 ```
 
-## Installing the result
-
-```bash
-echo 'deb http://download.opensuse.org/repositories/home:/poeml/Debian_13/ /' \
-  | sudo tee /etc/apt/sources.list.d/home:poeml.list
-curl -fsSL https://download.opensuse.org/repositories/home:poeml/Debian_13/Release.key \
-  | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/home_poeml.gpg > /dev/null
-sudo apt update && sudo apt install screentime-probe
-```
-
-## What is not built here
-
-The client, the server and the PAM module do not exist yet. When the PAM
-module arrives, this project will need a second package built per
-architecture, and the dsc will have to list more than one binary stanza —
-`make-dsc.py` already derives `Binary:` and `Package-List:` from all stanzas
-in `debian/control`, so only `debian/control` has to change.
+Use [APT setup](../../docs/setup.md#1-package-repository) to install packages.
+The package list is derived from debian/control; the current seven packages
+include authority, client, web, probe, loadtest, setup and GNOME display.
+A separate PAM module is not implemented.
 
 ## GitHub Actions
 
@@ -76,6 +58,9 @@ on ordinary commits. Use Actions > OBS packages > Run workflow on main,
 leaving publish unchecked to test. Alternatively change the single line in
 packaging/obs/release-request to "check VERSION" with the changelog version.
 Changing that file to "publish VERSION" explicitly requests publication.
+An optional retry-N token can trigger a new run for a failed pre-upload
+attempt without changing version. Once OBS has committed that version,
+use a new version for a new upload. A docs-only push does not release.
 
 For publication, configure OBS_USER and OBS_PASSWORD as repository Actions
 secrets, preferably using a dedicated OBS account limited to the package.
