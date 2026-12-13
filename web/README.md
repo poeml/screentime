@@ -1,14 +1,13 @@
-# Zeitfarm (ScreenTime Web) — development preview
+# Zeitfarm parent portal
 
-The first parent-facing web slice. This is **not a public service or a
-production installation guide**. It uses the existing ScreenTime Store,
-not a second time account. The Django database contains identity and family
-membership only. Use a new disposable ledger on this development machine;
-do not point this at the running server's ledger. The adapter assumes the
-same Linux boot clock for any open leases. Do not copy open leases from
-another boot/machine.
+Current baseline: 0.7.2-13. The live portal uses the trusted MQTT authority,
+not a second balance. Django/PostgreSQL owns users, families, child mappings,
+preferences, devices and enrollment. See [parent guide](../docs/user-guide.md),
+[deployment](deployment.md), and [ledger](../docs/ledger.md).
+The local mode below is deliberately separate for development only.
+Do not point it at the real authority database or copy live leases across boots.
 
-## Debian 13 / OBS package
+## Isolated local demo on Debian 13
 
 Install the optional package from the same package repository as the core:
 
@@ -20,9 +19,10 @@ Run `screentime-web --help` to see the available commands, even before
 configuring a secret or database.
 
 This uses Debian's python3-django (4.2 series) and python3-psycopg2.
-No pip or virtual environment is needed. The web package does not start
-a service, change Apache or create databases on installation. Existing
-core package upgrade/restart behaviour is unchanged.
+No pip or virtual environment is needed. On an unconfigured host the package
+does not provision a web server or database. On configured hosts postinst
+attempts migrate, collectstatic and reload of a running Apache as documented
+in deployment.md.
 
 If PostgreSQL is already running, an administrator can create a **new**
 development role and database (once; skip if already provisioned):
@@ -78,16 +78,15 @@ live leases or enforce a lock on a device. No live accounts are connected.
 
 Every POST is CSRF-protected and scoped to parent membership. A form
 operation ID is reused on retry; the Store rejects conflicting reuses.
-The demo command refuses to overwrite an existing ledger. There is no
-production enrollment, public signup, child login, live revoke, live status
-stream, API, or offline authorization yet. The manifest is a starting point
-for PWA installation; authenticated pages are not cached for offline use.
+The demo command refuses to overwrite an existing ledger. This local demo has no managed device enrollment or live enforcement.
+Public signup, child web login and parent Web Push are absent in both modes.
+The manifest allows standalone launch; there is no service worker.
 
-## Persistent HTTPS preview
+## Persistent HTTPS deployment
 
 For an access-restricted Apache/mod_wsgi deployment (or optional Gunicorn), see
 [deployment.md](deployment.md) (installed in /usr/share/doc/screentime-web/).
-The vhost and optional unit examples are opt-in. The ledger remains a demo ledger.
+The vhost and optional unit examples are opt-in. Choose local demo or live MQTT explicitly.
 The shared TOML configuration is /etc/screentime-web/settings.toml.
 For an independent source/development session, set SCREENTIME_WEB_CONFIG to
 an empty string to ignore that file. Explicit environment variables override it.
@@ -147,10 +146,11 @@ Chromium is required by the Debian packages.
 Use My family to create your first family, rename children or add new
 zero-credit accounts. If provisioning fails, the durable web mapping is
 retained and setup can be retried without resetting an existing account.
-Parent invitation, removal and device enrollment are not implemented yet.
+Parent self-service invitation/removal is not implemented. Device enrollment
+and child retirement are implemented in live MQTT mode; see below.
 
 
-## Experimental MQTT authority
+## Live MQTT authority
 
 The default remains the disposable local ledger. Explicit MQTT mode connects
 to the existing ScreenTime server using a dedicated mTLS service certificate.
@@ -160,11 +160,15 @@ Do not switch a populated demo database to a live authority without
 explicitly reviewing every child mapping. No demo credits are transferred.
 
 
-## Managed devices (0.5.8)
+## Managed devices and child retirement
 
 See [ADR 0010](../docs/adr/0010-device-enrollment.md). Enrollment requires
 HTTPS, MQTT authority and an explicitly enabled local signing socket.
-Existing manual v1 clients are unchanged.
+Existing manual v1 clients are unchanged. Use DEVICE_PAIRING=1 for QR
+approval ([device-pair.md](../docs/device-pair.md)). New children can be
+created on the approval page. Retirement disables enrollment and authority
+access, revokes managed credentials and retains tombstones/history. Failed
+revocation is retryable; see [child retirement](../docs/child-retirement.md).
 
 ## Live credit display (0.5.9)
 
@@ -182,8 +186,8 @@ child per refresh; batching/persistent connections are future scaling work.
 The +/- buttons are local edits, not writes. The new balance is an estimate
 based on the current live reading. Book applies a single signed net change
 (up to 24 hours per operation in five-minute steps), and Discard clears it.
-Drafts survive refreshes of the card. The server still rejects a net debit
-while a reservation is open; subtracting from a positive draft is allowed.
+Drafts survive refreshes of the card. Only the local demo rejects a net debit with an open reservation; the
+live authority uses the withdrawal barrier below.
 Permission controls are separate. A failed transport retries the exact
 original booking; the authority remains responsible for clamping debits to
 zero and deduplicating operation IDs. Without JavaScript a signed minutes
@@ -197,3 +201,11 @@ old reservations have been returned or expired. The displayed credit still
 reflects real reservations until the action commits; the pending notice is
 not a claim that the screen is locked. Other adjustments are disabled while
 one is pending. Local demo and older authorities retain their old restrictions.
+
+## Unlimited use and portal updates
+
+Unlimited usage is independent of saved credit; suspension still takes precedence.
+Mode changes use the same return barrier when outstanding grants exist.
+Current portal schema is migration 0006; upgrade the authority to ledger
+schema 8 first. Use actual HTTPS and test login and all controls; automated
+unit tests do not establish production-grade tenant isolation.

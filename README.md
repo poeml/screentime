@@ -24,22 +24,19 @@ what is granted stays until it is used.
   offline until its deadline.
 - **Linux client:** observes graphical sessions, accounts for chargeable
   use, warns before time runs out and requests a screen lock when required.
-- **Safe first setup:** paired clients start with enforcement disabled.
-  Measurement and accounting still take place in this mode.
+- **Explicit activation:** connect only, immediately enforce screen time, or
+  select test mode (accounting without locking). Unlimited use preserves paid credit.
 
 ## Install
 
 Debian 13 (trixie), from the openSUSE Build Service repository `home:poeml`:
 
+Follow [APT setup](docs/setup.md#1-package-repository) if the repository is not configured.
+
 ```bash
-echo 'deb http://download.opensuse.org/repositories/home:/poeml/Debian_13/ /' \
-  | sudo tee /etc/apt/sources.list.d/home:poeml.list
-
-curl -fsSL https://download.opensuse.org/repositories/home:/poeml/Debian_13/Release.key \
-  | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/home_poeml.gpg > /dev/null
-
-sudo apt update
-# On a child's computer:
+# On a child's computer (graphical setup):
+sudo apt install screentime-setup
+# Or command-line / SSH only:
 sudo apt install screentime-client
 # On the account server / broker host:
 sudo apt install --no-install-recommends screentime
@@ -47,9 +44,8 @@ sudo apt install --no-install-recommends screentime
 sudo apt install screentime-web
 ```
 
-Package repositories also exist for `Debian_12` and `Debian_Unstable`;
-substitute the name in both repository and key URLs. The primary desktop
-test target is Debian 13 with GNOME.
+The primary desktop target is Debian 13 with GNOME 48. Debian Unstable is
+also built; Debian 12 is disabled in recent OBS results.
 
 | Package | Purpose |
 | --- | --- |
@@ -57,6 +53,9 @@ test target is Debian 13 with GNOME.
 | `screentime-client` | Desktop client, pairing tool and systemd units |
 | `screentime-web` | Django parent portal, with optional MQTT authority |
 | `screentime-probe` | Optional read-only logind diagnostics |
+| `screentime-setup` | GTK/PolicyKit graphical enrollment and local management |
+| `screentime-gnome` | Optional GNOME 48 lock-screen information (recommended by client) |
+| `screentime-loadtest` | Isolated synthetic authority benchmark |
 
 Installation alone does not configure the web server or connect it to a
 live ledger. See the documentation below before enabling enforcement.
@@ -68,11 +67,11 @@ live ledger. See the documentation below before enabling enforcement.
 | Ledger, MQTT transport and leases | Implemented; regression tests exist |
 | Usage settlement and offline operation | Persistent usage reports, suspend-aware accounting and reconciliation implemented |
 | Parent portal | Responsive German/English interface, family and child management, balances and history |
-| Live parent controls | Credit, deduction, reset, pause/resume and lease withdrawal implemented |
-| Device enrollment | HTTPS pairing, per-pair credentials, revocation and systemd instances implemented |
+| Live parent controls | Credit, deduction, reset, pause/resume, unlimited use and lease withdrawal implemented |
+| Device enrollment | HTTPS classic/QR pairing, inline child creation, scoped credentials, retirement and systemd instances implemented |
 | GNOME desktop client | Event-driven session monitoring, lock requests and denial latch implemented; real-world enforcement validation ongoing |
 | Desktop notifications | Remaining time, urgent warnings, credit and denial messages implemented; German/English localization added on main, validation pending |
-| Debian packages | OBS packaging for server, client, web portal and probe |
+| Debian packages | Seven packages, automated test-first OBS publication |
 | Authenticated local parent override and robust enforcement | Further development and testing needed |
 
 The latest package changelog is [debian/changelog](debian/changelog).
@@ -85,16 +84,17 @@ family acceptance test.
 | Guide | Purpose |
 | --- | --- |
 | [Documentation index](docs/README.md) | Technical guides |
-| [Manual setup](docs/setup.md) | Older broker/server/client checklist; some instructions predate the portal |
-| [Parent portal](web/README.md) | Web setup and development preview |
+| [Getting started](docs/user-guide.md) / [Deutsch](docs/user-guide.de.md) | Complete parent workflow, phone web app, pairing and everyday use |
+| [Installation](docs/setup.md) | Current package and self-hosted service setup |
+| [Parent portal](web/README.md) | Hosted authority and separate local development mode |
 | [Web deployment](web/deployment.md) | Restricted HTTPS deployment |
 | [Client runtime](docs/client-runtime.md) | Linux client and rollout checks |
 | [Desktop localization](docs/desktop-i18n.md) | Language selection and acceptance checks |
 | [Ledger](docs/ledger.md) / [Wire protocol](docs/wire.md) | Account model and messaging |
 | [Design](DESIGN.md) / [ADRs](docs/adr/) | Technical specification and decisions |
 
-Some technical guides describe earlier development stages; consult the
-changelog and current code before following them on a live installation.
+Historical ADRs and early probe/test notes are not current installation instructions.
+See the [current design](DESIGN.md) and the documentation index.
 
 ## For developers
 

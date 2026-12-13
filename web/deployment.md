@@ -1,11 +1,10 @@
-# Access-restricted HTTPS preview on Debian
+# Access-restricted HTTPS portal on Debian
 
-This is a manual, opt-in deployment of the **demo ledger** only. The package
-does not create accounts, enable a service, change Apache or grant access to
-a running ScreenTime ledger. Do not expose this preview to arbitrary internet
-users. Use a trusted VPN / administrator IP allowlist. Apache, PostgreSQL and
-the application are assumed to run on the same host. Use a dedicated hostname
-rather than a URL subpath. No pip or virtualenv is required.
+Current baseline 0.7.2-13. The packaged Apache and optional Gunicorn examples
+are operator-configured. Choose a live MQTT authority or a disposable local
+demo; do not expose the demo or an unreviewed deployment publicly. A root
+mount or /app/ prefix is supported. See [portal mount](../docs/portal-mount.md).
+No pip or virtualenv is required. Keep the web service unprivileged.
 
 ## Prepare the host
 
@@ -68,13 +67,41 @@ Keep the secret stable on upgrades.
 runuser -u screentimeapp -- screentime-web check
 runuser -u screentimeapp -- screentime-web migrate
 runuser -u screentimeapp -- screentime-web createsuperuser
-runuser -u screentimeapp -- screentime-web seed_demo
 runuser -u screentimeapp -- screentime-web collectstatic --noinput
 ```
 
-The seed refuses to overwrite an existing ledger. On upgrades run migrate
-and collectstatic again, but not seed_demo or createsuperuser. The collected
+Only for an isolated local demo, run seed_demo once; never seed the live
+authority. On upgrades postinst attempts migrate and collectstatic as
+screentimeapp and reloads a running Apache (best effort). Verify migration
+0006 and static collection; run the commands manually if needed. Do not
+repeat createsuperuser or seed_demo. The collected
 static assets (not the database or credentials) must be readable by Apache.
+
+## Live authority and managed enrollment
+
+For actual child devices, configure the separate authority and broker first
+(see [setup](../docs/setup.md)). Do not share the real ledger file with Django.
+Add these values to the protected TOML, replacing example paths/host:
+
+    AUTHORITY = "mqtt"
+    LEDGER = ""
+    MQTT_HOST = "broker.example.org"
+    MQTT_PORT = "8883"
+    MQTT_CA = "/etc/screentime-web/mqtt/ca.crt"
+    MQTT_CERT = "/etc/screentime-web/mqtt/web.crt"
+    MQTT_KEY = "/etc/screentime-web/mqtt/web.key"
+    PAIR_SOCKET = "/run/screentime-pair-sign.sock"
+    DEVICE_PAIRING = "1"
+
+The dedicated certificate identity is zeitfarm-web-authority; the CA key
+remains on the broker. The signer socket must be on the local broker/CA host
+and accessible only to the trusted web service group. Enable it explicitly
+with systemctl enable --now screentime-pair-sign.socket after checking
+the prerequisites. Keep web_commands=true on the authority.
+Test an existing authorized child with screentime-web check_authority CHILD_ID
+as screentimeapp; for a fresh account provision through My family.
+Configure operator-specific privacy/legal links, HTTPS, request limits
+and review enrollment abuse prevention. This remains family testing.
 
 ## Apache/mod_wsgi (preferred)
 
@@ -91,10 +118,10 @@ a2enmod wsgi
 apache2ctl configtest && systemctl reload apache2
 ```
 
-Visit the actual HTTPS hostname and follow the admin setup in README.md:
-create a family, ordinary parent account, ParentMembership and ChildAccount
-mapping demo-child to that family. Sign in as the ordinary parent and
-test a grant. Confirm a disallowed source cannot reach the vhost, and
+Visit the actual HTTPS hostname. Create an ordinary Django parent user
+in admin, then use My family for a first family/child. In local demo only,
+follow README.md for demo-child mapping. For an existing family grant
+membership explicitly; never map another family's ledger ID. Confirm a disallowed source cannot reach the vhost, and
 verify the CSS, login, credit POST and logout in a browser.
 
 After a package update, perform migrations and collectstatic as the same
@@ -115,5 +142,5 @@ unit manually, daemon-reload, start it, and reload Apache after configtest.
 After package upgrades restart the manually installed unit explicitly.
 Do not enable both deployment variants at once.
 
-Production ledger integration, full security review and a public rollout
-remain separate milestones.
+Live ledger integration exists. Full security review, real-world lock
+validation and public signup/rollout remain separate milestones.

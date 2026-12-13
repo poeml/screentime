@@ -25,22 +25,19 @@ Zeit bleibt erhalten, bis sie verbraucht wird.
   bis zu ihrem Ablauf gültig bleiben können.
 - **Linux-Client:** überwacht grafische Sitzungen, erfasst die abrechenbare
   Nutzung, warnt vor Zeitablauf und fordert bei Bedarf eine Bildschirmsperre an.
-- **Vorsichtiger Einstieg:** Neu gekoppelte Clients starten ohne aktive
-  Sperrdurchsetzung. Die Zeit wird auch in diesem Modus erfasst und abgebucht.
+- **Bewusste Aktivierung:** Nur verbinden, Zeitbegrenzung sofort aktivieren oder
+  ausdrücklich den Testmodus ohne Sperre wählen. Unbegrenzte Nutzung bewahrt Guthaben.
 
 ## Installation
 
 Debian 13 (trixie), aus dem openSUSE Build Service-Projekt `home:poeml`:
 
+Falls die Paketquelle fehlt, siehe [APT-Einrichtung](docs/setup.md#1-package-repository).
+
 ```bash
-echo 'deb http://download.opensuse.org/repositories/home:/poeml/Debian_13/ /' \
-  | sudo tee /etc/apt/sources.list.d/home:poeml.list
-
-curl -fsSL https://download.opensuse.org/repositories/home:/poeml/Debian_13/Release.key \
-  | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/home_poeml.gpg > /dev/null
-
-sudo apt update
-# Auf dem Rechner des Kindes:
+# Auf dem Kinderrechner mit grafischem Setup:
+sudo apt install screentime-setup
+# Alternativ nur Kommandozeile/SSH:
 sudo apt install screentime-client
 # Auf dem Zeitkonto-Server bzw. Broker-Host:
 sudo apt install --no-install-recommends screentime
@@ -48,9 +45,8 @@ sudo apt install --no-install-recommends screentime
 sudo apt install screentime-web
 ```
 
-Paketquellen existieren auch für `Debian_12` und `Debian_Unstable`.
-Den Namen sowohl in der Paketquellen- als auch in der Schlüssel-URL ersetzen.
-Primäre Testplattform für den Desktop ist Debian 13 mit GNOME.
+Primäre Testplattform ist Debian 13 mit GNOME 48. Debian Unstable wird
+ebenfalls gebaut; Debian 12 ist in den jüngsten OBS-Ergebnissen deaktiviert.
 
 | Paket | Zweck |
 | --- | --- |
@@ -58,6 +54,9 @@ Primäre Testplattform für den Desktop ist Debian 13 mit GNOME.
 | `screentime-client` | Desktop-Client, Kopplungswerkzeug und systemd-Dienste |
 | `screentime-web` | Django-Elternportal mit optionaler MQTT-Anbindung an den Zeitkonto-Server |
 | `screentime-probe` | Optionales, rein beobachtendes logind-Diagnosewerkzeug |
+| `screentime-setup` | Grafische Kopplung und lokale Verwaltung |
+| `screentime-gnome` | GNOME-48-Sperrbildschirmanzeige, vom Client empfohlen |
+| `screentime-loadtest` | Isolierter synthetischer Lasttest |
 
 Die Paketinstallation allein konfiguriert keinen Webserver und verbindet
 das Portal nicht mit einem produktiven Zeitkonto. Vor Aktivierung der
@@ -70,11 +69,11 @@ Sperrdurchsetzung bitte die Dokumentation beachten.
 | Zeitkonten, MQTT und Zeitfreigaben | Implementiert; Regressionstests vorhanden |
 | Abrechnung und Offline-Betrieb | Persistente Verbrauchsmeldungen, Berücksichtigung des Ruhezustands und nachträglicher Abgleich implementiert |
 | Elternportal | Responsive Oberfläche auf Deutsch und Englisch, Familien- und Kinderverwaltung, Guthaben und Verlauf |
-| Live-Steuerung durch Eltern | Gutschrift, Abzug, Reset, Pause/Freigabe und Rücknahme laufender Zeitfreigaben implementiert |
-| Gerätekopplung | HTTPS-Kopplung, individuelle Zugangsdaten, Widerruf und systemd-Instanzen implementiert |
+| Live-Steuerung durch Eltern | Gutschrift, Abzug, Reset, Pause/Freigabe, unbegrenzte Nutzung und Rücknahme laufender Zeitfreigaben implementiert |
+| Gerätekopplung | HTTPS-/QR-Kopplung, direkte Kinderanlage, individuelle Zugangsdaten, Stilllegung und systemd-Instanzen implementiert |
 | GNOME-Client | Ereignisbasierte Sitzungsüberwachung, Sperranforderungen und persistierende Nutzungsverweigerung implementiert; Praxistests laufen bzw. stehen noch aus |
 | Desktopmeldungen | Restzeit, dringende Warnungen, Gutschriften und Sperrgründe implementiert; deutsche und englische Lokalisierung in main, Validierung ausstehend |
-| Debian-Pakete | OBS-Paketierung für Server, Client, Webportal und Probe |
+| Debian-Pakete | Sieben Pakete, automatisierte Tests vor OBS-Veröffentlichung |
 | Authentifizierte lokale Elternfreigabe und robuste Sperrdurchsetzung | Weitere Entwicklung und Tests erforderlich |
 
 Der aktuelle Paketänderungsverlauf steht in [debian/changelog](debian/changelog).
@@ -89,7 +88,8 @@ Die weiterführenden technischen Anleitungen sind überwiegend englisch.
 | Anleitung | Inhalt |
 | --- | --- |
 | [Dokumentationsübersicht](docs/README.md) | Technische Anleitungen |
-| [Manuelle Einrichtung](docs/setup.md) | Ältere Checkliste für Broker, Server und Client; teilweise vor Einführung des Elternportals entstanden |
+| [Erste Schritte und Alltag](docs/user-guide.de.md) | Kompletter Ablauf für Eltern: Anmeldung, Web-App, Kopplung und Verwaltung |
+| [Einrichtung](docs/setup.md) | Aktuelle Paketinstallation und Selfhosting |
 | [Elternportal](web/README.md) | Web-Einrichtung und Entwicklungsversion |
 | [Web-Betrieb](web/deployment.md) | Zugriffsbeschränkter HTTPS-Betrieb |
 | [Client-Laufzeit](docs/client-runtime.md) | Linux-Client und Inbetriebnahmetests |
@@ -97,9 +97,8 @@ Die weiterführenden technischen Anleitungen sind überwiegend englisch.
 | [Zeitkonten](docs/ledger.md) / [Protokoll](docs/wire.md) | Kontomodell und Nachrichten |
 | [Entwurf](DESIGN.md) / [ADRs](docs/adr/) | Technische Spezifikation und Architekturentscheidungen |
 
-Einige technische Anleitungen beschreiben frühere Entwicklungsphasen.
-Vor Änderungen an einer laufenden Installation den Changelog und aktuellen
-Quellcode berücksichtigen.
+Historische ADRs und frühe Mess-/Testnotizen sind keine aktuellen
+Installationsanleitungen. Der [aktuelle Entwurf](DESIGN.md) beschreibt den Stand.
 
 ## Für Entwickler
 
