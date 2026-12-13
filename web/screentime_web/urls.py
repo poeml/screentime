@@ -3,7 +3,7 @@ from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import include, path
 from django.views.generic import TemplateView
-from portal import views, families, devices, device_pair, passkeys
+from portal import views, families, devices, device_pair, passkeys, app_guard
 from portal.security import ParentLoginView
 
 urlpatterns = [
@@ -20,6 +20,12 @@ urlpatterns = [
     path("children/<int:pk>/setup/", families.repair_child, name="repair_child"),
     path("settings/", views.preferences, name="preferences"),
     path("settings/security/", passkeys.settings_page, name="security"),
+    path("settings/security/app-protection/", app_guard.configure, name="app_guard_configure"),
+    path("unlock/", app_guard.unlock_page, name="app_unlock"),
+    path("unlock/start/", app_guard.unlock_start, name="app_unlock_start"),
+    path("unlock/finish/", app_guard.unlock_finish, name="app_unlock_finish"),
+    path("unlock/lock/", app_guard.lock_now, name="app_lock"),
+    path("unlock/status/", app_guard.status, name="app_guard_status"),
     path("settings/security/passkeys/start/", passkeys.register_start, name="passkey_register_start"),
     path("settings/security/passkeys/finish/", passkeys.register_finish, name="passkey_register_finish"),
     path("settings/security/passkeys/<int:pk>/remove/", passkeys.remove, name="passkey_remove"),

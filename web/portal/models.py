@@ -117,3 +117,15 @@ class PasskeyChallenge(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.CASCADE)
     epoch = models.PositiveBigIntegerField(default=0)
     expires_at = models.DateTimeField(db_index=True)
+
+
+class ParentAppGuard(models.Model):
+    """Optional protection for a single Django database session."""
+    session = models.OneToOneField("sessions.Session", primary_key=True, on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    minutes = models.PositiveSmallIntegerField(default=5)
+    confirm_unlimited = models.BooleanField(default=False)
+    deadline = models.DateTimeField(null=True, blank=True)
+    generation = models.UUIDField(default=uuid.uuid4, editable=False)
+    unlimited_child = models.ForeignKey(ChildAccount, null=True, blank=True, on_delete=models.SET_NULL)
+    unlimited_until = models.DateTimeField(null=True, blank=True)

@@ -177,6 +177,10 @@ def _respond(request, child, message, ok):
 
 
 def _apply(request, child, operation, action, expected=None):
+    from .app_guard import authorize_adjustment
+    denied = authorize_adjustment(request, child, action)
+    if denied is not None:
+        return denied
     op = f"web/{request.user.pk}/{child.pk}/{operation}"
     try:
         result = ledger.adjust(child.ledger_child_id, op, action, expected)

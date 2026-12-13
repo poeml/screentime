@@ -48,6 +48,7 @@ MIDDLEWARE = [
     "portal.security.SessionEpochMiddleware",
     "portal.middleware.ParentLanguageMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "portal.app_guard.AppGuardMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 TEMPLATES = [{
