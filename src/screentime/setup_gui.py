@@ -80,6 +80,7 @@ def main():
             outer.append(Adw.HeaderBar())
             scroll = Gtk.ScrolledWindow(vexpand=True)
             outer.append(scroll)
+            self.scroll = scroll
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,
                           margin_top=20, margin_bottom=20, margin_start=24, margin_end=24)
             scroll.set_child(box)
@@ -90,6 +91,7 @@ def main():
             title = Gtk.Label(label=_("Set up Zeitfarm"))
             title.add_css_class("title-1")
             box.append(title)
+            self.heading_widgets = (icon, title)
             self.overview = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
             box.append(self.overview)
             self.summary = Gtk.Label(wrap=True, xalign=0)
@@ -144,27 +146,45 @@ def main():
             self.go.connect("clicked", self.begin)
             self.go.set_sensitive(bool(self.users))
             self.form.append(self.go)
-            self.qr_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, halign=Gtk.Align.CENTER)
+            self.waiting = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            box.append(self.waiting)
+            self.waiting.set_visible(False)
+            self.qr_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, halign=Gtk.Align.CENTER)
             self.qr_box.set_visible(False)
-            self.qr_image = Gtk.Picture()
-            self.qr_image.set_size_request(240, 240)
+            instruction = Gtk.Label(label=_("Compare the code with the parent phone."), wrap=True, justify=Gtk.Justification.CENTER)
+            self.qr_box.append(instruction)
+            code_title = Gtk.Label(label=_("Verification code"))
+            code_title.add_css_class("dim-label")
+            self.qr_box.append(code_title)
+            self.qr_code = Gtk.Label(selectable=True)
+            self.qr_code.add_css_class("title-1")
+            self.qr_code.add_css_class("monospace")
+            self.qr_box.append(self.qr_code)
+            self.qr_image = Gtk.Picture(can_shrink=True, halign=Gtk.Align.CENTER)
+            self.qr_image.set_size_request(192, 192)
             self.qr_box.append(self.qr_image)
             self.qr_label = Gtk.Label(wrap=True, justify=Gtk.Justification.CENTER, selectable=True)
             self.qr_box.append(self.qr_label)
+            self.qr_device = Gtk.Label(wrap=True, justify=Gtk.Justification.CENTER)
+            self.qr_device.add_css_class("dim-label")
+            self.qr_box.append(self.qr_device)
             self.cancel_button = Gtk.Button(label=_("Stop waiting"))
             self.cancel_button.connect("clicked", self.stop_waiting)
-            self.form.append(self.cancel_button)
+            self.waiting.append(self.qr_box)
+            self.waiting.append(self.cancel_button)
             self.cancel_button.set_visible(False)
-            self.form.append(self.qr_box)
+            self.progress = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            self.waiting.append(self.progress)
             self.rows = {}
             for key, (label, technical) in STEPS.items():
                 row = Gtk.Label(label="○  " + _(label), xalign=0, wrap=True)
                 self.rows[key] = row
-                self.form.append(row)
+                self.progress.append(row)
             self.result = Gtk.Label(wrap=True, xalign=0)
             self.result.add_css_class("title-3")
             box.append(self.result)
-            expander = Gtk.Expander(label=_("Technical details"))
+            self.expander = expander = Gtk.Expander(label=_("Technical details"))
+            expander.set_visible(False)
             detail_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             self.log = Gtk.TextView(editable=False, cursor_visible=False, monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR)
             detail_box.append(self.log)
@@ -173,8 +193,19 @@ def main():
             detail_box.append(copy)
             expander.set_child(detail_box)
             box.append(expander)
+            self.log.get_buffer().connect("changed", self.log_changed)
             self.window.present()
             self.refresh_inventory()
+
+        def log_changed(self, buffer):
+            has_content = buffer.get_char_count() > 0
+            self.expander.set_visible(has_content)
+            if not has_content:
+                self.expander.set_expanded(False)
+
+        def scroll_top(self):
+            self.scroll.get_vadjustment().set_value(0)
+            return False
 
         def refresh_inventory(self, *_args):
             if self.running:
@@ -397,6 +428,12 @@ def main():
             self.qr_box.set_visible(False)
             self.back.set_sensitive(False)
             self.running = True
+            self.form.set_visible(False)
+            self.waiting.set_visible(True)
+            self.progress.set_visible(True)
+            for widget in self.heading_widgets:
+                widget.set_visible(False)
+            GLib.idle_add(self.scroll_top)
             self.cancel_event = threading.Event()
             self.cancel_button.set_sensitive(True)
             self.cancel_button.set_visible(True)
@@ -461,14 +498,19 @@ def main():
             try:
                 import io
                 import qrcode
-                image = qrcode.make(url)
+                image = qrcode.make(url, box_size=4)
                 buf = io.BytesIO()
                 image.save(buf, format="PNG")
                 self.qr_image.set_paintable(Gdk.Texture.new_from_bytes(GLib.Bytes.new(buf.getvalue())))
             except Exception:
                 pass  # The manual code and URL remain available.
-            self.qr_label.set_text(_("Scan the QR code with the parent phone, or enter this code in Devices → Connect a new computer:") + "\n" + code[:3] + " " + code[3:] + "\n" + url)
+            self.qr_code.set_markup('<span size="xx-large" weight="bold">' + code[:3] + " " + code[3:] + '</span>')
+            self.qr_label.set_text(_("Scan the QR code or enter the verification code in Devices → Connect a new computer."))
+            self.qr_device.set_text(socket.gethostname() + " · " + self.pairing_user)
+            self.progress.set_visible(False)
+            self.expander.set_expanded(False)
             self.qr_box.set_visible(True)
+            GLib.idle_add(self.scroll_top)
             self.result.set_text(_("Waiting for approval…"))
             return False
 
@@ -479,6 +521,7 @@ def main():
                 self.result.set_text(_("Contacting the Zeitfarm server…"))
             elif step == "paired" and status == "ok":
                 self.qr_box.set_visible(False)
+                self.progress.set_visible(True)
                 self.cancel_button.set_visible(False)
                 self.result.set_text(_("Saving the configuration…"))
             mark = {"ok": "✓", "failed": "✗", "skipped": "–"}[status]
@@ -494,7 +537,15 @@ def main():
             for widget in (self.go, self.url, self.code, self.user, self.start, self.gnome):
                 widget.set_sensitive(True)
             self.qr_label.set_text("")
+            self.qr_code.set_text("")
             self.qr_image.set_paintable(None)
+            self.waiting.set_visible(False)
+            self.form.set_visible(rc != 0)
+            for widget in self.heading_widgets:
+                widget.set_visible(True)
+            if rc != 0 and not self.log.get_buffer().get_char_count():
+                self.log.get_buffer().set_text("Setup exit status: " + str(rc) + "\n")
+            GLib.idle_add(self.scroll_top)
             if rc == 0:
                 message = (_("Computer successfully configured") if self.start.get_active() else
                            _("Computer connected. Time metering has not been started."))

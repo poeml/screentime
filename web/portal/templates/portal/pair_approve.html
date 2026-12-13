@@ -1,14 +1,27 @@
 {% extends "portal/base.html" %}{% load i18n %}
 {% block content %}
 <h1 class="page-title">{% trans "Connect a new computer" %}</h1>
-<section class="panel family-settings">
+<section class="panel family-settings pair-approval">
 <h2>{{ pair.hostname }} · Linux</h2>
 <p>{% trans "Local Linux account" %}: {{ pair.login }}</p>
 <p>{% trans "Compare this code with the computer before approving." %}</p>
 <p class="pair-code"><code>{{ pair.code|slice:":3" }} {{ pair.code|slice:"3:" }}</code></p>
-<form method="post">{% csrf_token %}
+{% if not children %}<p>{% trans "No child accounts assigned to you." %}</p>{% endif %}
+<details{% if not children %} open{% endif %}>
+<summary>{% trans "Add child" %}</summary>
+<form method="post" class="pair-fields">{% csrf_token %}
+<label>{% trans "Family" %}<select name="family" required>
+{% for family in families %}<option value="{{ family.pk }}">{{ family.name }}</option>{% endfor %}
+</select></label>
+<label>{% trans "Child's name" %}<input name="name" required maxlength="100" value="{{ pair.login }}" autocomplete="off"></label>
+<p class="muted">{% trans "New children start with zero time credit." %}</p>
+<button name="action" value="create_child">{% trans "Add child" %}</button>
+</form>
+</details>
+{% if children %}
+<form method="post" class="pair-fields">{% csrf_token %}
 <label>{% trans "Choose child" %}<select name="child" required><option value="">—</option>
-{% for child in children %}<option value="{{ child.pk }}">{{ child.family.name }} · {{ child.name }}</option>{% endfor %}
+{% for child in children %}<option value="{{ child.pk }}"{% if selected.pk == child.pk %} selected{% endif %}>{{ child.family.name }} · {{ child.name }}</option>{% endfor %}
 </select></label>
 <label>{% trans "Use an existing device instead (optional)" %}<select name="device">
 <option value="">{% trans "New device" %}</option>
@@ -16,6 +29,7 @@
 </select></label>
 <label class="child-choice"><input type="checkbox" name="compare" value="yes" required>{% trans "I have compared the code and recognise this computer." %}</label>
 <button class="primary" name="action" value="approve">{% trans "Connect computer" %}</button></form>
+{% endif %}
 <form method="post">{% csrf_token %}<button name="action" value="decline">{% trans "Decline" %}</button></form>
 </section>
 {% endblock %}

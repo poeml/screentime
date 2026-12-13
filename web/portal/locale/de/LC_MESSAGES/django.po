@@ -522,3 +522,6 @@ msgstr "Unbegrenzte Nutzung angefordert"
 
 msgid "Time limit requested"
 msgstr "Zeitbegrenzung angefordert"
+
+msgid "Family"
+msgstr "Familie"

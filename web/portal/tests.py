@@ -795,3 +795,26 @@ class DeviceInitiatedPairingTests(TestCase):
         response = browser.post(reverse("pair_approve", args=[request["id"]]),
             {"action": "approve", "compare": "yes", "child": self.child.pk}, secure=True)
         self.assertEqual(response.status_code, 403)
+
+    def test_create_child_during_pairing_keeps_request_and_requires_comparison(self):
+        from unittest.mock import patch
+        from .models import PairRequest, DeviceAccess
+        family = self.child.family
+        self.child.delete()
+        pair = self.start()
+        url = reverse("pair_approve", args=[pair["id"]])
+        self.assertContains(self.client.get(url, secure=True), "Add child")
+        data = {"action": "create_child", "family": family.pk, "name": "New child"}
+        with patch("portal.device_pair.ledger.ensure_child") as ensure:
+            response = self.client.post(url, data, secure=True)
+            self.assertEqual(response.status_code, 302)
+            child = ChildAccount.objects.get(family=family)
+            self.assertEqual(child.name, "New child")
+            ensure.assert_called_once_with(child.ledger_child_id, child.name)
+            self.assertIn("?child=", response["Location"])
+            self.client.post(url, data, secure=True)
+            self.assertEqual(ChildAccount.objects.filter(family=family).count(), 1)
+        self.assertIsNone(PairRequest.objects.get().access_id)
+        self.assertEqual(DeviceAccess.objects.count(), 0)
+        self.assertEqual(self.approval(pair["id"], child=child.pk).status_code, 302)
+        self.assertEqual(DeviceAccess.objects.get().child_id, child.pk)

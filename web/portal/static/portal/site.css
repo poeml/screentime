@@ -155,3 +155,10 @@ input:not([type=hidden]) { display: block; width: 100%; padding: .7rem; margin: 
 .mode-control { margin-top: .65rem; }
 .mode-control button { width: 100%; }
 .saved-balance { display: block; font-size: .95rem; font-variant-numeric: tabular-nums; }
+
+/* Mobile pairing: full-width controls and a prominent comparison code. */
+.pair-approval .pair-code { text-align: center; font-size: clamp(1.7rem, 7vw, 2.4rem); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .08em; }
+.pair-approval .pair-fields { display: grid; gap: .65rem; margin-block: .7rem; }
+.pair-approval .pair-fields label:not(.child-choice) { display: grid; gap: .3rem; }
+.pair-approval .pair-fields select, .pair-approval .pair-fields input:not([type=checkbox]) { box-sizing: border-box; width: 100%; min-height: 2.75rem; font: inherit; }
+.pair-approval summary { cursor: pointer; }

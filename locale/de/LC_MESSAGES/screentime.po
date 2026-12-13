@@ -360,3 +360,12 @@ msgstr "Du darfst den Rechner derzeit zeitlich unbegrenzt nutzen."
 
 msgid "The screen time limit is active again."
 msgstr "Die Bildschirmzeitbegrenzung ist wieder aktiv."
+
+msgid "Compare the code with the parent phone."
+msgstr "Vergleiche den Code mit dem Eltern-Smartphone."
+
+msgid "Verification code"
+msgstr "Vergleichscode"
+
+msgid "Scan the QR code or enter the verification code in Devices → Connect a new computer."
+msgstr "QR-Code scannen oder den Vergleichscode unter Geräte → Neuen Rechner verbinden eingeben."

@@ -19,8 +19,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST, require_http_methods
 from screentime.store import StoreError
-from . import devices
-from .families import own_families
+from . import devices, ledger
+from .families import own_families, NameForm
 from .models import ChildAccount, Device, DeviceAccess, PairRequest, PairRate
 
 log = logging.getLogger(__name__)
@@ -192,6 +192,34 @@ def approve(request, public_id):
                 obj.save(update_fields=["rejected"])
                 messages.info(request, _("Pairing request closed."))
                 return redirect("devices")
+            if request.POST.get("action") == "create_child":
+                form = NameForm(request.POST)
+                try:
+                    family = get_object_or_404(families, pk=int(request.POST.get("family", "")))
+                except (ValueError, TypeError):
+                    messages.error(request, _("Invalid selection."))
+                    return redirect("pair_approve", public_id=public_id)
+                if not form.is_valid():
+                    messages.error(request, _("Enter a valid name."))
+                    return redirect("pair_approve", public_id=public_id)
+                # Idempotent per request and family; the login is a suggestion,
+                # never an implicit identity match or a ledger identifier.
+                identifier = "zf-" + uuid.uuid5(uuid.NAMESPACE_URL,
+                    f"zeitfarm/pair/{family.pk}/{obj.public_id}").hex
+                child, created = ChildAccount.objects.get_or_create(
+                    family=family, ledger_child_id=identifier, defaults={"name": form.cleaned_data["name"]})
+                if not created and child.name != form.cleaned_data["name"]:
+                    messages.error(request, _("This creation request was already used."))
+                    return redirect("pair_approve", public_id=public_id)
+                try:
+                    ledger.ensure_child(child.ledger_child_id, child.name)
+                except (StoreError, OSError, ValueError):
+                    log.exception("Could not provision child %s", child.pk)
+                    messages.error(request, _("Child saved. Time account not confirmed; retry setup."))
+                    return redirect("pair_approve", public_id=public_id)
+                messages.success(request, _("Time account ready."))
+                from django.urls import reverse
+                return redirect(reverse("pair_approve", kwargs={"public_id": public_id}) + "?child=" + str(child.pk))
             if request.POST.get("action") != "approve" or request.POST.get("compare") != "yes":
                 messages.error(request, _("Invalid selection."))
                 return redirect("pair_approve", public_id=public_id)
@@ -227,4 +255,10 @@ def approve(request, public_id):
         if not children.filter(pk=obj.access.child_id).exists() or obj.access.credential != obj.credential or obj.access.revoked:
             raise Http404
         return page(request, "portal/pair_approved.html", {"pair": obj})
-    return page(request, "portal/pair_approve.html", {"pair": obj, "children": children, "devices": choices})
+    selected = None
+    try:
+        selected = children.filter(pk=int(request.GET.get("child", ""))).first()
+    except (ValueError, TypeError):
+        pass
+    return page(request, "portal/pair_approve.html", {"pair": obj, "children": children,
+                "devices": choices, "families": families.order_by("name"), "selected": selected})
