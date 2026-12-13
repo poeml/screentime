@@ -144,3 +144,116 @@ class PasskeyTests(TestCase):
                              secure=True, HTTP_HOST=self.host)
             self.assertEqual(r.status_code,302)
             self.assertEqual(browser.session.get_expiry_age(),seconds)
+
+
+    def enable_guard(self, minutes=5, confirm=True):
+        response = self.client.post(reverse("app_guard_configure"), {
+            "enabled": "yes", "minutes": str(minutes), "password": self.password,
+            "confirm_unlimited": "yes" if confirm else ""},
+            secure=True, HTTP_HOST=self.host)
+        self.assertRedirects(response, reverse("app_unlock"), fetch_redirect_response=False)
+
+    def guard_assertion(self, counter=2, child=None, **kwargs):
+        response = self.post("app_unlock_start", {"child": child})
+        self.assertEqual(response.status_code, 200, response.content)
+        start = response.json()
+        handle = ParentSecurity.objects.get(user=self.parent).handle.bytes
+        return {"challenge_id": start["challenge_id"], "next": "/",
+                "credential": self.credential(start["options"]["publicKey"]["challenge"],
+                    "webauthn.get", counter=counter, handle=handle, **kwargs)}
+
+    def test_guard_opt_in_and_session_isolation(self):
+        from .models import ParentAppGuard
+        second = Client()
+        second.force_login(self.parent)
+        self.assertFalse(ParentAppGuard.objects.exists())
+        self.enroll()
+        self.enable_guard()
+        self.assertEqual(ParentAppGuard.objects.count(), 1)
+        self.assertIsNone(ParentAppGuard.objects.get().deadline)
+        locked = self.client.get(reverse("dashboard"), secure=True, HTTP_HOST=self.host)
+        self.assertEqual(locked.status_code, 302)
+        self.assertTrue(locked["Location"].startswith(reverse("app_unlock")))
+        self.assertEqual(second.get(reverse("dashboard"), secure=True, HTTP_HOST=self.host).status_code, 200)
+        # Cannot disable protection while locked, even via direct POST.
+        response = self.client.post(reverse("app_guard_configure"), {"password": self.password},
+                                   secure=True, HTTP_HOST=self.host)
+        self.assertEqual(response.status_code, 423)
+        self.assertTrue(ParentAppGuard.objects.exists())
+        result = self.post("app_unlock_finish", self.guard_assertion())
+        self.assertEqual(result.status_code, 200, result.content)
+        self.assertEqual(self.client.get(reverse("dashboard"), secure=True, HTTP_HOST=self.host).status_code, 200)
+
+    def test_guard_refuses_direct_mutations_and_poll_does_not_extend(self):
+        from unittest.mock import patch
+        from .models import ParentAppGuard, Family, ParentMembership, ChildAccount
+        family = Family.objects.create(name="Family")
+        ParentMembership.objects.create(family=family, user=self.parent)
+        child = ChildAccount.objects.create(family=family, name="Child", ledger_child_id="child")
+        self.enroll()
+        self.enable_guard()
+        with patch("portal.views.ledger.adjust") as adjust:
+            for endpoint, data in (("credit", {"minutes": 5}), ("adjust", {"action": "unlimited"})):
+                result = self.client.post(reverse(endpoint, args=[child.pk]), data, secure=True,
+                                          HTTP_HOST=self.host, HTTP_ACCEPT="application/json")
+                self.assertEqual(result.status_code, 423)
+            adjust.assert_not_called()
+        self.assertEqual(self.post("app_unlock_finish", self.guard_assertion()).status_code, 200)
+        deadline = ParentAppGuard.objects.get().deadline
+        for _ in range(3):
+            self.assertFalse(self.client.get(reverse("app_guard_status"), secure=True,
+                                            HTTP_HOST=self.host).json()["locked"])
+        self.assertEqual(ParentAppGuard.objects.get().deadline, deadline)
+        ParentAppGuard.objects.update(deadline=timezone.now()-timedelta(seconds=1))
+        self.assertEqual(self.client.get(reverse("account_state", args=[child.pk]), secure=True,
+                                        HTTP_HOST=self.host, HTTP_ACCEPT="application/json").status_code, 423)
+
+    def test_guard_verification_replay_and_new_lock_invalidates_challenge(self):
+        self.enroll()
+        self.enable_guard(minutes=0)
+        data = self.guard_assertion()
+        self.assertEqual(self.client.post(reverse("app_lock"), secure=True, HTTP_HOST=self.host,
+                                          HTTP_ACCEPT="application/json").status_code, 200)
+        self.assertEqual(self.post("app_unlock_finish", data).status_code, 403)
+        self.assertEqual(self.post("app_unlock_finish", self.guard_assertion(uv=False)).status_code, 400)
+        data = self.guard_assertion()
+        self.assertEqual(self.post("app_unlock_finish", data).status_code, 200)
+        self.assertEqual(self.post("app_unlock_finish", data).status_code, 400)
+        self.assertLessEqual(self.client.get(reverse("app_guard_status"), secure=True,
+                            HTTP_HOST=self.host).json()["remaining"], 60)
+
+    def test_unlimited_step_up_is_bound_to_child_and_consumed(self):
+        import uuid
+        from unittest.mock import patch
+        from .models import Family, ParentMembership, ChildAccount, ParentAppGuard
+        family = Family.objects.create(name="Family")
+        ParentMembership.objects.create(family=family, user=self.parent)
+        a = ChildAccount.objects.create(family=family, name="A", ledger_child_id="a")
+        b = ChildAccount.objects.create(family=family, name="B", ledger_child_id="b")
+        self.enroll()
+        self.enable_guard()
+        self.assertEqual(self.post("app_unlock_finish", self.guard_assertion()).status_code, 200)
+        def unlimited(child):
+            return self.client.post(reverse("adjust", args=[child.pk]),
+                {"action": "unlimited", "operation": str(uuid.uuid4())},
+                secure=True, HTTP_HOST=self.host, HTTP_ACCEPT="application/json")
+        with patch("portal.views.ledger.adjust", return_value={"pending":False}) as adjust:
+            self.assertEqual(unlimited(a).status_code, 423)
+            self.assertEqual(self.post("app_unlock_finish", self.guard_assertion(counter=3, child=a.pk)).status_code, 200)
+            self.assertEqual(unlimited(b).status_code, 423)
+            adjust.assert_not_called()
+            self.assertEqual(unlimited(a).status_code, 302)
+            adjust.assert_called_once()
+            self.assertIsNone(ParentAppGuard.objects.get().unlimited_child)
+            self.assertEqual(unlimited(a).status_code, 423)
+
+    def test_guard_logout_cascades_and_new_session_is_unprotected(self):
+        from .models import ParentAppGuard
+        self.enroll()
+        self.enable_guard()
+        self.client.post(reverse("logout"), secure=True, HTTP_HOST=self.host)
+        self.assertFalse(ParentAppGuard.objects.exists())
+        response = self.client.post(reverse("login"), {"username":"parent","password":self.password},
+                                    secure=True, HTTP_HOST=self.host)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.client.get(reverse("dashboard"), secure=True, HTTP_HOST=self.host).status_code, 200)

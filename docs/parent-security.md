@@ -40,3 +40,39 @@ hardware keys, account loss, multiple workers, proxy origin and PostgreSQL
 concurrency before relying on passkeys. A passkey is authentication, not
 an OS-level Face ID app lock; a still-authenticated browser remains usable.
 No public signup, push notifications or automatic child requests added.
+
+
+## Optional app protection (0.7.2-16)
+
+Settings / Sign-in & security offers an opt-in gate for the current browser
+session, disabled by default. It requires a registered passkey on the
+current HTTPS origin and password confirmation to enable or change. The
+setting ends with the session (including sign-out); it is not an account-wide
+or persistent device preference. A new login must opt in again.
+
+A distinct server-side record references the Django session, and a default-deny
+view middleware rejects protected requests before business logic. Device
+enrollment endpoints use independent credentials and remain unaffected.
+The configured 1/5/15/30-minute period is an absolute freshness window
+after WebAuthn verification, not a sliding inactivity timer. Polling does
+not extend it. The return-to-app option additionally attempts to lock on
+browser visibility transitions, with a one-minute server deadline even if
+events are not delivered. Mobile browsers cannot guarantee an OS-level
+background transition or prevent screenshots of an already-rendered page.
+Ordinary navigation may occasionally trigger a new confirmation. The UI
+conceals content while checking or backgrounded, but the server is the
+security boundary.
+
+Manual locking and timeout invalidate confirmations; challenges bind the
+session, origin, parent, epoch and guard generation. Optional unlimited-use
+confirmation is a single-use, child-scoped authorization valid for 60 seconds
+within the main deadline. It does not execute the change; the parent repeats
+the action explicitly. A 423 rejection is before the mutation; no automatic
+replay. Existing in-flight authorized requests may finish. Sign-out always
+works, and the password login is a recovery path into a new session.
+
+Portal migration 0008 adds ParentAppGuard (cascade with Django Session).
+No authority schema change. Use Django clearsessions periodically to clean
+expired sessions and their guard records. Test actual iOS/Android background
+behavior; do not hand an unlocked device to children on the assumption of a
+native OS app lock.

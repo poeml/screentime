@@ -255,3 +255,15 @@ Logzeilen für Support nutzen; keine Schlüssel, Codes oder Passwörter weiterge
 Bei fehlender GNOME-Anzeige siehe [GNOME-Integration](gnome-lock-display.md).
 
 [Dokumentationsübersicht](README.md)
+
+### Optionaler App-Schutz (ab 0.7.2-16)
+
+Unter Einstellungen → Anmeldung & Sicherheit kannst du zusätzlich eine
+Passkey-Bestätigung für die aktuelle Anmeldung verlangen. Standardmäßig
+ist sie aus. Die gewählte Frist (1, 5, 15 oder 30 Minuten) läuft ab der
+letzten Identitätsprüfung, auch bei Nutzung. Die Option zur Rückkehr in
+die App nutzt Browser-Ereignisse und eine feste Ein-Minuten-Frist als
+Rückfall. Im Menü kannst du sofort sperren. Optional muss unbegrenzte
+Nutzung pro Kind gesondert bestätigt und anschließend erneut gewählt
+werden. Beim Abmelden endet die geschützte Sitzung. Andere Anmeldungen
+bleiben unverändert. Kein Ersatz für die Gerätesperre.

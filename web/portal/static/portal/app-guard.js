@@ -6,7 +6,20 @@
     const root = document.documentElement;
     const form = document.querySelector("[data-app-lock]");
     const token = form?.elements.csrfmiddlewaretoken.value;
-    let timer, checking = false, hidden = document.hidden;
+    let timer, checking = false, hidden = document.hidden, navigating = false;
+    function navigation() {
+        navigating = true;
+        setTimeout(() => { navigating = false; }, 1500);
+    }
+    document.addEventListener("click", event => {
+        const link = event.target.closest("a[href]");
+        if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey &&
+            !link.target && new URL(link.href, location.href).origin === location.origin &&
+            new URL(link.href, location.href).pathname !== location.pathname) navigation();
+    });
+    document.addEventListener("submit", event => {
+        if (!event.defaultPrevented && !event.target.matches("[data-adjust]")) navigation();
+    });
     function cover() { root.classList.add("guard-covered"); }
     function reveal() { root.classList.remove("guard-covered"); }
     function go() {
@@ -34,9 +47,11 @@
             });
             if (!response.ok) throw new Error();
             const status = await response.json();
+            if (!status.enabled) { location.reload(); return; }
             if (status.locked) { go(); return; }
             if (!document.hidden) reveal();
-            timer = setTimeout(() => check(true), Math.max(100, Math.min(15000, status.remaining * 1000 + 50)));
+            const nearDeadline = status.remaining <= 15;
+            timer = setTimeout(() => check(nearDeadline), Math.max(100, Math.min(15000, status.remaining * 1000 + 50)));
         } catch (_) {
             // Fail closed visually. Do not silently restore stale protected data.
             cover();
@@ -48,7 +63,7 @@
             hidden = true;
             cover();
             clearTimeout(timer);
-            if (body.dataset.appGuard === "0") lock().catch(() => {});
+            if (body.dataset.appGuard === "0" && !navigating) lock().catch(() => {});
         } else if (hidden) {
             hidden = false;
             if (body.dataset.appGuard === "0") {

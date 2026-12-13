@@ -98,3 +98,13 @@ For diagnostics use the status overview and
 `journalctl -u 'screentime-client*' -n 50 --no-pager`. Never share private
 keys or pairing codes. See [graphical setup](graphical-setup.md) and
 [GNOME display](gnome-lock-display.md) for troubleshooting.
+
+### Optional app protection (0.7.2-16)
+
+Settings / Sign-in & security enables an additional passkey gate for this
+session only, off by default. Choose a 1/5/15/30-minute absolute verification
+window, or a return-to-app option with a one-minute server fallback. Browser
+background detection is best effort. Lock manually from the menu. Optionally
+confirm unlimited usage for the specific child and repeat the action. Sign-out
+ends the protected session. Other sessions are unchanged; this is not an OS
+app lock.

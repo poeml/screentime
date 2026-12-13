@@ -1,3 +1,13 @@
+screentime (0.7.2-16) unstable; urgency=medium
+
+  * Add optional per-session parent app protection with server-enforced
+    passkey freshness, manual locking and best-effort background detection.
+  * Optionally require a single-use child-specific confirmation for unlimited
+    screen time; reject protected writes before they reach the ledger.
+  * Add portal migration 0008 and regression tests; preserve default behavior.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Sun, 13 Dec 2026 23:00:00 +0100
+
 screentime (0.7.2-15) unstable; urgency=medium
 
   * Add parent WebAuthn passkeys with required user verification, exact

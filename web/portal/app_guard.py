@@ -132,7 +132,7 @@ def lock_now(request):
 @require_GET
 def status(request):
     guard = guard_for(request)
-    return JsonResponse({"locked": not unlocked(guard),
+    return JsonResponse({"enabled": guard is not None, "locked": not unlocked(guard),
                          "remaining": max(0, (guard.deadline - timezone.now()).total_seconds())
                          if guard and guard.deadline else 0})
 
