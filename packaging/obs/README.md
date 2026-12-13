@@ -67,3 +67,25 @@ module arrives, this project will need a second package built per
 architecture, and the dsc will have to list more than one binary stanza —
 `make-dsc.py` already derives `Binary:` and `Package-List:` from all stanzas
 in `debian/control`, so only `debian/control` has to change.
+
+## GitHub Actions
+
+The OBS packages workflow builds the exact generated source package inside
+Debian 13, including the usual Debian regression tests. It does not publish
+on ordinary commits. Use Actions > OBS packages > Run workflow on main,
+leaving publish unchecked to test. Alternatively change the single line in
+packaging/obs/release-request to "check VERSION" with the changelog version.
+Changing that file to "publish VERSION" explicitly requests publication.
+
+For publication, configure OBS_USER and OBS_PASSWORD as repository Actions
+secrets, preferably using a dedicated OBS account limited to the package.
+Never commit credentials or put them in the release request. The workflow
+passes credentials only to the upload step, creates a temporary mode-0600
+osc configuration outside the checkout, and removes it on exit. The build job
+has no OBS credentials. Repository write access is trusted; review workflow
+changes before enabling publication.
+
+The upload job requires a strictly newer Debian version than the current OBS
+source, preserves unrelated OBS files, and refuses links or source services.
+It waits for OBS build results; publication of APT indexes can lag successful
+builds. Keep manual osc changes and automated publication separate.
