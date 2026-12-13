@@ -1,3 +1,19 @@
+screentime (0.7.2-10) unstable; urgency=medium
+
+  * New upstream source.  The setup assistant can now uninstall a local
+    pairing end to end: it revokes the pairing, removes the local files,
+    stops the client unit and switches off the GNOME lock screen
+    information, but only for the removed pairing's own user.
+  * The PolicyKit helper reports a remaining GNOME preference as exit
+    code 6 so the assistant can show a distinct confirmation; the
+    PolicyKit message now speaks of managing rather than only pairing.
+  * Ship a complain-mode AppArmor profile for the server and document
+    it in docs/server-apparmor.md; new dh-apparmor build dependency and
+    apparmor suggestions.
+  * Document client uninstall in docs/graphical-setup.md.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Sun, 13 Dec 2026 11:40:00 +0100
+
 screentime (0.7.2-9) unstable; urgency=medium
 
   * New upstream source.  Denial notifications are now transient and a queued
