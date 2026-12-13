@@ -58,7 +58,7 @@ def blocked_response(request, child=None):
     elif request.method in ("GET", "HEAD"):
         response = redirect(url)
     else:
-        response = render(request, "portal/app_blocked.html", {"unlock_url": url}, status=423)
+        response = render(request, "portal/app_blocked.html", {"unlock_url": url, "app_locked_page": True}, status=423)
     add_never_cache_headers(response)
     return response
 
@@ -123,7 +123,9 @@ def lock_now(request):
         guard = guard_for(request, lock=True)
         if guard is not None:
             invalidate(guard)
-    return JsonResponse({"ok": True})
+    if request.headers.get("Accept") == "application/json":
+        return JsonResponse({"ok": True})
+    return redirect("app_unlock")
 
 @never_cache
 @login_required

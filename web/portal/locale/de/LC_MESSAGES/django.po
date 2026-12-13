@@ -657,3 +657,66 @@ msgstr "Passkey entfernt. Bestehende Anmeldungen bleiben gültig."
 
 msgid "Signed out on all devices."
 msgstr "Auf allen Geräten abgemeldet."
+
+msgid "Additional app protection"
+msgstr "Zusätzlicher App-Schutz"
+
+msgid "Optional. Applies only to this sign-in session, not your other devices."
+msgstr "Freiwillig. Gilt nur für diese Anmeldung, nicht für deine anderen Geräte."
+
+msgid "Require a passkey again"
+msgstr "Erneute Bestätigung per Passkey verlangen"
+
+msgid "Confirm identity again after"
+msgstr "Identität erneut bestätigen nach"
+
+msgid "Returning to the app (at most one minute)"
+msgstr "Rückkehr zur App (spätestens nach einer Minute)"
+
+msgid "1 minute"
+msgstr "1 Minute"
+
+msgid "5 minutes"
+msgstr "5 Minuten"
+
+msgid "15 minutes"
+msgstr "15 Minuten"
+
+msgid "30 minutes"
+msgstr "30 Minuten"
+
+msgid "The time runs from the last successful verification, even during use. Background locking depends on browser events."
+msgstr "Die Frist läuft ab der letzten erfolgreichen Identitätsprüfung, auch während der Nutzung. Die Sperre beim App-Wechsel hängt von Browser-Ereignissen ab."
+
+msgid "Confirm unlimited screen time separately"
+msgstr "Unbegrenzte Bildschirmzeit gesondert bestätigen"
+
+msgid "Save app protection"
+msgstr "App-Schutz speichern"
+
+msgid "Create a passkey on this site first."
+msgstr "Lege zuerst einen Passkey auf dieser Website an."
+
+msgid "Confirm your identity"
+msgstr "Identität bestätigen"
+
+msgid "Confirm unlimited screen time, then repeat the action in the overview."
+msgstr "Bestätige die unbegrenzte Bildschirmzeit und wiederhole anschließend die Aktion in der Übersicht."
+
+msgid "Zeitfarm is locked. Use your passkey to continue."
+msgstr "Zeitfarm ist gesperrt. Bestätige deine Identität mit einem Passkey."
+
+msgid "Unlock with passkey"
+msgstr "Mit Passkey entsperren"
+
+msgid "If your passkey is unavailable, sign out and sign in with your password. This ends the protected session."
+msgstr "Ist dein Passkey nicht verfügbar, melde dich ab und mit deinem Passwort wieder an. Damit endet die geschützte Sitzung."
+
+msgid "Confirmation required"
+msgstr "Bestätigung erforderlich"
+
+msgid "This request was blocked before the change was made. Confirm your identity and repeat the action."
+msgstr "Diese Anfrage wurde vor der Änderung blockiert. Bestätige deine Identität und wiederhole die Aktion."
+
+msgid "Lock app now"
+msgstr "App jetzt sperren"

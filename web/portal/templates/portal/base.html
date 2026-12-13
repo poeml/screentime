@@ -11,15 +11,16 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="apple-touch-icon" href="{% static 'portal/icon-180.png' %}">
   <link rel="manifest" href="{% url 'manifest' %}">
-  <link rel="stylesheet" href="{% static 'portal/site.css' %}?v=auth15">
-  <script defer src="{% static 'portal/account.js' %}?v=app14"></script>
+  <link rel="stylesheet" href="{% static 'portal/site.css' %}?v=guard16">
+  <script defer src="{% static 'portal/account.js' %}?v=guard16"></script>
   <script defer src="{% static 'portal/app.js' %}?v=app14"></script>
-  <script defer src="{% static 'portal/passkeys.js' %}?v=auth15"></script>
+  <script defer src="{% static 'portal/passkeys.js' %}?v=guard16"></script>
+  <script defer src="{% static 'portal/app-guard.js' %}?v=guard16"></script>
 </head>
-<body data-worker-url="{% url 'service_worker' %}"{% if user.is_authenticated %} class="signed-in"{% endif %}>
+<body{% if request.app_guard and not app_locked_page %} data-app-guard="{{ request.app_guard.minutes }}" data-guard-status="{% url 'app_guard_status' %}" data-guard-unlock="{% url 'app_unlock' %}"{% endif %} data-worker-url="{% url 'service_worker' %}"{% if user.is_authenticated %} class="signed-in"{% endif %}>
 <header class="topbar"><div class="topbar-inner">
 <a class="brand" href="{% url 'dashboard' %}"><img src="{% static 'portal/icon.svg' %}?v=055" alt="" width="30" height="30">zeitfarm<span class="brand-dot">.</span></a>
-{% if user.is_authenticated %}
+{% if user.is_authenticated and not app_locked_page %}
 <details class="menu">
 <summary aria-label="{% trans 'Menu' %}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></summary>
 <nav aria-label="{% trans 'Dashboard navigation' %}">
@@ -29,6 +30,7 @@
 <a href="{% url 'families' %}">{% trans "My family" %}</a>
 <a href="{% url 'preferences' %}">{% trans "Settings" %}</a>
 <a href="{% url 'help' %}">{% trans "Help & getting started" %}</a>
+{% if request.app_guard %}<form method="post" action="{% url 'app_lock' %}" data-app-lock>{% csrf_token %}<button>{% trans "Lock app now" %}</button></form>{% endif %}
 </nav>
 </details>
 {% else %}<a class="header-help" href="{% url 'help' %}">{% trans "Help" %}</a>
@@ -48,7 +50,7 @@
 <p>{% trans "Development preview" %}</p>
 </footer>
 </main>
-{% if user.is_authenticated %}
+{% if user.is_authenticated and not app_locked_page %}
 <nav class="mobile-tabs" aria-label="{% trans 'Dashboard navigation' %}">
   {% with route=request.resolver_match.url_name %}
   <a href="{% url 'dashboard' %}"{% if route == 'dashboard' or route == 'confirm_reset' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3zM9 20v-7h6v7"/></svg><span>{% trans "Overview" %}</span></a>

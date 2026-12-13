@@ -22,6 +22,25 @@
 {% else %}<p>{% trans "Passkeys require a supported browser and HTTPS." %}</p>{% endif %}
 </section>
 <section class="panel family-settings">
+<h2>{% trans "Additional app protection" %}</h2>
+<p>{% trans "Optional. Applies only to this sign-in session, not your other devices." %}</p>
+<form method="post" action="{% url 'app_guard_configure' %}">{% csrf_token %}
+<label class="child-choice"><input type="checkbox" name="enabled" value="yes"{% if request.app_guard %} checked{% endif %}> {% trans "Require a passkey again" %}</label>
+<label>{% trans "Confirm identity again after" %}
+<select name="minutes">
+<option value="0"{% if request.app_guard and request.app_guard.minutes == 0 %} selected{% endif %}>{% trans "Returning to the app (at most one minute)" %}</option>
+<option value="1"{% if request.app_guard.minutes == 1 %} selected{% endif %}>{% trans "1 minute" %}</option>
+<option value="5"{% if not request.app_guard or request.app_guard.minutes == 5 %} selected{% endif %}>{% trans "5 minutes" %}</option>
+<option value="15"{% if request.app_guard.minutes == 15 %} selected{% endif %}>{% trans "15 minutes" %}</option>
+<option value="30"{% if request.app_guard.minutes == 30 %} selected{% endif %}>{% trans "30 minutes" %}</option>
+</select></label>
+<p class="muted">{% trans "The time runs from the last successful verification, even during use. Background locking depends on browser events." %}</p>
+<label class="child-choice"><input type="checkbox" name="confirm_unlimited" value="yes"{% if request.app_guard.confirm_unlimited %} checked{% endif %}> {% trans "Confirm unlimited screen time separately" %}</label>
+<label>{% trans "Current password" %}<input type="password" name="password" autocomplete="current-password" required></label>
+<button class="primary">{% trans "Save app protection" %}</button>
+</form>
+</section>
+<section class="panel family-settings">
 <h2>{% trans "Sessions" %}</h2>
 <p>{% trans "New sign-ins last 12 hours by default, or 30 days when explicitly selected. Sign out on shared devices." %}</p>
 <details><summary>{% trans "Sign out on all devices" %}</summary><p>{% trans "This invalidates existing parent sessions, not child computer pairings or passkeys." %}</p>

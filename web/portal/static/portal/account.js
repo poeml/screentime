@@ -135,6 +135,11 @@
                 method: "GET", signal: controller.signal, credentials: "same-origin",
                 redirect: "error", cache: "no-store", headers: {"Accept": "application/json"},
             });
+            if (response.status === 423) {
+                const denied = await response.json();
+                window.location.replace(denied.unlock_url);
+                return;
+            }
             if (!response.ok) throw new Error("Refresh unavailable");
             const data = await response.json();
             if (!data.ok) throw new Error("Refresh unavailable");
@@ -239,6 +244,12 @@
                 body: job.body,
                 cache: "no-store",
             });
+            if (response.status === 423) {
+                const denied = await response.json();
+                pending.delete(card); // Server explicitly rejected before mutation.
+                window.location.assign(denied.unlock_url);
+                return;
+            }
             if (!response.ok) throw new Error("Unconfirmed request");
             const data = await response.json();
             const next = parseCard(card, data.html);

@@ -46,8 +46,9 @@
             status.textContent = "";
             const token = form.elements.csrfmiddlewaretoken.value;
             const registration = form.dataset.passkey === "register";
+            const unlocking = form.dataset.passkey === "unlock";
             try {
-                const data = registration ? {password: form.elements.password.value} : {};
+                const data = registration ? {password: form.elements.password.value} : unlocking ? {child: form.elements.child.value} : {};
                 const started = await post(form.dataset.start, token, data);
                 if (registration) form.elements.password.value = "";
                 const options = convert(started.options);
@@ -57,7 +58,7 @@
                 if (registration) finish.name = form.elements.name.value;
                 else {
                     finish.next = form.elements.next.value;
-                    finish.remember = document.querySelector('input[name="remember"]')?.checked === true;
+                    if (!unlocking) finish.remember = document.querySelector('input[name="remember"]')?.checked === true;
                 }
                 const result = await post(form.dataset.finish, token, finish);
                 if (!result.ok || !result.redirect) throw new Error("");

@@ -1,0 +1,6 @@
+{% extends "portal/base.html" %}{% load i18n %}
+{% block content %}
+<section class="panel"><h1>{% trans "Confirmation required" %}</h1>
+<p>{% trans "This request was blocked before the change was made. Confirm your identity and repeat the action." %}</p>
+<a class="action-link primary" href="{{ unlock_url }}">{% trans "Confirm your identity" %}</a></section>
+{% endblock %}

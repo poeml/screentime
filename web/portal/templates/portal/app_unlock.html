@@ -1,0 +1,15 @@
+{% extends "portal/base.html" %}{% load i18n %}
+{% block content %}
+<section class="panel login">
+<h1>{% trans "Confirm your identity" %}</h1>
+{% if unlock_child %}<p>{% trans "Confirm unlimited screen time, then repeat the action in the overview." %}</p>{% else %}<p>{% trans "Zeitfarm is locked. Use your passkey to continue." %}</p>{% endif %}
+<form data-passkey="unlock" data-start="{% url 'app_unlock_start' %}" data-finish="{% url 'app_unlock_finish' %}" hidden>{% csrf_token %}
+<input type="hidden" name="next" value="{{ unlock_next }}">
+<input type="hidden" name="child" value="{% if unlock_child %}{{ unlock_child.pk }}{% endif %}">
+<button type="submit" class="primary">{% trans "Unlock with passkey" %}</button><p data-passkey-status role="status" aria-live="polite"></p>
+</form>
+<p data-passkey-unavailable>{% trans "Passkeys require a supported browser and HTTPS." %}</p>
+<p class="muted">{% trans "If your passkey is unavailable, sign out and sign in with your password. This ends the protected session." %}</p>
+<form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>{% trans "Sign out" %}</button></form>
+</section>
+{% endblock %}
