@@ -48,12 +48,12 @@ class DeviceForm(forms.Form):
 
     def __init__(self, family, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["children"].queryset = ChildAccount.objects.filter(family=family)
+        self.fields["children"].queryset = ChildAccount.objects.filter(family=family, retiring=False, retired=False)
 
 
 def scoped_access(user):
     return DeviceAccess.objects.filter(device__retired=False, device__family__in=own_families(user),
-                                       child__family__in=own_families(user))
+                                       child__family__in=own_families(user), child__retiring=False, child__retired=False)
 
 
 @never_cache
@@ -64,10 +64,10 @@ def overview(request):
     now = timezone.now()
     for family in own_families(request.user).order_by("name"):
         devices = Device.objects.filter(family=family, retired=False).prefetch_related(
-            Prefetch("accesses", queryset=DeviceAccess.objects.filter(child__family=family)
+            Prefetch("accesses", queryset=DeviceAccess.objects.filter(child__family=family, child__retiring=False, child__retired=False)
                      .select_related("child"))).order_by("name")
         families.append({"family": family, "devices": devices,
-                         "children": family.childaccount_set.order_by("name"),
+                         "children": family.childaccount_set.filter(retiring=False, retired=False).order_by("name"),
                          "operation": uuid.uuid4()})
     cards = _cards(request.user)
     registered_ids = {d.ledger_id for d in Device.objects.filter(family__in=own_families(request.user))}
@@ -104,6 +104,10 @@ def create(request, pk):
     identifier = uuid.uuid5(uuid.NAMESPACE_URL,
                             f"zeitfarm/device/{family.pk}/{form.cleaned_data['operation']}")
     with transaction.atomic():
+        locked = list(ChildAccount.objects.select_for_update().filter(pk__in=[c.pk for c in children], retired=False, retiring=False).order_by("pk"))
+        if len(locked) != len(children):
+            messages.error(request, _("Invalid selection."))
+            return redirect("devices")
         device, created = Device.objects.get_or_create(
             family=family, public_id=identifier, defaults={"name": form.cleaned_data["name"]})
         if device.retired:
@@ -126,7 +130,7 @@ def add_access(request, pk):
         device = get_object_or_404(Device.objects.select_for_update().filter(
             family__in=own_families(request.user), retired=False), pk=pk)
         try:
-            child = get_object_or_404(ChildAccount, pk=int(request.POST.get("child", "")), family=device.family)
+            child = get_object_or_404(ChildAccount.objects.select_for_update(), pk=int(request.POST.get("child", "")), family=device.family, retired=False, retiring=False)
         except (ValueError, TypeError):
             return redirect("devices")
         DeviceAccess.objects.get_or_create(device=device, child=child)
@@ -142,7 +146,7 @@ def issue_code(request, pk):
         return redirect("devices")
     with transaction.atomic():
         access = get_object_or_404(scoped_access(request.user).select_for_update(of=("self",)), pk=pk)
-        if access.device.retired or access.device.family_id != access.child.family_id or (access.revoked and not access.revocation_confirmed) or (access.csr_hash and not access.revoked):
+        if access.child.retired or access.child.retiring or access.device.retired or access.device.family_id != access.child.family_id or (access.revoked and not access.revocation_confirmed) or (access.csr_hash and not access.revoked):
             messages.error(request, _("This access has already been claimed."))
             return redirect("devices")
         if access.revocation_confirmed:
@@ -185,7 +189,7 @@ def redeem(request):
     # failed reply, another key must never be able to claim the same access.
     with transaction.atomic():
         access = DeviceAccess.objects.select_for_update().filter(code_hash=digest(code)).first()
-        if (access is None or access.revoked or access.device.retired or access.expires_at is None
+        if (access is None or access.revoked or access.child.retired or access.child.retiring or access.device.retired or access.expires_at is None
                 or access.expires_at <= timezone.now()
                 or access.device.family_id != access.child.family_id
                 or (access.csr_hash and access.csr_hash != fingerprint)):
@@ -196,7 +200,7 @@ def redeem(request):
     try:
         with transaction.atomic():
             access = DeviceAccess.objects.select_for_update().get(pk=pk)
-            if access.revoked or access.device.retired or access.expires_at <= timezone.now() or access.csr_hash != fingerprint:
+            if access.revoked or access.child.retired or access.child.retiring or access.device.retired or access.expires_at <= timezone.now() or access.csr_hash != fingerprint:
                 return JsonResponse({"error": "invalid_or_expired_code"}, status=404)
             return issue_bound_access(access, csr)
     except (StoreError, OSError, ValueError, RuntimeError):

@@ -134,6 +134,7 @@ def poll(request):
         # The device token is never copied into the legacy code namespace.
         access = DeviceAccess.objects.select_for_update().get(pk=obj.access_id)
         if (access.credential != obj.credential or access.revoked
+                or access.child.retired or access.child.retiring
                 or access.device.retired or access.device.family_id != access.child.family_id
                 or access.csr_hash != obj.csr_hash or access.expires_at is None
                 or access.expires_at <= now or access.code_hash):
@@ -178,7 +179,7 @@ def approve(request, public_id):
     families = own_families(request.user)
     if not families.exists():
         raise Http404
-    children = ChildAccount.objects.filter(family__in=families).select_related("family").order_by("family__name", "name")
+    children = ChildAccount.objects.filter(family__in=families, retired=False, retiring=False).select_related("family").order_by("family__name", "name")
     choices = Device.objects.filter(family__in=families, retired=False).select_related("family").order_by("family__name", "name")
     if request.method == "POST":
         if limited("approve-user:" + str(request.user.pk), 10):
@@ -208,7 +209,7 @@ def approve(request, public_id):
                     f"zeitfarm/pair/{family.pk}/{obj.public_id}").hex
                 child, created = ChildAccount.objects.get_or_create(
                     family=family, ledger_child_id=identifier, defaults={"name": form.cleaned_data["name"]})
-                if not created and child.name != form.cleaned_data["name"]:
+                if child.retired or child.retiring or (not created and child.name != form.cleaned_data["name"]):
                     messages.error(request, _("This creation request was already used."))
                     return redirect("pair_approve", public_id=public_id)
                 try:
@@ -224,7 +225,7 @@ def approve(request, public_id):
                 messages.error(request, _("Invalid selection."))
                 return redirect("pair_approve", public_id=public_id)
             try:
-                child = get_object_or_404(children, pk=int(request.POST.get("child", "")))
+                child = get_object_or_404(children.select_for_update(of=("self",)), pk=int(request.POST.get("child", "")))
                 device_pk = request.POST.get("device", "")
                 if device_pk:
                     device = get_object_or_404(Device.objects.select_for_update().filter(

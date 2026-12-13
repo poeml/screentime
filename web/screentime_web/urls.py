@@ -15,6 +15,7 @@ urlpatterns = [
     path("families/<int:pk>/rename/", families.rename_family, name="rename_family"),
     path("families/<int:pk>/children/create/", families.create_child, name="create_child"),
     path("children/<int:pk>/rename/", families.rename_child, name="rename_child"),
+    path("children/<int:pk>/delete/", families.delete_child, name="delete_child"),
     path("children/<int:pk>/setup/", families.repair_child, name="repair_child"),
     path("settings/", views.preferences, name="preferences"),
     path("history/", views.dashboard, {"section": "history"}, name="history"),

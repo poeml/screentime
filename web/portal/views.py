@@ -52,7 +52,7 @@ class AdjustmentForm(forms.Form):
 
 
 def accessible_children(user):
-    return ChildAccount.objects.filter(family__parentmembership__user=user)
+    return ChildAccount.objects.filter(family__parentmembership__user=user, retired=False, retiring=False)
 
 
 def _card(child):

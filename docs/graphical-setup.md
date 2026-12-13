@@ -76,3 +76,8 @@ needed by a server or other tools; do not remove it blindly. The durable
 usage journal is retained, not silently deleted. Legacy installations must
 be stopped and cleaned up manually. No Linux account or server history is
 deleted by the setup tool.
+
+During QR enrollment the form is replaced by a compact waiting view with the
+verification code above the QR image. Technical details appear only when the
+report contains text. Parents can add a child from the approval page without
+starting another pairing request, then explicitly compare and approve.

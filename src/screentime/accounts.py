@@ -116,6 +116,8 @@ def adjust(store, child_id, operation_id, action, expected=None):
     locally: the device might still be using it. Until the live cancellation protocol
     exists, reject reductions and changes of permission with open leases.
     """
+    if store.is_retired(child_id):
+        raise StoreError("Child retired")
     minutes = booking_minutes(action)
     if minutes is not None and minutes > 0:
         return store.credit(operation_id, child_id, minutes * 60, "parent web grant", _timestamp())
@@ -174,6 +176,8 @@ def register_device(store, child_id, device_id, name, principal):
         raise StoreError("Invalid device name")
     def body():
         store._require_child(child_id)
+        if store.is_retired(child_id):
+            raise StoreError("Child retired")
         if store._conn.execute("SELECT 1 FROM commands WHERE operation_id = ?",
                                ("web/device-revoke/" + principal,)).fetchone():
             raise StoreError("Credential already revoked")
@@ -197,6 +201,29 @@ def revoke_device(store, child_id, device_id, principal):
         return {"device_id": device_id, "child_id": child_id}
     return store._mutate("web/device-revoke/" + principal,
                          {"child": child_id, "device": device_id}, body)
+
+def retire_child(store, child_id):
+    """Refuse future access permanently; settle outstanding grants normally."""
+    store._begin()
+    try:
+        # Even an unprovisioned portal account gets a durable tombstone.
+        store._conn.execute(
+            "INSERT INTO children(child_id, display_name) VALUES (?, 'Retired') "
+            "ON CONFLICT(child_id) DO NOTHING", (child_id,))
+        store._conn.execute("UPDATE children SET retired=1, blocked=1, unlimited=0 WHERE child_id=?", (child_id,))
+        store._conn.execute("DELETE FROM device_children WHERE child_id=?", (child_id,))
+        pending = store.pending_adjustment(child_id)
+        if store.open_leases(child_id) and pending is None:
+            store._conn.execute(
+                "INSERT INTO live_adjustments(operation_id, child_id, action, requested_at) VALUES (?, ?, 'pause', ?)",
+                ("web/retire/" + child_id, child_id, _timestamp()))
+        pending = store.pending_adjustment(child_id)
+        store._conn.execute("COMMIT")
+        return {"child_id": child_id, "seconds": 0, "pending": pending is not None, "retired": True}
+    except BaseException:
+        store._conn.execute("ROLLBACK")
+        raise
+
 
 
 class AdjustmentPending(StoreError):
@@ -223,6 +250,8 @@ def adjust_live(store, child_id, operation_id, action, expected, now):
 
     def body():
         store._require_child(child_id)
+        if store.is_retired(child_id):
+            raise StoreError("Child retired")
         if store.pending_adjustment(child_id):
             raise AdjustmentPending("A previous change is still pending")
         leases = store.open_leases(child_id)

@@ -25,6 +25,8 @@ class ChildAccount(models.Model):
     # The legacy v1 ledger is not tenant-aware. A mapping must be globally
     # unique until the authority moves to a tenant-aware database.
     ledger_child_id = models.CharField(max_length=128, unique=True)
+    retiring = models.BooleanField(default=False)
+    retired = models.BooleanField(default=False)
 
     def __str__(self):
         return self.name

@@ -30,6 +30,8 @@ def dispatch(store, now, raw):
     method = raw.get("method")
     if method == "snapshot":
         return accounts.snapshot(store, child, now, live=True)
+    if method == "retire_child":
+        return accounts.retire_child(store, child)
     if method == "ensure":
         return accounts.ensure_child(store, child, raw.get("name"))
     if method == "register_device":
@@ -63,7 +65,7 @@ def respond(store, now, topic, payload, broker, on_adjust=None):
                 ).fetchone() is None
         data = dispatch(store, now, raw)
         result = {"v": 1, "ok": True, "data": data}
-        if fresh_adjust and on_adjust is not None:
+        if (fresh_adjust or raw.get("method") == "retire_child") and on_adjust is not None:
             try:
                 on_adjust(raw, data)
             except Exception:

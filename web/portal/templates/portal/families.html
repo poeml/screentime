@@ -14,13 +14,21 @@
 {% for item in group.children %}
 <div class="child-setting">
 <strong>{{ item.child.name }}</strong>
+{% if item.status == "retiring" %}<p class="muted">{% trans "Child removal not confirmed. Retry removal in family settings." %}</p>
+{% else %}
 {% if item.status == "ready" %}<p class="muted">{% trans "Time account ready." %}</p>
 {% else %}<p class="muted">{% if item.status == "missing" %}{% trans "Time account not created yet." %}{% else %}{% trans "Time account currently unavailable." %}{% endif %}</p>
 <form method="post" action="{% url 'repair_child' item.child.pk %}">{% csrf_token %}<button>{% trans "Set up time account" %}</button></form>{% endif %}
 <details><summary>{% trans "Rename child" %}</summary>
 <form method="post" action="{% url 'rename_child' item.child.pk %}">{% csrf_token %}
 <label>{% trans "Child's name" %}<input name="name" required maxlength="100" value="{{ item.child.name }}"></label><button>{% trans "Save" %}</button>
-</form></details></div>
+</form></details>
+{% endif %}
+<details><summary>{% trans "Remove child" %}</summary>
+<p>{% trans "This revokes all access for this child, including unlimited usage. Linux accounts, other children and time history are retained. Offline permissions may last until their deadline." %}</p>
+<form method="post" action="{% url 'delete_child' item.child.pk %}">{% csrf_token %}
+<label class="child-choice"><input type="checkbox" name="confirm" value="yes" required>{% trans "Confirm removal of this child." %}</label>
+<button class="danger">{% trans "Remove child" %}</button></form></details></div>
 {% empty %}<p class="muted">{% trans "No child accounts assigned to you." %}</p>{% endfor %}
 <form class="add-child" method="post" action="{% url 'create_child' group.family.pk %}">{% csrf_token %}
 <input type="hidden" name="operation" value="{{ group.operation }}">

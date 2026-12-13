@@ -15,7 +15,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from screentime.store import StoreError, NotFound
 from . import ledger
-from .models import Family, ParentMembership, ChildAccount
+from .models import Family, ParentMembership, ChildAccount, DeviceAccess
 
 log = logging.getLogger(__name__)
 
@@ -49,7 +49,10 @@ def overview(request):
     families = []
     for family in own_families(request.user).order_by("name"):
         children = []
-        for child in family.childaccount_set.order_by("name"):
+        for child in family.childaccount_set.filter(retired=False).order_by("name"):
+            if child.retiring:
+                children.append({"child": child, "status": "retiring"})
+                continue
             try:
                 ledger.snapshot(child.ledger_child_id)
                 status = "ready"
@@ -109,7 +112,7 @@ def create_child(request, pk):
                                 f"zeitfarm/{family.pk}/{form.cleaned_data['operation']}").hex
     child, created = ChildAccount.objects.get_or_create(
         family=family, ledger_child_id=child_id, defaults={"name": form.cleaned_data["name"]})
-    if not created and child.name != form.cleaned_data["name"]:
+    if child.retired or child.retiring or (not created and child.name != form.cleaned_data["name"]):
         messages.error(request, _("This creation request was already used."))
         return redirect("families")
     _provision(request, child)
@@ -120,7 +123,7 @@ def create_child(request, pk):
 @login_required
 @require_POST
 def rename_child(request, pk):
-    child = get_object_or_404(ChildAccount.objects.filter(family__in=own_families(request.user)), pk=pk)
+    child = get_object_or_404(ChildAccount.objects.filter(family__in=own_families(request.user), retired=False, retiring=False), pk=pk)
     form = NameForm(request.POST)
     if form.is_valid():
         # The portal owns the display name; the stable authority ID is unchanged.
@@ -135,6 +138,54 @@ def rename_child(request, pk):
 @login_required
 @require_POST
 def repair_child(request, pk):
-    child = get_object_or_404(ChildAccount.objects.filter(family__in=own_families(request.user)), pk=pk)
+    child = get_object_or_404(ChildAccount.objects.filter(family__in=own_families(request.user), retired=False, retiring=False), pk=pk)
     _provision(request, child)
+    return redirect("families")
+
+@never_cache
+@login_required
+@require_POST
+def delete_child(request, pk):
+    from django.conf import settings
+    from .devices import revoke_certificate
+
+    # Refuse local enrollment first. Failures remain visible in family settings
+    # and are retryable, not silently reported as successful removal.
+    with transaction.atomic():
+        child = get_object_or_404(ChildAccount.objects.select_for_update(of=("self",)).filter(
+            family__in=own_families(request.user), retired=False), pk=pk)
+        if request.POST.get("confirm") != "yes":
+            messages.error(request, _("Confirm removal of this child."))
+            return redirect("families")
+        child.retiring = True
+        child.save(update_fields=["retiring"])
+        accesses = list(DeviceAccess.objects.select_for_update().filter(child=child))
+        DeviceAccess.objects.filter(child=child).update(revoked=True, code_hash="", expires_at=None)
+    try:
+        result = ledger.retire_child(child.ledger_child_id)
+        if result.get("retired") is not True:
+            raise StoreError("Retirement not confirmed")
+        for item in accesses:
+            with transaction.atomic():
+                access = DeviceAccess.objects.select_for_update().get(pk=item.pk)
+                if access.revocation_confirmed:
+                    continue
+                if access.csr_hash or access.issued_at:
+                    if not getattr(settings, "SCREENTIME_PAIR_SOCKET", ""):
+                        raise StoreError("Certificate revocation unavailable")
+                    revoke_certificate(settings.SCREENTIME_PAIR_SOCKET, access.principal,
+                                       child.ledger_child_id, access.device.ledger_id)
+                access.revocation_confirmed = True
+                access.save(update_fields=["revocation_confirmed"])
+        with transaction.atomic():
+            child = ChildAccount.objects.select_for_update().get(pk=pk)
+            if DeviceAccess.objects.filter(child=child, revocation_confirmed=False).exists():
+                raise StoreError("Outstanding access")
+            child.retired, child.retiring = True, False
+            child.save(update_fields=["retired", "retiring"])
+    except (StoreError, sqlite3.Error, OSError, ValueError, RuntimeError):
+        log.exception("Retirement not confirmed for child %s", pk)
+        messages.error(request, _("Child removal not confirmed. Retry removal in family settings."))
+    else:
+        messages.success(request, _("Child removed. Time history is retained; offline permissions may last until their deadline."))
     return redirect("families")

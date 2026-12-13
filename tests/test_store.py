@@ -157,6 +157,7 @@ class StoreTest(unittest.TestCase):
         old = Store()
         self.addCleanup(old.close)
         old.migrate()
+        old._conn.execute("ALTER TABLE children DROP COLUMN retired")
         old._conn.execute("ALTER TABLE children DROP COLUMN unlimited")
         old._conn.execute("ALTER TABLE leases DROP COLUMN free_usage")
         old._conn.execute("DROP TABLE metered_leases")

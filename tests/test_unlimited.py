@@ -62,3 +62,21 @@ class UnlimitedTests(unittest.TestCase):
         self.assertTrue(self.store.is_unlimited("ada"))
         self.assertEqual(self.store.balance("ada").available, 300)
         self.assertEqual(self.store.check_invariants(), [])
+
+    def test_retirement_disables_unlimited_and_rejects_reenrollment(self):
+        self.change("unlimited", "free")
+        now = self.clock.boottime()
+        self.store.grant_lease("grant", "free1", "ada", "pc", "session", 300, now+300, self.clock.realtime())
+        self.store.add_child("sibling", "other", "Other")
+        self.store.authorise("sibling-pc", "pc", "other")
+        self.assertTrue(accounts.retire_child(self.store, "ada")["retired"])
+        self.assertTrue(self.store.is_blocked("ada"))
+        self.assertFalse(self.store.is_unlimited("ada"))
+        self.assertEqual(self.store.lease("free1").state, "open")
+        with self.assertRaises(NotAuthorised):
+            self.store.authorise("newauth", "pc", "ada")
+        self.assertFalse(self.store.is_blocked("other"))
+        self.assertEqual(self.store._conn.execute("SELECT child_id FROM device_children").fetchone()[0], "other")
+        self.store.charge_unclear("free1/unclear", "free1", self.clock.realtime())
+        accounts.finish_adjustment(self.store, "ada")
+        self.assertEqual(self.store.check_invariants(), [])

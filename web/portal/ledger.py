@@ -65,3 +65,10 @@ def revoke_device(child_id, device_id, principal):
     if settings.SCREENTIME_AUTHORITY != "mqtt":
         raise StoreError("Device pairing requires the MQTT authority")
     return _call("revoke_device", child_id, device=device_id, principal=principal)
+
+
+def retire_child(child_id):
+    if settings.SCREENTIME_AUTHORITY == "mqtt":
+        return _call("retire_child", child_id)
+    with open_ledger() as store:
+        return accounts.retire_child(store, child_id)

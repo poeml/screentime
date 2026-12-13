@@ -604,6 +604,32 @@ class DeviceEnrollmentTests(TestCase):
         device.refresh_from_db()
         self.assertTrue(device.retired)
 
+    def test_remove_child_revokes_only_its_access_and_retries_failure(self):
+        from unittest.mock import patch
+        from .models import Device, DeviceAccess
+        from screentime.store import StoreError
+        device = Device.objects.create(family=self.family, name="PC")
+        access = DeviceAccess.objects.create(device=device, child=self.child, csr_hash="claimed")
+        other = DeviceAccess.objects.create(device=device, child=self.sibling)
+        url = reverse("delete_child", args=[self.child.pk])
+        self.assertEqual(self.client.post(reverse("delete_child", args=[self.other.pk]), {"confirm": "yes"}).status_code, 404)
+        with self.settings(SCREENTIME_PAIR_SOCKET="/run/test.sock"), patch("portal.families.ledger.retire_child", return_value={"retired": True}), patch("portal.devices.revoke_certificate", side_effect=StoreError("unavailable")):
+            self.client.post(url, {"confirm": "yes"})
+        self.child.refresh_from_db()
+        access.refresh_from_db()
+        self.assertTrue(self.child.retiring)
+        self.assertFalse(self.child.retired)
+        self.assertTrue(access.revoked)
+        with self.settings(SCREENTIME_PAIR_SOCKET="/run/test.sock"), patch("portal.families.ledger.retire_child", return_value={"retired": True}), patch("portal.devices.revoke_certificate") as revoke:
+            self.client.post(url, {"confirm": "yes"})
+            revoke.assert_called_once()
+        self.child.refresh_from_db()
+        other.refresh_from_db()
+        self.assertTrue(self.child.retired)
+        self.assertFalse(other.revoked)
+        self.assertEqual(self.client.post(reverse("add_device_access", args=[device.pk]), {"child": self.child.pk}).status_code, 404)
+        self.assertEqual(self.client.get(reverse("child_history", args=[self.child.pk])).status_code, 404)
+
     def test_device_is_family_scoped_and_shared(self):
         from .models import Device, DeviceAccess
         url = reverse("create_device", args=[self.family.pk])

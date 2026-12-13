@@ -525,3 +525,18 @@ msgstr "Zeitbegrenzung angefordert"
 
 msgid "Family"
 msgstr "Familie"
+
+msgid "Remove child"
+msgstr "Kind entfernen"
+
+msgid "Confirm removal of this child."
+msgstr "Entfernen dieses Kindes bestätigen."
+
+msgid "Child removal not confirmed. Retry removal in family settings."
+msgstr "Entfernen des Kindes nicht bestätigt. Bitte in der Familienverwaltung erneut versuchen."
+
+msgid "Child removed. Time history is retained; offline permissions may last until their deadline."
+msgstr "Kind entfernt. Der Zeitverlauf bleibt erhalten; Offline-Freigaben können bis zu ihrem Ablauf gültig bleiben."
+
+msgid "This revokes all access for this child, including unlimited usage. Linux accounts, other children and time history are retained. Offline permissions may last until their deadline."
+msgstr "Alle Freigaben dieses Kindes werden widerrufen, auch die unbegrenzte Nutzung. Linux-Konten, andere Kinder und der Zeitverlauf bleiben erhalten. Offline-Freigaben können bis zu ihrem Ablauf gültig bleiben."

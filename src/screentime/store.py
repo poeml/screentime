@@ -38,7 +38,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 # Lease states.  A lease is ``open`` while its seconds are reserved, and
 # ``settled`` once the consumed amount has been booked.  There is no
@@ -159,6 +159,10 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE children ADD COLUMN unlimited INTEGER NOT NULL DEFAULT 0 CHECK (unlimited IN (0,1));
     ALTER TABLE leases ADD COLUMN free_usage INTEGER NOT NULL DEFAULT 0 CHECK (free_usage IN (0,1));
+    """,
+    # 8: retired identities must never receive new grants.
+    """
+    ALTER TABLE children ADD COLUMN retired INTEGER NOT NULL DEFAULT 0 CHECK (retired IN (0,1));
     """
 ]
 
@@ -388,6 +392,8 @@ class Store:
         """Allow a child to use a device.  §3: the server checks this pairing."""
 
         def body() -> dict[str, Any]:
+            if self.is_retired(child_id):
+                raise NotAuthorised("Child retired")
             self._conn.execute(
                 "INSERT INTO device_children (device_id, child_id) VALUES (?, ?)",
                 (device_id, child_id),
@@ -401,6 +407,8 @@ class Store:
 
         def body() -> dict[str, Any]:
             self._require_child(child_id)
+            if not blocked and self.is_retired(child_id):
+                raise NotAuthorised("Child retired")
             self._conn.execute(
                 "UPDATE children SET blocked = ? WHERE child_id = ?",
                 (1 if blocked else 0, child_id),
@@ -975,11 +983,15 @@ class Store:
             (child_id,),
         ).fetchone()
 
+    def is_retired(self, child_id: str) -> bool:
+        row = self._conn.execute("SELECT retired FROM children WHERE child_id = ?", (child_id,)).fetchone()
+        return bool(row and row["retired"])
+
     def is_unlimited(self, child_id: str) -> bool:
-        row = self._conn.execute("SELECT unlimited FROM children WHERE child_id = ?", (child_id,)).fetchone()
+        row = self._conn.execute("SELECT unlimited, retired FROM children WHERE child_id = ?", (child_id,)).fetchone()
         if row is None:
             raise NotFound(f"Unknown child {child_id}")
-        return bool(row["unlimited"])
+        return bool(row["unlimited"] and not row["retired"])
 
     def is_blocked(self, child_id: str) -> bool:
         """Whether new leases are refused for this child right now."""
@@ -987,11 +999,11 @@ class Store:
 
     def _is_blocked(self, child_id: str) -> bool:
         row = self._conn.execute(
-            "SELECT blocked FROM children WHERE child_id = ?", (child_id,)
+            "SELECT blocked, retired FROM children WHERE child_id = ?", (child_id,)
         ).fetchone()
         if row is None:
             raise NotFound(f"no child {child_id!r}")
-        return bool(row["blocked"])
+        return bool(row["blocked"] or row["retired"])
 
     def _require_open_lease(self, lease_id: str) -> Lease:
         lease = self.lease(lease_id)
