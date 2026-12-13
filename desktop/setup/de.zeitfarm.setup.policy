@@ -4,8 +4,8 @@
 <action id="de.zeitfarm.setup">
 <description>Configure Zeitfarm on this computer</description>
 <description xml:lang="de">Zeitfarm auf diesem Rechner einrichten</description>
-<message>Administrator authentication is required to pair this computer.</message>
-<message xml:lang="de">Zum Koppeln dieses Rechners sind Administratorrechte erforderlich.</message>
+<message>Administrator authentication is required to manage Zeitfarm on this computer.</message>
+<message xml:lang="de">Zum Verwalten von Zeitfarm auf diesem Rechner sind Administratorrechte erforderlich.</message>
 <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin</allow_active></defaults>
 <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/zeitfarm-setup-helper</annotate>
 </action></policyconfig>

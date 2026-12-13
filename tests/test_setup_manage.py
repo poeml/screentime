@@ -41,3 +41,13 @@ class ManageTests(unittest.TestCase):
         for identity in ("../outside", "legacy"):
             with self.assertRaises(ValueError):
                 setup_manage.manage({"operation":"remove","id":identity}, self.root)
+
+    def test_remove_disables_only_removed_users_extension(self):
+        with patch.object(setup_manage, "systemctl"), patch.object(setup_manage.setup_inventory, "service_state", return_value="inactive"), patch.object(setup_manage.setup_gnome, "configure", return_value="disabled") as configure:
+            self.assertTrue(setup_manage.manage({"operation":"remove","id":self.identity}, self.root))
+        configure.assert_called_once_with("kid", "disable")
+
+    def test_cleanup_failure_does_not_restore_pairing(self):
+        with patch.object(setup_manage, "systemctl"), patch.object(setup_manage.setup_inventory, "service_state", return_value="inactive"), patch.object(setup_manage.setup_gnome, "configure", return_value="unavailable"):
+            self.assertFalse(setup_manage.manage({"operation":"remove","id":self.identity}, self.root))
+        self.assertFalse(self.directory.exists())

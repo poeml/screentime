@@ -23,6 +23,8 @@ development stages; check the current changelog before using them on a live syst
 
 ## Measuring
 
+- [server-apparmor.md](server-apparmor.md) — authority confinement, initially in complain mode.
+
 - [server-profiling.md](server-profiling.md) — aggregate live timings and isolated synthetic server benchmark.
 
 - [service.md](service.md) — running the probe as a systemd service.

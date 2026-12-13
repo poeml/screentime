@@ -123,13 +123,13 @@ def main():
             print(json.dumps({"inventory": setup_inventory.inventory()}), flush=True)
             return 0 if ok else 1
         if isinstance(data, dict) and data.get("operation") in ("edit", "remove"):
-            ok = True
             try:
-                setup_manage.manage(data)
+                cleanup = setup_manage.manage(data)
+                rc = 6 if data['operation'] == 'remove' and cleanup is False else 0
             except Exception:
-                ok = False
+                rc = 1
             print(json.dumps({"inventory": setup_inventory.inventory()}), flush=True)
-            return 0 if ok else 1
+            return rc
         cancel = threading.Event()
         def watch_input():
             try:

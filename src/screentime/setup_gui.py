@@ -108,6 +108,9 @@ def main():
             self.add.connect("clicked", self.open_form)
             self.add.set_sensitive(False)
             self.overview.append(self.add)
+            uninstall = Gtk.Button(label=_("Uninstall Zeitfarm…"))
+            uninstall.connect("clicked", self.uninstall_help)
+            self.overview.append(uninstall)
             self.form = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
             box.append(self.form)
             self.form.set_visible(False)
@@ -203,12 +206,28 @@ def main():
             if request is not None:
                 if request["operation"] == "gnome":
                     message = _("GNOME setting saved.") if rc == 0 else _("GNOME setting could not be confirmed. Check the status below the account.")
+                elif rc == 6 and request["operation"] == "remove":
+                    message = _("Local pairing removed, but GNOME cleanup was not confirmed. Revoke its access in the parent portal.")
                 elif rc == 0:
                     message = _("Local pairing removed. Revoke its access in the parent portal.") if request["operation"] == "remove" else _("Pairing settings saved.")
                 else:
                     message = _("Operation not confirmed. Check the current service and configuration status.")
                 self.result.set_text(message)
             return False
+
+        def uninstall_help(self, *_args):
+            if self.running:
+                return
+            dialog = Adw.MessageDialog(transient_for=self.window, modal=True,
+                heading=_("Uninstall Zeitfarm"),
+                body=_("First remove each local pairing using the trash button and revoke its access in the parent portal. Then remove the client packages in a terminal as an administrator. This does not delete Linux accounts or server history."))
+            command = Gtk.Label(label="sudo apt remove screentime-setup screentime-client screentime-gnome",
+                                selectable=True, wrap=True)
+            command.add_css_class("monospace")
+            dialog.set_extra_child(command)
+            dialog.add_response("close", _("Close"))
+            dialog.set_close_response("close")
+            dialog.present()
 
         def change_gnome(self, button, identity, enabled):
             self.manage_request({"operation": "gnome", "id": identity, "enabled": enabled},

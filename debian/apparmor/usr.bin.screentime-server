@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Initial observation profile. No explicit deny rules: complain must not
+# introduce an availability regression. Review audit logs before enforcing.
+#include <tunables/global>
+
+/usr/bin/screentime-server flags=(complain) {
+  #include <abstractions/base>
+  #include <abstractions/nameservice>
+  #include <abstractions/ssl_certs>
+
+  /usr/bin/screentime-server r,
+  /usr/bin/python3{,.[0-9]*} rix,
+  /usr/lib/python3*/** mr,
+  /usr/lib/*/ossl-modules/*.so mr,
+  /etc/python3*/** r,
+  /etc/ssl/openssl.cnf r,
+  /usr/lib/ssl/openssl.cnf r,
+
+  # Default configuration and systemd's service-specific TLS credentials.
+  /etc/screentime/server.toml r,
+  /etc/screentime/{ca.crt,server.crt,server.key} r,
+  /run/credentials/screentime-server.service/ r,
+  /run/credentials/screentime-server.service/{ca.crt,server.crt,server.key} r,
+
+  # SQLite database, WAL, SHM and rollback journal; DynamicUser uses the
+  # private StateDirectory backing path on systems with that layout.
+  /var/lib/{,private/}screentime/ r,
+  /var/lib/{,private/}screentime/ledger.db{,-wal,-shm,-journal} rwk,
+  /proc/sys/kernel/random/boot_id r,
+
+  # MQTT over IPv4/IPv6; DNS/NSS and local sockets via the abstractions.
+  network inet stream,
+  network inet6 stream,
+
+  # Site-specific database or certificate paths belong here.
+  #include if exists <local/usr.bin.screentime-server>
+}

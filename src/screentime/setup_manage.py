@@ -10,7 +10,7 @@ import stat
 import subprocess
 import tomllib
 
-from . import pair_client, setup_inventory
+from . import pair_client, setup_inventory, setup_gnome
 from .config import load_client
 from .pair_signer import atomic_write
 
@@ -93,6 +93,10 @@ def manage(data, root=None):
         if setup_inventory.service_state(unit) not in ("inactive", "failed"):
             raise RuntimeError("service stop not confirmed")
         if op == "remove":
+            try:
+                user = load_client(config).user
+            except (OSError, ValueError, TypeError, KeyError):
+                user = None
             # Rename atomically out of the active namespace before removing.
             # Do not touch the separate durable usage journal.
             tombstone = pairs / (".removed-" + identity)
@@ -100,9 +104,22 @@ def manage(data, root=None):
                 raise ValueError("previous removal needs manual review")
             directory.rename(tombstone)
             shutil.rmtree(tombstone)
-            return
+            # Never change another pairing's GNOME preference. If remaining
+            # configuration cannot be read, leave the preference alone.
+            if not user:
+                return False
+            try:
+                others = list(pairs.glob('zf-pair-*/client.toml'))
+                if (root / 'client.toml').exists():
+                    others.append(root / 'client.toml')
+                if any(load_client(other).user == user for other in others):
+                    return True
+                return setup_gnome.configure(user, 'disable') in ('disabled', 'missing')
+            except (OSError, ValueError, TypeError, KeyError):
+                return False
         atomic_write(config, changed.encode())
         if data["start"]:
             systemctl("enable", "--now", unit)
             if setup_inventory.service_state(unit) != "active":
                 raise RuntimeError("service start not confirmed")
+        return True

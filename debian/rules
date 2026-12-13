@@ -124,6 +124,9 @@ override_dh_installsystemd:
 
 override_dh_install:
 	dh_install
+	install -D -m 644 debian/apparmor/usr.bin.screentime-server \
+		debian/screentime/etc/apparmor.d/usr.bin.screentime-server
+	dh_apparmor -pscreentime --profile-name=usr.bin.screentime-server
 	install -D -m 644 debian/screentime-probe.tmpfiles \
 		debian/screentime-probe/usr/lib/tmpfiles.d/screentime-probe.conf
 	install -D -m 644 debian/screentime.tmpfiles \

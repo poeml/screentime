@@ -336,3 +336,21 @@ msgstr "Lokale Kopplung wird entfernt …"
 
 msgid "Remove local pairing"
 msgstr "Lokale Kopplung entfernen"
+
+msgid "Uninstall Zeitfarm…"
+msgstr "Zeitfarm deinstallieren …"
+
+msgid "Uninstall Zeitfarm"
+msgstr "Zeitfarm deinstallieren"
+
+msgid "First remove each local pairing using the trash button and revoke its access in the parent portal. Then remove the client packages in a terminal as an administrator. This does not delete Linux accounts or server history."
+msgstr "Zuerst jede lokale Kopplung über das Papierkorbsymbol entfernen und ihren Zugriff im Elternportal widerrufen. Anschließend die Clientpakete als Administrator im Terminal entfernen. Linux-Konten und serverseitiger Verlauf bleiben erhalten."
+
+msgid "Close"
+msgstr "Schließen"
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Local pairing removed, but GNOME cleanup was not confirmed. Revoke its access in the parent portal."
+msgstr "Lokale Kopplung entfernt, aber die Bereinigung der GNOME-Einstellung konnte nicht bestätigt werden. Bitte den Zugriff im Elternportal widerrufen."

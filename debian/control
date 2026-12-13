@@ -7,7 +7,7 @@ Maintainer: Dr. Peter Pöml <peter@poeml.de>
 # the PostgreSQL backend; without the module that import fails the build.
 # python3-pytest runs the test suite; see the comment above override_dh_auto_test
 # in debian/rules for why unittest alone would not do.
-Build-Depends: debhelper-compat (= 13), dh-python, python3-all, python3-django (>= 3:4.2), python3-psycopg2, gettext, openssl, python3-dbus-next, python3-pytest
+Build-Depends: debhelper-compat (= 13), dh-python, python3-all, python3-django (>= 3:4.2), python3-psycopg2, gettext, openssl, python3-dbus-next, python3-pytest, dh-apparmor
 Standards-Version: 4.7.0
 Rules-Requires-Root: no
 Homepage: https://github.com/poeml/screentime
@@ -30,7 +30,7 @@ Depends: ${misc:Depends}, ${python3:Depends}, python3-paho-mqtt, openssl, ca-cer
 Replaces: screentime-probe (<< 0.2.0)
 Breaks: screentime-probe (<< 0.2.0)
 Recommends: systemd
-Suggests: screentime-client, screentime-loadtest
+Suggests: screentime-client, screentime-loadtest, apparmor, apparmor-utils
 Description: device-spanning screen time credits
  Part of the ScreenTime project: a child's screen time is one budget that
  follows the child from machine to machine.

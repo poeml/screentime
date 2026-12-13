@@ -60,4 +60,19 @@ then removes its local pairing directory. It does not delete the OS account,
 server history or durable usage journal. Unacknowledged usage may be charged
 conservatively on expiry; local removal cannot revoke the server certificate.
 Revoke the corresponding device access in the parent portal separately.
-GNOME extension preferences are retained; they can be disabled before removal.
+After removing the last pairing of a login, the helper also attempts to
+turn off that user's Zeitfarm GNOME extension. Failure is reported separately
+from successful local removal. Other extension settings remain untouched.
+
+## Uninstalling after a trial
+
+The overview contains an Uninstall Zeitfarm help button. Remove the local
+pairings first and revoke their server access. Then use APT:
+
+    sudo apt remove screentime-setup screentime-client screentime-gnome
+
+Review APT's proposed changes. The shared screentime package may still be
+needed by a server or other tools; do not remove it blindly. The durable
+usage journal is retained, not silently deleted. Legacy installations must
+be stopped and cleaned up manually. No Linux account or server history is
+deleted by the setup tool.
