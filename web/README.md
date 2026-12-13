@@ -80,7 +80,9 @@ Every POST is CSRF-protected and scoped to parent membership. A form
 operation ID is reused on retry; the Store rejects conflicting reuses.
 The demo command refuses to overwrite an existing ledger. This local demo has no managed device enrollment or live enforcement.
 Public signup, child web login and parent Web Push are absent in both modes.
-The manifest allows standalone launch; there is no service worker.
+The manifest allows standalone launch. Starting in 0.7.2-14 the portal
+has mobile tabs, bilingual public help and a network-only service worker.
+No personal data or offline writes are stored by the worker.
 
 ## Persistent HTTPS deployment
 
@@ -209,3 +211,22 @@ Mode changes use the same return barrier when outstanding grants exist.
 Current portal schema is migration 0006; upgrade the authority to ledger
 schema 8 first. Use actual HTTPS and test login and all controls; automated
 unit tests do not establish production-grade tenant isolation.
+
+## Parent web app (0.7.2-14)
+
+Help is public at the portal-relative help/ route. It does not query the
+ledger. A new parent sees an onboarding entry in the empty overview. The
+app manifest lists 192/512 PNG icons and a maskable icon; the 180 PNG is
+used for Apple touch. Mobile tabs respect safe areas. Settings and Help
+remain in the top menu. Browser install prompts are used only when the
+browser supplies the event; iOS manual instructions are always available.
+The worker is served from service-worker.js inside the mount with no scope
+widening; it handles GET navigations only, bypasses admin and API routes,
+uses no-store network requests and substitutes fixed bilingual public text
+on network failure. No Cache Storage, local account data, push or queued
+bookings. Existing account refreshes mark stale data and reconnect online.
+A browser offline signal does not prove that the server is reachable.
+Test iOS standalone, Android install, mobile navigation, redirects, logout,
+network loss during a write, and both / and /app/ deployments. No biometric
+app gate or Passkey implementation yet; never promise universal Face ID
+support for installed web apps.

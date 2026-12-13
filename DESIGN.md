@@ -72,5 +72,8 @@ keine physische Sperre. Vor einem öffentlichen Produktivbetrieb sind
 Sicherheits-, Mandanten-, Wiederherstellungs- und Praxistests erforderlich.
 
 Derzeit kein öffentlicher Signup, kein eigener Face-ID-/Passkey-Schutz,
-kein Service Worker oder Eltern-Web-Push. Ein installierbares Manifest ist
-vorhanden. Die nächsten PWA-Schritte sind getrennte Entwicklungsarbeit.
+kein Eltern-Web-Push. Ab 0.7.2-14: installierbares Manifest mit PNG-Icons,
+mobile Navigation, öffentliche Hilfe und ein Network-only-Service-Worker
+für eine neutrale Offline-Ansicht. Keine Offline-Buchungen oder Cache-Speicherung
+persönlicher Daten. Passkeys, Sitzungsoptimierung und Push sind getrennte
+Entwicklungsarbeit.

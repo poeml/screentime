@@ -1,3 +1,13 @@
+screentime (0.7.2-14) unstable; urgency=medium
+
+  * Update the documentation, user guides, protocol and schema reference.
+  * Add public bilingual help, guided first steps and mobile tab navigation.
+  * Add app installation guidance, PNG and maskable icons, network-only
+    service worker and explicit offline status without storing account data.
+  * Add regression coverage for help, language, portal mount and app assets.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Sun, 13 Dec 2026 18:53:00 +0100
+
 screentime (0.7.2-13) unstable; urgency=medium
 
   * Distinguish connecting only, immediate locking and non-enforcing

@@ -1,4 +1,4 @@
-{% autoescape off %}/* Zeitfarm: network-only worker. No Cache Storage, no offline write queue. */
+/* Zeitfarm: network-only worker. No Cache Storage, no offline write queue. */
 "use strict";
 self.addEventListener("install", event => event.waitUntil(self.skipWaiting()));
 self.addEventListener("activate", event => event.waitUntil(self.clients.claim()));
@@ -19,4 +19,3 @@ self.addEventListener("fetch", event => {
         });
     }));
 });
-{% endautoescape %}

@@ -206,6 +206,10 @@
     setInterval(refreshVisible, POLL_MS);
     document.addEventListener("visibilitychange", refreshVisible);
     window.addEventListener("pageshow", refreshVisible);
+    window.addEventListener("online", refreshVisible);
+    window.addEventListener("offline", () => {
+        for (const card of document.querySelectorAll("[data-account]")) failReading(card);
+    });
     function busy(card, value) {
         card.setAttribute("aria-busy", String(value));
         for (const button of card.querySelectorAll("form[data-adjust] button")) {

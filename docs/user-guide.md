@@ -15,8 +15,10 @@ Add a child now or during device pairing. Each account starts at zero.
 On iPhone/iPad, open the portal in Safari, use Share (possibly under the
 menu), Add to Home Screen, Open as Web App if offered, and Add. Open the
 new icon and sign in again if required. On Android/Chrome, use Add to Home
-screen or Install app if offered. The current manifest provides standalone
-display; service-worker caching, offline bookings and parent push are absent.
+screen or Install app if offered. The manifest provides standalone display; 0.7.2-14 adds mobile tabs, PNG
+icons and a network-only worker with a public offline notice. No account data
+are cached, and offline bookings and parent push are absent. The Help page
+is also available before sign-in at https://zeitfarm.de/app/help/.
 
 For Face ID, long-press the installed icon and check whether iOS actually
 offers Require Face ID for that web app. If offered, enable and test it,

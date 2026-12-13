@@ -844,3 +844,85 @@ class DeviceInitiatedPairingTests(TestCase):
         self.assertEqual(DeviceAccess.objects.count(), 0)
         self.assertEqual(self.approval(pair["id"], child=child.pk).status_code, 302)
         self.assertEqual(DeviceAccess.objects.get().child_id, child.pk)
+
+
+class ParentAppTests(TestCase):
+    def test_public_help_is_available_before_login_in_both_languages(self):
+        for language, heading in (("en", "1. First steps"), ("de", "1. Erste Schritte")):
+            response = self.client.get(reverse("help"), HTTP_ACCEPT_LANGUAGE=language)
+            self.assertContains(response, heading)
+            self.assertContains(response, "--start --enforce")
+            self.assertContains(response, "Face ID")
+            self.assertContains(response, reverse("login"))
+            self.assertNotContains(response, 'class="mobile-tabs"')
+            self.assertIn("no-store", response.headers["Cache-Control"])
+
+    def test_empty_parent_overview_offers_onboarding_and_mobile_navigation(self):
+        from .models import ParentPreference
+        parent = get_user_model().objects.create_user(username="new-parent")
+        ParentPreference.objects.create(user=parent, language="en")
+        self.client.force_login(parent)
+        response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, "Welcome to Zeitfarm")
+        self.assertContains(response, "Set up my family")
+        self.assertContains(response, 'class="mobile-tabs"')
+        self.assertContains(response, 'href="/" aria-current="page"')
+        self.assertContains(response, reverse("help") + "#install")
+        self.assertContains(response, "portal/icon-180.png")
+
+    def test_help_prefers_parent_language(self):
+        from .models import ParentPreference
+        parent = get_user_model().objects.create_user(username="german-parent")
+        ParentPreference.objects.create(user=parent, language="de")
+        self.client.force_login(parent)
+        response = self.client.get(reverse("help"), HTTP_ACCEPT_LANGUAGE="en")
+        self.assertContains(response, "1. Erste Schritte")
+        self.assertContains(response, 'class="mobile-tabs"')
+        self.assertContains(response, reverse("families"))
+
+    def test_worker_and_manifest_respect_mount_prefix(self):
+        import json
+        from django.urls import get_script_prefix, set_script_prefix
+        old = get_script_prefix()
+        try:
+            for prefix in ("/", "/app/"):
+                set_script_prefix(prefix)
+                worker = self.client.get("/service-worker.js", SCRIPT_NAME=prefix.rstrip("/"))
+                self.assertEqual(worker.status_code, 200)
+                self.assertEqual(worker.headers["Content-Type"], "application/javascript")
+                self.assertIn("no-store", worker.headers["Cache-Control"])
+                self.assertNotIn("Service-Worker-Allowed", worker.headers)
+                self.assertContains(worker, 'href="' + prefix + '"')
+                self.assertContains(worker, 'req.method !== "GET"')
+                self.assertContains(worker, 'cache: "no-store"')
+                self.assertNotContains(worker, "caches.open")
+                help_response = self.client.get("/help/", SCRIPT_NAME=prefix.rstrip("/"))
+                self.assertContains(help_response, 'data-worker-url="' + prefix + 'service-worker.js"')
+                manifest = json.loads(self.client.get("/manifest.webmanifest",
+                                      SCRIPT_NAME=prefix.rstrip("/")).content)
+                self.assertEqual(manifest["scope"], prefix)
+                self.assertEqual(manifest["start_url"], prefix)
+                self.assertEqual(manifest["display"], "standalone")
+                self.assertTrue(any(icon.get("purpose") == "maskable" for icon in manifest["icons"]))
+        finally:
+            set_script_prefix(old)
+
+    def test_app_icons_are_valid_pngs_with_expected_dimensions(self):
+        import struct
+        import zlib
+        from django.contrib.staticfiles import finders
+        for filename, size in (("icon-180.png", 180), ("icon-192.png", 192),
+                               ("icon-512.png", 512), ("icon-maskable.png", 512)):
+            path = finders.find("portal/" + filename)
+            self.assertIsNotNone(path, filename)
+            data = Path(path).read_bytes()
+            self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+            self.assertEqual(struct.unpack(">II", data[16:24]), (size, size))
+            pos = 8
+            while pos < len(data):
+                length = struct.unpack(">I", data[pos:pos+4])[0]
+                end = pos + 8 + length
+                self.assertEqual(zlib.crc32(data[pos+4:end]),
+                                 struct.unpack(">I", data[end:end+4])[0])
+                pos = end + 4
+            self.assertEqual(pos, len(data))

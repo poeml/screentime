@@ -11,6 +11,7 @@
     }
     function updateInstall() {
         for (const element of document.querySelectorAll("[data-installed]")) element.hidden = !installed();
+        for (const element of document.querySelectorAll("[data-browser-only]")) element.hidden = installed();
         for (const button of buttons) button.hidden = installed() || !prompt;
     }
     window.addEventListener("online", connection);

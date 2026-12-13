@@ -194,3 +194,11 @@ input:not([type=hidden]) { display: block; width: 100%; padding: .7rem; margin: 
   .mobile-tabs svg { width: 23px; height: 23px; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; fill: none; flex: none; }
   html { scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom,0px)); }
 }
+
+.app-entry { text-align: center; margin: -.15rem 0 .75rem; font-size: .85rem; }
+@media (display-mode: standalone) { [data-browser-only] { display: none !important; } }
+/* Keep tab bar usable on narrow phones and landscape notches. */
+@media (max-width: 44.99rem) {
+  .topbar-inner { padding-left: max(.85rem, env(safe-area-inset-left, 0px)); padding-right: max(.85rem, env(safe-area-inset-right, 0px)); }
+  main { padding-left: max(.75rem, env(safe-area-inset-left, 0px)); padding-right: max(.75rem, env(safe-area-inset-right, 0px)); }
+}

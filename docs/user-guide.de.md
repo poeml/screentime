@@ -20,6 +20,9 @@ sich nicht automatisch auf und verfällt nicht um Mitternacht.
 
 ## 2. Zum ersten Mal anmelden
 
+Die Kurzanleitung ist auch ohne Anmeldung im Portal unter **Hilfe** erreichbar
+([zeitfarm.de/app/help/](https://zeitfarm.de/app/help/), ab 0.7.2-14).
+
 1. Öffne [zeitfarm.de/app/](https://zeitfarm.de/app/) mit deinem Elternzugang.
    Bei einem selbst betriebenen Server verwende dessen HTTPS-Portal.
 2. Melde dich mit Benutzername und Passwort an. Wähle gegebenenfalls die
@@ -45,8 +48,9 @@ der richtigen Familie zugeordnet werden. Teile nicht dasselbe Passwort mit Kinde
 5. Starte Zeitfarm über das neue Symbol. Melde dich dort gegebenenfalls erneut an.
 
 Das vorhandene Manifest ermöglicht eine eigenständige Web-App ohne
-Browser-Adressleiste. Es gibt noch keinen Service Worker, keine Offline-Buchungen
-und keine Push-Benachrichtigungen an Eltern. Die Desktopmeldungen beim Kind sind
+Browser-Adressleiste. Seit 0.7.2-14 gibt es eine feste mobile Navigation und eine Offline-Hinweisseite.
+Der Service Worker speichert keine persönlichen Daten; Offline-Buchungen
+und Push-Benachrichtigungen an Eltern gibt es noch nicht. Die Desktopmeldungen beim Kind sind
 davon unabhängig.
 
 ### Schutz durch Face ID: bitte prüfen, nicht voraussetzen

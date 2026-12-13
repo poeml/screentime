@@ -8,6 +8,7 @@
 </section>
 {% endif %}
 <h1 class="page-title">{% trans "Family overview" %}</h1>
+<p class="app-entry" data-browser-only><a href="{% url 'help' %}#install">{% trans "Install the web app" %}</a></p>
 <div class="accounts">
 {% for card in cards %}
 {% include "portal/account_card.html" %}
