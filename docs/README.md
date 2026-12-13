@@ -16,6 +16,7 @@ development stages; check the current changelog before using them on a live syst
   alternatives that were not chosen.
 - [client-runtime.md](client-runtime.md) — event-driven Linux client and rollout checks.
 - [desktop-i18n.md](desktop-i18n.md) — desktop language selection and acceptance tests.
+- [unlimited.md](unlimited.md) — per-child unlimited usage and mode changes.
 - [ledger.md](ledger.md) — the time account: credits, leases, idempotency.
 - [wire.md](wire.md) — topics, envelopes, and why deadlines travel as
   durations.

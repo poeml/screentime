@@ -28,7 +28,7 @@ class CreditForm(forms.Form):
 
 class AdjustmentForm(forms.Form):
     operation = forms.UUIDField()
-    action = forms.CharField(max_length=8)
+    action = forms.CharField(max_length=9)
     minutes = forms.IntegerField(required=False, min_value=-MAX_BOOKING_MINUTES,
                                  max_value=MAX_BOOKING_MINUTES)
     expected = forms.IntegerField(required=False, min_value=0)
@@ -44,7 +44,7 @@ class AdjustmentForm(forms.Form):
         if action == "book" and minutes is not None:
             action = f"{minutes:+d}"
             data["action"] = action
-        if action not in ("reset", "pause", "resume") and booking_minutes(action) is None:
+        if action not in ("reset", "pause", "resume", "unlimited", "limited") and booking_minutes(action) is None:
             raise forms.ValidationError(_("Invalid request. No changes were made."))
         if data.get("action") == "reset" and data.get("expected") is None:
             raise forms.ValidationError(_("Confirm the balance before resetting it."))

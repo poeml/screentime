@@ -1,14 +1,14 @@
 {% load i18n time_display l10n %}
-<section class="account" id="account-{{ card.child.pk|unlocalize }}" data-account data-blocked="{{ card.state.blocked|yesno:'1,0,0' }}" data-open-reservations="{% if card.state.has_open_leases %}1{% else %}0{% endif %}" data-live-controls="{{ card.state.live_controls|yesno:'1,0,0' }}" data-adjustment-pending="{% if card.state.pending_action %}1{% else %}0{% endif %}" data-refresh-url="{% url 'account_state' card.child.pk %}" data-live-key="{% if card.state %}{{ card.state.has_provisional_usage|yesno:'1,0,0' }}:{{ card.state.live_controls|yesno:'1,0,0' }}:{% if card.state.pending_action %}{{ card.state.pending_action }}{% else %}ready{% endif %}:{{ card.state.blocked|yesno:'1,0' }}:{{ card.state.has_open_leases|yesno:'1,0' }}:{% if card.state.has_open_leases %}{{ card.state.left_seconds|yesno:'1,0' }}{% else %}{{ card.state.left_seconds|unlocalize }}{% endif %}{% else %}missing{% endif %}">
+<section class="account" id="account-{{ card.child.pk|unlocalize }}" data-account data-unlimited="{{ card.state.unlimited|yesno:'1,0,0' }}" data-blocked="{{ card.state.blocked|yesno:'1,0,0' }}" data-open-reservations="{% if card.state.has_open_leases %}1{% else %}0{% endif %}" data-live-controls="{{ card.state.live_controls|yesno:'1,0,0' }}" data-adjustment-pending="{% if card.state.pending_action %}1{% else %}0{% endif %}" data-refresh-url="{% url 'account_state' card.child.pk %}" data-live-key="{% if card.state %}{{ card.state.unlimited|yesno:'1,0,0' }}:{{ card.state.has_provisional_usage|yesno:'1,0,0' }}:{{ card.state.live_controls|yesno:'1,0,0' }}:{% if card.state.pending_action %}{{ card.state.pending_action }}{% else %}ready{% endif %}:{{ card.state.blocked|yesno:'1,0' }}:{{ card.state.has_open_leases|yesno:'1,0' }}:{% if card.state.has_open_leases %}{{ card.state.left_seconds|yesno:'1,0' }}{% else %}{{ card.state.left_seconds|unlocalize }}{% endif %}{% else %}missing{% endif %}">
   <div class="account-heading">
     <div><p class="family">{{ card.child.family.name }}</p><h2>{{ card.child.name }}</h2></div>
 
   </div>
   {% if card.state %}
   <div class="balance-row">
-    <div><p class="eyebrow">{% trans "Time credit" %}</p>
-    <strong class="balance" data-balance data-left="{{ card.state.left_seconds|unlocalize }}"{% if card.state.available_seconds != None %} data-available="{{ card.state.available_seconds|unlocalize }}" data-leases="{% for ms in card.state.lease_remaining_ms %}{{ ms|unlocalize }}{% if not forloop.last %},{% endif %}{% endfor %}"{% endif %}>{{ card.state.left_seconds|duration }}</strong>
-    <small class="live-state" data-live-status data-running="{% trans 'Time is running (estimated)' %}" data-idle="{% trans 'No active time grant' %}" data-stale="{% trans 'Last known balance — update unavailable' %}" data-wait="{% trans 'Waiting for server update' %}" hidden></small></div>
+    <div>{% if card.state.unlimited %}<strong class="balance">{% trans "Unlimited" %}</strong><p class="eyebrow">{% trans "Saved time credit" %}</p>{% else %}<p class="eyebrow">{% trans "Time credit" %}</p>{% endif %}
+    <strong class="{% if card.state.unlimited %}saved-balance{% else %}balance{% endif %}" data-balance data-left="{{ card.state.left_seconds|unlocalize }}"{% if card.state.available_seconds != None %} data-available="{{ card.state.available_seconds|unlocalize }}" data-leases="{% for ms in card.state.lease_remaining_ms %}{{ ms|unlocalize }}{% if not forloop.last %},{% endif %}{% endfor %}"{% endif %}>{{ card.state.left_seconds|duration }}</strong>
+    <small class="live-state" data-live-status data-running="{% trans 'Time is running (estimated)' %}" data-idle="{% if card.state.unlimited %}{% trans 'Time credit is preserved' %}{% else %}{% trans 'No active time grant' %}{% endif %}" data-stale="{% trans 'Last known balance — update unavailable' %}" data-wait="{% trans 'Waiting for server update' %}" hidden></small></div>
     <div class="permission-state{% if card.state.blocked %} paused{% endif %}">
       {% if card.state.blocked %}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>{% else %}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.5-2"/></svg>{% endif %}
       <span>{% if card.state.pending_action == "pause" %}{% trans "Suspension requested" %}{% elif card.state.blocked %}{% trans "Usage suspended" %}{% else %}{% trans "Usage allowed" %}{% endif %}</span>
@@ -69,6 +69,17 @@
     </details>
     {% else %}<span class="reset-disabled">{% trans "Reset balance to zero" %}</span>{% endif %}
   </div>
+  {% if card.state.unlimited != None %}
+  <form method="post" action="{% url 'adjust' card.child.pk %}" data-adjust class="mode-control">
+    {% csrf_token %}<input type="hidden" name="operation" value="{{ card.operation }}">
+    {% if card.state.unlimited %}
+      <button name="action" value="limited"{% if card.state.pending_action or card.state.has_open_leases and not card.state.live_controls %} disabled{% endif %}>{% trans "Use time limit again" %}</button>
+    {% else %}
+      <button name="action" value="unlimited"{% if card.state.pending_action or card.state.has_open_leases and not card.state.live_controls %} disabled{% endif %}>{% trans "Allow unlimited screen time" %}</button>
+    {% endif %}
+  </form>
+  {% if card.state.pending_action == "unlimited" or card.state.pending_action == "limited" %}<p class="muted" role="status">{% trans "Changing usage mode. Waiting for outstanding permissions to end." %}</p>{% endif %}
+  {% endif %}
   <p class="account-history"><a href="{% url 'child_history' card.child.pk %}">{% trans "Time account history" %}</a></p>
   {% if card.state.pending_action %}
   <p class="pending-adjustment" role="status">{% if card.state.pending_action == "pause" %}{% trans "Suspension requested. Waiting for outstanding reservations to end." %}{% else %}{% trans "Change requested. Waiting for outstanding reservations to end." %}{% endif %} {% trans "Offline devices may continue until their existing deadline." %}</p>

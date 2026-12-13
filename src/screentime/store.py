@@ -38,7 +38,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 # Lease states.  A lease is ``open`` while its seconds are reserved, and
 # ``settled`` once the consumed amount has been booked.  There is no
@@ -154,6 +154,11 @@ MIGRATIONS: list[str] = [
         refund_allowed INTEGER NOT NULL DEFAULT 1 CHECK (refund_allowed IN (0,1)),
         final_used INTEGER CHECK (final_used >= 0)
     );
+    """,
+    # 7: an explicit account mode, and immutable accounting class per lease.
+    """
+    ALTER TABLE children ADD COLUMN unlimited INTEGER NOT NULL DEFAULT 0 CHECK (unlimited IN (0,1));
+    ALTER TABLE leases ADD COLUMN free_usage INTEGER NOT NULL DEFAULT 0 CHECK (free_usage IN (0,1));
     """
 ]
 
@@ -231,6 +236,7 @@ class Lease:
     state: str
     opened_at: str
     settled_seconds: int | None
+    free_usage: bool = False
 
     def elapsed(self, now: float) -> int:
         """Seconds of this block already gone, clamped to what it reserved."""
@@ -255,6 +261,7 @@ def _lease(row: sqlite3.Row) -> Lease:
         state=row["state"],
         opened_at=row["opened_at"],
         settled_seconds=row["settled_seconds"],
+        free_usage=bool(row["free_usage"]),
     )
 
 
@@ -443,7 +450,7 @@ class Store:
         spent = int(row[1])
         row = self._conn.execute(
             "SELECT COALESCE(SUM(reserved_seconds), 0) FROM leases "
-            "WHERE child_id = ? AND state = ?",
+            "WHERE child_id = ? AND state = ? AND free_usage = 0",
             (child_id, LEASE_OPEN),
         ).fetchone()
         reserved = int(row[0])
@@ -540,7 +547,8 @@ class Store:
                     f"{child_id} already holds lease {open_here['lease_id']} "
                     f"on {device_id}"
                 )
-            if self.balance(child_id).available < seconds:
+            free = self.is_unlimited(child_id)
+            if not free and self.balance(child_id).available < seconds:
                 raise InsufficientFunds(
                     f"{child_id} has {self.balance(child_id).available}s available, "
                     f"{seconds}s requested"
@@ -548,7 +556,7 @@ class Store:
             self._conn.execute(
                 "INSERT INTO leases (lease_id, child_id, device_id, session, "
                 "reserved_seconds, chunk_seconds, deadline_boottime, state, "
-                "opened_at, opened_boottime) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "opened_at, opened_boottime, free_usage) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     lease_id,
                     child_id,
@@ -560,6 +568,7 @@ class Store:
                     LEASE_OPEN,
                     opened_at,
                     opened_boottime,
+                    int(free),
                 ),
             )
             if metered:
@@ -601,7 +610,9 @@ class Store:
             if self._is_blocked(lease.child_id) or self.pending_adjustment(lease.child_id):
                 raise NotAuthorised(f"{lease.child_id} is blocked or changing")
             available = self.balance(lease.child_id).available
-            if available < seconds:
+            if lease.free_usage != self.is_unlimited(lease.child_id):
+                raise NotAuthorised("Account mode changed")
+            if not lease.free_usage and available < seconds:
                 raise InsufficientFunds(
                     f"{lease.child_id} has {available}s available, "
                     f"{seconds}s needed to renew"
@@ -655,6 +666,8 @@ class Store:
             if remaining_seconds is not None:
                 spent_here = lease.reserved_seconds - max(0.0, float(remaining_seconds))
                 used = min(lease.reserved_seconds, max(used, int(spent_here)))
+            if lease.free_usage:
+                used = 0
             if used:
                 self._append_ledger(
                     operation_id, lease.child_id, -used, f"lease {lease_id}",
@@ -682,15 +695,17 @@ class Store:
 
         def body() -> dict[str, Any]:
             lease = self._require_open_lease(lease_id)
-            self._append_ledger(
-                operation_id, lease.child_id, -lease.reserved_seconds,
-                f"lease {lease_id} (unclear)", recorded_at, lease_id,
-            )
+            used = 0 if lease.free_usage else lease.reserved_seconds
+            if used:
+                self._append_ledger(
+                    operation_id, lease.child_id, -used,
+                    f"lease {lease_id} (unclear)", recorded_at, lease_id,
+                )
             self._conn.execute(
                 "UPDATE leases SET state = ?, settled_seconds = ? WHERE lease_id = ?",
-                (LEASE_SETTLED, lease.reserved_seconds, lease_id),
+                (LEASE_SETTLED, used, lease_id),
             )
-            return {"lease_id": lease_id, "used_seconds": lease.reserved_seconds}
+            return {"lease_id": lease_id, "used_seconds": used}
 
         return self._mutate(operation_id, {"lease": lease_id, "unclear": True}, body)
 
@@ -730,7 +745,7 @@ class Store:
             ).fetchone()
             if row is None:
                 raise StoreError("Lease has no durable meter")
-            used = min(used_seconds, lease.reserved_seconds)
+            used = 0 if lease.free_usage else min(used_seconds, lease.reserved_seconds)
             if row["final_used"] is not None:
                 # A different report must not create another credit.
                 return {"lease_id": lease_id, "used_seconds": row["final_used"],
@@ -795,13 +810,13 @@ class Store:
         """
         balance = self.balance(child_id)
         running = sum(
-            lease.remaining(now_boottime) for lease in self.open_leases(child_id)
+            lease.remaining(now_boottime) for lease in self.open_leases(child_id) if not lease.free_usage
         )
         return int(balance.available + running)
 
     def in_use(self, child_id: str, now_boottime: float) -> int:
         """Seconds already gone of the block(s) now running."""
-        return sum(lease.elapsed(now_boottime) for lease in self.open_leases(child_id))
+        return sum(lease.elapsed(now_boottime) for lease in self.open_leases(child_id) if not lease.free_usage)
 
     def lease_problems(self, now_boottime: float) -> list[str]:
         """Reservations that do not cover their own window, or lie in the future.
@@ -959,6 +974,12 @@ class Store:
             "SELECT * FROM live_adjustments WHERE child_id = ? AND completed_at IS NULL",
             (child_id,),
         ).fetchone()
+
+    def is_unlimited(self, child_id: str) -> bool:
+        row = self._conn.execute("SELECT unlimited FROM children WHERE child_id = ?", (child_id,)).fetchone()
+        if row is None:
+            raise NotFound(f"Unknown child {child_id}")
+        return bool(row["unlimited"])
 
     def is_blocked(self, child_id: str) -> bool:
         """Whether new leases are refused for this child right now."""

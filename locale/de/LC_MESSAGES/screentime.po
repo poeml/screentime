@@ -354,3 +354,6 @@ msgstr "Abbrechen"
 
 msgid "Local pairing removed, but GNOME cleanup was not confirmed. Revoke its access in the parent portal."
 msgstr "Lokale Kopplung entfernt, aber die Bereinigung der GNOME-Einstellung konnte nicht bestätigt werden. Bitte den Zugriff im Elternportal widerrufen."
+
+msgid "Screen time is currently unlimited."
+msgstr "Du darfst den Rechner derzeit zeitlich unbegrenzt nutzen."

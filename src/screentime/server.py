@@ -244,6 +244,7 @@ class Server:
             chunk_s=float(answer.chunk_seconds),
             available_s=float(self.store.balance(child_id).available),
             metered=bool(answer.lease_id and self.store.is_metered(answer.lease_id)),
+            unlimited=bool(answer.lease_id and self.store.lease(answer.lease_id).free_usage),
             **({"reason": (wire.TIME_UP if answer.lease_id and answer.remaining_seconds > 0
                             else self._access_reason(child_id, device_id) or wire.NO_GRANT)}
                if answer.action == wire.LOCK else {}),
@@ -267,7 +268,7 @@ class Server:
             return wire.PENDING
         if any(lease.device_id == device_id for lease in self.store.open_leases(child_id)):
             return wire.NO_GRANT
-        if self.store.balance(child_id).available <= 0:
+        if not self.store.is_unlimited(child_id) and self.store.balance(child_id).available <= 0:
             return wire.NO_CREDIT if self.store.left(child_id, self.clock.boottime()) <= 0 else wire.NO_GRANT
         return None
 
@@ -389,7 +390,7 @@ class Server:
         """Push a post-commit hint to authorised devices, never a free lease."""
         child = result["child_id"]
         seconds = result.get("seconds", 0)
-        resumed = result.get("web_event") == "resume"
+        resumed = result.get("web_event") in ("resume", "unlimited", "limited")
         self._publish_state(child)
         if result.get("pending"):
             self._advance_adjustment(child)
@@ -433,6 +434,8 @@ class Server:
         if result is not None:
             self._publish_state(child)
             self._control_done(child, result["operation_id"])
+            if result["action"] in ("unlimited", "limited"):
+                self._credit_hint(child, result["operation_id"], 0, resumed=True)
 
     def _returned(self, child, device, message):
         operation, lease_id = message.get("operation"), message.get("lease")
@@ -472,6 +475,7 @@ class Server:
             wire.CREDIT_CHANGED, "credit/" + operation,
             credited_s=seconds, left_s=max(0, self.store.left(child, now)),
             blocked=self.store.is_blocked(child), resumed=resumed,
+            unlimited=self.store.is_unlimited(child),
         ))
         devices = self.store._conn.execute(
             "SELECT device_id FROM device_children WHERE child_id = ?", (child,)
@@ -520,6 +524,7 @@ class Server:
                 available_s=float(balance.available),
                 chunk_s=float(self.store.policy(child_id, self.keeper.ttl)),
                 blocked=self.store.is_blocked(child_id),
+                unlimited=self.store.is_unlimited(child_id),
                 pending_action=pending["action"] if pending else None,
                 lease=active,
                 updated_at=self.clock.realtime(),

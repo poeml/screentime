@@ -350,6 +350,9 @@ class Meter:
                 and self.client.remaining() > 0):
             return
         self.entry_notice_pending = False
+        if self.client.unlimited:
+            self.notification("Zeitfarm", self.translations.gettext("Screen time is currently unlimited."))
+            return
         total = self.client.total_remaining()
         # The existing urgent final-minute warning takes priority;
         # a welcome and a critical warning must not arrive together.
@@ -361,7 +364,7 @@ class Meter:
         op, lease_id, action = (message.get(k) for k in ("operation", "lease", "action"))
         if not isinstance(op, str) or not isinstance(lease_id, str):
             return
-        if action not in ("pause", "reset") and not (
+        if action not in ("pause", "reset", "unlimited", "limited") and not (
                 isinstance(action, str) and action.startswith("-") and action[1:].isdigit()):
             return
         if op in self.completed_returns:
@@ -382,7 +385,7 @@ class Meter:
         self.client = None  # invalidate pending requests before acknowledging
         self.returning = {"operation": op, "lease": lease_id, "action": action,
                           "used": used, "next_send": now, "next_lock": now}
-        self.handoff_until = limit if action.startswith("-") else None
+        self.handoff_until = limit if action.startswith("-") or action in ("unlimited", "limited") else None
         log.info("withdrawing reservation for parent action %s", action)
         log.debug("withdrawing lease %s", lease_id)
         self._return_step(now)
@@ -455,19 +458,23 @@ class Meter:
         if added <= 0 and not resumed:
             return
         self.seen_credit.append(op)
-        if added:
+        unlimited = message.get("unlimited") is True
+        if unlimited:
+            body = self.translations.gettext("Screen time is currently unlimited.")
+        elif added:
             body = self.translations.gettext("You received %(duration)s of screen time.") % {"duration": format_duration(added)}
         else:
             body = self.translations.gettext("Screen time has been enabled again.")
-        body += " " + self.translations.gettext("Account balance: %(duration)s.") % {"duration": format_duration(left)}
+        if not unlimited:
+            body += " " + self.translations.gettext("Account balance: %(duration)s.") % {"duration": format_duration(left)}
         if blocked:
             body += " " + self.translations.gettext("Usage is still suspended.")
         self.notification("Zeitfarm", body)
         # A top-up during entry already shows the balance. Do not follow it
         # immediately with a second welcome for the same active interval.
-        if self.session is not None and not blocked and left:
+        if self.session is not None and not blocked and (left or unlimited):
             self.entry_notice_pending = False
-        if blocked or not left:
+        if blocked or not (left or unlimited):
             return
         # A credit hint only wakes the read-only eligibility check; it does
         # not authorise an unlock or reset the enforcement latch.

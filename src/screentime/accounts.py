@@ -57,7 +57,7 @@ def snapshot(store, child_id, now, *, live=False):
             "SELECT 0 AS seconds, json_extract(result, '$.web_event') AS reason, "
             "json_extract(result, '$.recorded_at') AS recorded_at FROM commands "
             "WHERE json_extract(result, '$.child_id') = ? "
-            "AND json_extract(result, '$.web_event') IN ('pause', 'resume') "
+            "AND json_extract(result, '$.web_event') IN ('pause', 'resume', 'unlimited', 'limited') "
             "ORDER BY julianday(json_extract(result, '$.recorded_at')) DESC, rowid DESC LIMIT 10",
             (child_id,)
         ).fetchall()
@@ -68,12 +68,13 @@ def snapshot(store, child_id, now, *, live=False):
             # Relative durations only: the browser never compares its clock
             # to the authority clock. Stop each countdown at its own deadline.
             "available_seconds": store.balance(child_id).available,
-            "lease_remaining_ms": [max(0, int(lease.remaining(now) * 1000)) for lease in leases],
+            "lease_remaining_ms": [max(0, int(lease.remaining(now) * 1000)) for lease in leases if not lease.free_usage],
             "left_minutes": left // 60,
             "hours": left // 3600,
             "minutes": left // 60 % 60,
             "seconds": left % 60,
             "blocked": store.is_blocked(child_id),
+            "unlimited": store.is_unlimited(child_id),
             "live_controls": live,
             "pending_action": (pending["action"] if pending else None),
             "has_open_leases": bool(leases),
@@ -118,7 +119,7 @@ def adjust(store, child_id, operation_id, action, expected=None):
     minutes = booking_minutes(action)
     if minutes is not None and minutes > 0:
         return store.credit(operation_id, child_id, minutes * 60, "parent web grant", _timestamp())
-    if minutes is None and action not in ("reset", "pause", "resume"):
+    if minutes is None and action not in ("reset", "pause", "resume", "unlimited", "limited"):
         raise StoreError("Unknown web action")
     if action == "reset" and (type(expected) is not int or expected < 0):
         raise StoreError("Reset requires a confirmed balance")
@@ -131,7 +132,10 @@ def adjust(store, child_id, operation_id, action, expected=None):
             raise BalanceChanged("Balance changed after confirmation")
         now = _timestamp()
         result = {"child_id": child_id, "seconds": 0}
-        if action in ("pause", "resume"):
+        if action in ("unlimited", "limited"):
+            store._conn.execute("UPDATE children SET unlimited=? WHERE child_id=?", (int(action == "unlimited"), child_id))
+            result.update(web_event=action, recorded_at=now)
+        elif action in ("pause", "resume"):
             blocked = action == "pause"
             if store.is_blocked(child_id) != blocked:
                 store._conn.execute(
@@ -207,7 +211,7 @@ def adjust_live(store, child_id, operation_id, action, expected, now):
     no new grants during the barrier. A pause blocks grants immediately.
     """
     minutes = booking_minutes(action)
-    if minutes is None and action not in ("reset", "pause", "resume"):
+    if minutes is None and action not in ("reset", "pause", "resume", "unlimited", "limited"):
         raise StoreError("Unknown web action")
     if action == "reset" and (type(expected) is not int or expected < 0):
         raise StoreError("Reset requires a confirmed balance")
@@ -235,6 +239,13 @@ def adjust_live(store, child_id, operation_id, action, expected, now):
         # the parent confirmed.
         if action == "reset" and (expected < left or (not leases and expected != left)):
             raise BalanceChanged("Balance changed after confirmation")
+        if action in ("unlimited", "limited"):
+            if store.is_unlimited(child_id) == (action == "unlimited"):
+                return result
+            result.update(web_event=action, recorded_at=stamp)
+            if not leases:
+                store._conn.execute("UPDATE children SET unlimited=? WHERE child_id=?", (int(action == "unlimited"), child_id))
+                return result
         if action in ("pause", "resume"):
             blocked = action == "pause"
             if action == "resume" and leases:
@@ -285,7 +296,9 @@ def finish_adjustment(store, child_id):
         available = max(0, store.balance(child_id).available)
         if action == "reset":
             store.cancel_old_refunds(child_id)
-        amount = (0 if action == "pause" else available if action == "reset"
+        if action in ("unlimited", "limited"):
+            store._conn.execute("UPDATE children SET unlimited=? WHERE child_id=?", (int(action == "unlimited"), child_id))
+        amount = (0 if action in ("pause", "unlimited", "limited") else available if action == "reset"
                   else min(available, -booking_minutes(action) * 60))
         if amount:
             store._append_ledger(op, child_id, -amount,

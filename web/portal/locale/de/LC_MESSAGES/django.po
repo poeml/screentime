@@ -498,3 +498,27 @@ msgstr "Zur Geräteübersicht"
 
 msgid "All children’s history"
 msgstr "Verlauf aller Kinder"
+
+msgid "Unlimited"
+msgstr "Unbegrenzt"
+
+msgid "Saved time credit"
+msgstr "Gespeichertes Zeitguthaben"
+
+msgid "Time credit is preserved"
+msgstr "Zeitguthaben bleibt erhalten"
+
+msgid "Use time limit again"
+msgstr "Zeitbegrenzung wieder aktivieren"
+
+msgid "Allow unlimited screen time"
+msgstr "Unbegrenzte Bildschirmzeit erlauben"
+
+msgid "Changing usage mode. Waiting for outstanding permissions to end."
+msgstr "Nutzungsmodus wird geändert. Warte auf das Ende offener Freigaben."
+
+msgid "Unlimited usage requested"
+msgstr "Unbegrenzte Nutzung angefordert"
+
+msgid "Time limit requested"
+msgstr "Zeitbegrenzung angefordert"

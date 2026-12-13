@@ -32,6 +32,8 @@ def booking_reason(reason):
         "usage correction": _("Unused time restored"),
         "pause": _("Usage suspended"),
         "resume": _("Usage resumed"),
+        "unlimited": _("Unlimited usage requested"),
+        "limited": _("Time limit requested"),
     }
     if reason.startswith("lease "):
         return _("Time used")

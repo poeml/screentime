@@ -151,3 +151,7 @@ input:not([type=hidden]) { display: block; width: 100%; padding: .7rem; margin: 
 .pending-adjustment { font-size: .79rem; color: var(--pause); padding: .5rem 0 .2rem; }
 
 .history-child { color: var(--text); font-size: 1.15rem; font-weight: 700; margin: 0 0 .65rem; }
+
+.mode-control { margin-top: .65rem; }
+.mode-control button { width: 100%; }
+.saved-balance { display: block; font-size: .95rem; font-variant-numeric: tabular-nums; }

@@ -236,6 +236,8 @@ class LeaseKeeper:
         metered: bool = False,
     ) -> KeepAlive:
         length = self.ttl if length is None else length
+        if self.store.is_unlimited(child_id):
+            length = min(length, 300)  # bound offline free permission independently of paid policy
         chunk = self._chunk(child_id, length)
         if chunk == 0:
             return KeepAlive("lock", None, 0, now, 0.0)
@@ -289,6 +291,8 @@ class LeaseKeeper:
         means the budget is spent, and zero is answered with a lock.
         """
         length = self.ttl if length is None else length
+        if self.store.is_unlimited(child_id):
+            return min(length, 300)
         return max(0, min(length, self.store.balance(child_id).available))
 
     def _free_lease_id(self, child_id: str, device_id: str) -> str:

@@ -145,6 +145,7 @@ class Client:
         #: further request goes out.
         self.no_more_time = False
         self._refresh_requested = False
+        self.unlimited = False
         #: When "continued" was last written to the journal, for rate limiting.
         self._last_continued_log = 0.0
         #: Do not ask again before this much is left.  Set when a reply said
@@ -285,7 +286,7 @@ class Client:
 
     def _check_notifications(self, now: float) -> None:
         """Fire each warning once as the remaining time crosses its mark."""
-        if self.deadline is None or self.locked:
+        if self.deadline is None or self.locked or self.unlimited:
             return
         remaining = self.total_remaining()
         if remaining <= 0:
@@ -491,6 +492,7 @@ class Client:
             # the child was never above the renewed remaining time.
             self._fired = set()
         self.lease_id = lease_id
+        self.unlimited = message.get("unlimited") is True
         self.chunk = block
         self.reserved = granted
         previous_deadline = self.deadline
