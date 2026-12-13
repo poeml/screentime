@@ -89,3 +89,31 @@ class PairRate(models.Model):
     key = models.CharField(max_length=64, primary_key=True)
     window = models.DateTimeField(db_index=True)
     count = models.PositiveIntegerField(default=0)
+
+
+class ParentSecurity(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    handle = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    session_epoch = models.PositiveBigIntegerField(default=0)
+
+
+class ParentPasskey(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    credential_hash = models.CharField(max_length=64, unique=True)
+    credential = models.BinaryField()
+    origin = models.CharField(max_length=255)
+    name = models.CharField(max_length=100)
+    counter = models.PositiveBigIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used = models.DateTimeField(null=True, blank=True)
+
+
+class PasskeyChallenge(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    session_hash = models.CharField(max_length=64, db_index=True)
+    purpose = models.CharField(max_length=12)
+    origin = models.CharField(max_length=255)
+    state = models.JSONField()
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.CASCADE)
+    epoch = models.PositiveBigIntegerField(default=0)
+    expires_at = models.DateTimeField(db_index=True)

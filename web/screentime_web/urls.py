@@ -3,11 +3,12 @@ from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import include, path
 from django.views.generic import TemplateView
-from portal import views, families, devices, device_pair
+from portal import views, families, devices, device_pair, passkeys
+from portal.security import ParentLoginView
 
 urlpatterns = [
     path("admin/", admin.site.urls),
-    path("login/", auth_views.LoginView.as_view(), name="login"),
+    path("login/", ParentLoginView.as_view(), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("", views.dashboard, name="dashboard"),
     path("families/", families.overview, name="families"),
@@ -18,6 +19,13 @@ urlpatterns = [
     path("children/<int:pk>/delete/", families.delete_child, name="delete_child"),
     path("children/<int:pk>/setup/", families.repair_child, name="repair_child"),
     path("settings/", views.preferences, name="preferences"),
+    path("settings/security/", passkeys.settings_page, name="security"),
+    path("settings/security/passkeys/start/", passkeys.register_start, name="passkey_register_start"),
+    path("settings/security/passkeys/finish/", passkeys.register_finish, name="passkey_register_finish"),
+    path("settings/security/passkeys/<int:pk>/remove/", passkeys.remove, name="passkey_remove"),
+    path("settings/security/logout-all/", passkeys.logout_all, name="logout_all"),
+    path("login/passkey/start/", passkeys.login_start, name="passkey_login_start"),
+    path("login/passkey/finish/", passkeys.login_finish, name="passkey_login_finish"),
     path("help/", views.help_page, name="help"),
     path("service-worker.js", views.service_worker, name="service_worker"),
     path("history/", views.dashboard, {"section": "history"}, name="history"),
