@@ -11,7 +11,14 @@
 <div class="accounts">
 {% for card in cards %}
 {% include "portal/account_card.html" %}
-{% empty %}<p>{% trans "No child accounts assigned to you." %} <a href="{% url 'families' %}">{% trans "My family" %}</a></p>{% endfor %}
+{% empty %}
+<section class="panel onboarding">
+  <h2>{% trans "Welcome to Zeitfarm" %}</h2>
+  <p>{% trans "Start with a family and a child account. New accounts have zero time credit." %}</p>
+  <a class="action-link primary" href="{% url 'families' %}">{% trans "Set up my family" %}</a>
+  <a class="action-link" href="{% url 'help' %}">{% trans "Step-by-step guide" %}</a>
+</section>
+{% endfor %}
 </div>
 {% elif section == "devices" %}
 <h1>{% trans "Devices" %}</h1>

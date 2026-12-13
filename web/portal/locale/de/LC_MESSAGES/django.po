@@ -540,3 +540,45 @@ msgstr "Kind entfernt. Der Zeitverlauf bleibt erhalten; Offline-Freigaben könne
 
 msgid "This revokes all access for this child, including unlimited usage. Linux accounts, other children and time history are retained. Offline permissions may last until their deadline."
 msgstr "Alle Freigaben dieses Kindes werden widerrufen, auch die unbegrenzte Nutzung. Linux-Konten, andere Kinder und der Zeitverlauf bleiben erhalten. Offline-Freigaben können bis zu ihrem Ablauf gültig bleiben."
+
+msgid "Help & getting started"
+msgstr "Hilfe & erste Schritte"
+
+msgid "Help"
+msgstr "Hilfe"
+
+msgid "No network connection. Displayed time may be outdated. Bookings need confirmation from the server."
+msgstr "Keine Netzwerkverbindung. Der angezeigte Zeitstand kann veraltet sein. Buchungen benötigen eine Serverbestätigung."
+
+msgid "Welcome to Zeitfarm"
+msgstr "Willkommen bei Zeitfarm"
+
+msgid "Start with a family and a child account. New accounts have zero time credit."
+msgstr "Lege zuerst eine Familie und ein Kinderkonto an. Neue Konten beginnen mit null Zeitguthaben."
+
+msgid "Set up my family"
+msgstr "Meine Familie einrichten"
+
+msgid "Step-by-step guide"
+msgstr "Schritt-für-Schritt-Anleitung"
+
+msgid "Zeitfarm on your phone"
+msgstr "Zeitfarm auf dem Smartphone"
+
+msgid "Add Zeitfarm to your home screen for quick access."
+msgstr "Füge Zeitfarm zum Home-Bildschirm hinzu, um schnell darauf zuzugreifen."
+
+msgid "Install the web app"
+msgstr "Web-App installieren"
+
+msgid "First steps"
+msgstr "Erste Schritte"
+
+msgid "Everyday use"
+msgstr "Im Alltag"
+
+msgid "Troubleshooting"
+msgstr "Fehlerbehebung"
+
+msgid "Full user guide"
+msgstr "Ausführliche Anleitung"

@@ -1,0 +1,31 @@
+<section class="panel" id="first">
+<h2>1. First steps</h2><p>You need a parent login from the service operator and a Debian 13/GNOME 48 computer. Each child needs a separate ordinary Linux account without administrator rights. Keep independent administrator access.</p>
+<ol><li>Sign in and choose your language.</li><li>Create your family and a child in My family, or create the child during pairing.</li><li>Time credit starts at zero and does not reset at midnight.</li></ol>
+{% if user.is_authenticated %}<a class="action-link primary" href="{% url 'families' %}">My family</a>{% else %}<a class="action-link primary" href="{% url 'login' %}">Sign in</a>{% endif %}
+</section>
+<section class="panel" id="install">
+<h2>2. Install Zeitfarm as a web app</h2>
+<p data-installed hidden class="install-status">Zeitfarm is already open in standalone app mode.</p><button type="button" class="primary" data-install hidden>Install app</button>
+<details open><summary>iPhone and iPad</summary><ol><li>Open the <a href="{% url 'dashboard' %}">Zeitfarm overview</a> in Safari.</li><li>Use Share (possibly in the menu), then Add to Home Screen.</li><li>Enable Open as Web App if offered, then Add.</li><li>Open the new icon and sign in again if required.</li></ol></details>
+<details><summary>Android</summary><p>Open the overview in Chrome. Choose Install app or Add to Home screen in the browser menu, or use the install button above if available.</p></details>
+<h3>Protect the parent account</h3><p>A web app is not automatically protected by Face ID. If long-pressing the Zeitfarm icon offers Require Face ID, enable it and test direct Safari access too. If absent, use a protected parent phone with a private device passcode and sign out on shared devices. Zeitfarm has no built-in biometric app gate yet.</p>
+<p><a href="https://support.apple.com/guide/iphone/iphea86e5236/ios" rel="noreferrer">Apple: add a web app</a></p>
+</section>
+<section class="panel" id="pair">
+<h2>3. Connect a computer</h2><p>On the child's computer, with the package repository configured:</p>
+<pre><code>sudo apt update
+sudo apt install screentime-setup</code></pre><p><a href="https://github.com/poeml/screentime/blob/main/docs/setup.md#1-package-repository" rel="noreferrer">Configure APT</a> if needed.</p>
+<ol><li>Open Zeitfarm Setup and choose the child's existing Linux account.</li><li>Choose Activate screen time limits now. Test mode charges time but does not lock.</li><li>Scan the QR code or enter the six-digit comparison code under Devices / Connect a new computer.</li><li>Compare the code, hostname and login; choose or create the child and confirm.</li><li>Check that the service is active and screen locking is configured.</li></ol>
+{% if user.is_authenticated %}<a class="action-link" href="{% url 'devices' %}">Manage devices</a>{% endif %}
+<details><summary>Remote setup via SSH</summary><pre><code>sudo apt install screentime-client
+sudo screentime-pair --qr --user johan --start --enforce</code></pre><p>Replace johan with the existing Linux login. Open the printed link on the parent device and compare the code. Without --qr, enter the long code issued in Devices when prompted. Without --enforce the CLI configures test mode. The GNOME display is configured by default; a new login may be needed.</p></details>
+<h3>Test before relying on enforcement</h3><p>At zero credit the computer should lock after a short check. Book five minutes, unlock normally, then wait for the warning and actual lock. Test suspension and resume. A running service is not proof of enforcement. Zeitfarm remains in family testing.</p>
+</section>
+<section class="panel" id="daily">
+<h2>4. Everyday use</h2><dl><dt>Add or deduct time</dt><dd>Combine +/- and press Book. Discard clears an unbooked draft.</dd><dt>Suspend / resume usage</dt><dd>Suspension preserves credit. Adding time does not lift a suspension.</dd><dt>Unlimited screen time</dt><dd>Preserves the saved balance; suspension still takes precedence. Choose Use time limit again to return to limited use.</dd><dt>History</dt><dd>Review bookings and usage per child. Multiple computers share one account.</dd><dt>Remove a child or device</dt><dd>Revoke or retire in My family or Devices, and remove obsolete local pairing separately. History and Linux accounts remain.</dd></dl><p>Changes may wait for outstanding grants to end. Offline computers may use already granted time until expiry. Bookings require server confirmation.</p>
+{% if user.is_authenticated %}<a class="action-link primary" href="{% url 'dashboard' %}">Overview</a>{% endif %}
+</section>
+<section class="panel" id="troubleshoot">
+<h2>5. Troubleshooting</h2><details><summary>No lock at zero credit</summary><p>Edit the pairing in Setup and enable locking and service startup. Test mode does not lock. No re-pairing needed. Test with an ordinary child account.</p></details><details><summary>Booking not confirmed</summary><p>Check the connection. Retry the same request or reload to check the balance; do not blindly book again.</p></details><details><summary>GNOME display missing</summary><p>Check the extension setting in Setup and log out/in if needed. The display is not an authorization mechanism.</p></details><details><summary>Administrator diagnostics</summary><pre><code>systemctl list-units 'screentime-client*' --all
+journalctl -u 'screentime-client*' -n 50 --no-pager</code></pre><p>Never share keys, passwords or pairing codes.</p></details>
+</section>

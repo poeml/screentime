@@ -165,3 +165,32 @@ input:not([type=hidden]) { display: block; width: 100%; padding: .7rem; margin: 
 
 .family-settings button.danger { color: #b42318; border-color: currentColor; }
 @media (prefers-color-scheme: dark) { .family-settings button.danger { color: #ffaaa3; } }
+
+/* App navigation and help. Existing booking controls are unchanged. */
+.header-help { color: white; padding: .7rem .2rem; }
+.mobile-tabs { display: none; }
+.action-link { display: flex; min-height: 44px; align-items: center; justify-content: center; padding: .65rem .8rem; border: 1px solid var(--line); border-radius: .6rem; text-decoration: none; font-weight: 650; margin-top: .6rem; }
+.action-link.primary { color: white; }
+.onboarding { max-width: 32rem; margin-inline: auto; width: 100%; }
+.help-guide { max-width: 42rem; margin-inline: auto; line-height: 1.55; }
+.help-guide h2 { margin-bottom: .6rem; }
+.help-guide h3 { font-size: 1rem; color: var(--text); }
+.help-guide ol { padding-left: 1.5rem; }
+.help-guide li { margin-block: .4rem; }
+.help-guide details { margin-block: .75rem; }
+.help-guide summary { cursor: pointer; min-height: 44px; padding: .55rem 0; color: var(--accent-text); font-weight: 650; }
+.help-guide pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); padding: .7rem; border-radius: .5rem; font-size: .86rem; }
+.help-guide dt { font-weight: 650; margin-top: .7rem; }
+.help-guide dd { margin: .15rem 0 .6rem; }
+.help-toc { display: flex; flex-wrap: wrap; gap: .3rem .8rem; margin: .7rem 0; }
+.help-toc a { padding-block: .35rem; }
+.connection-warning { background: var(--error-bg); color: var(--danger); padding: .65rem; border-radius: .5rem; margin-bottom: .65rem; font-weight: 600; }
+.install-status { background: var(--soft); color: var(--accent-text); padding: .6rem; border-radius: .5rem; }
+@media (max-width: 44.99rem) {
+  body.signed-in main { padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px)); }
+  .mobile-tabs { position: fixed; z-index: 4; inset: auto 0 0; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); background: var(--card); border-top: 1px solid var(--line); padding: .35rem max(.3rem,env(safe-area-inset-right,0px)) calc(.35rem + env(safe-area-inset-bottom,0px)) max(.3rem,env(safe-area-inset-left,0px)); }
+  .mobile-tabs a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2rem; min-height: 48px; min-width: 0; color: var(--muted); font-size: .69rem; text-decoration: none; text-align: center; line-height: 1.15; padding: .3rem; border-radius: .5rem; overflow-wrap: anywhere; }
+  .mobile-tabs a[aria-current=page] { color: var(--accent-text); font-weight: 750; background: var(--soft); }
+  .mobile-tabs svg { width: 23px; height: 23px; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; fill: none; flex: none; }
+  html { scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom,0px)); }
+}

@@ -1,0 +1,45 @@
+<section class="panel" id="first">
+<h2>1. Erste Schritte</h2>
+<p>Du brauchst einen Elternzugang vom Betreiber und einen Debian-13-Rechner mit GNOME 48. Jedes Kind benötigt ein eigenes normales Linux-Konto ohne Administratorrechte. Halte einen separaten Administratorzugang bereit.</p>
+<ol><li>Melde dich an und wähle deine Sprache.</li><li>Lege unter Meine Familie deine Familie und ein Kind an. Alternativ kannst du ein Kind direkt bei der Kopplung anlegen.</li><li>Das Zeitguthaben beginnt bei null und verfällt nicht um Mitternacht.</li></ol>
+{% if user.is_authenticated %}<a class="action-link primary" href="{% url 'families' %}">Meine Familie</a>{% else %}<a class="action-link primary" href="{% url 'login' %}">Anmelden</a>{% endif %}
+</section>
+<section class="panel" id="install">
+<h2>2. Zeitfarm als App installieren</h2>
+<p data-installed hidden class="install-status">Zeitfarm ist bereits in einer eigenständigen App-Ansicht geöffnet.</p>
+<button type="button" class="primary" data-install hidden>App installieren</button>
+<details open><summary>iPhone und iPad</summary><ol><li>Öffne die <a href="{% url 'dashboard' %}">Startseite von Zeitfarm</a> in Safari.</li><li>Tippe auf Teilen (ggf. im Menü) und „Zum Home-Bildschirm“.</li><li>Aktiviere „Als Web-App öffnen“, falls angeboten, und tippe auf Hinzufügen.</li><li>Starte Zeitfarm über das Symbol und melde dich ggf. erneut an.</li></ol></details>
+<details><summary>Android</summary><p>Öffne die Startseite in Chrome. Wähle im Browsermenü „App installieren“ oder „Zum Startbildschirm hinzufügen“. Falls oben ein Installationsbutton erscheint, kannst du auch diesen verwenden.</p></details>
+<h3>Elternzugang schützen</h3>
+<p>Eine Web-App hat nicht automatisch eine Face-ID-Sperre. Falls das lange Drücken des Zeitfarm-Symbols „Face ID anfordern“ anbietet, aktiviere und teste sie auch beim direkten Zugriff in Safari. Wenn die Option fehlt, nutze ein gesperrtes Elterntelefon mit eigenem Gerätecode und melde dich auf gemeinsam genutzten Geräten ab. Zeitfarm hat noch keine eigene biometrische Zugangssperre.</p>
+<p><a href="https://support.apple.com/de-de/guide/iphone/iphea86e5236/ios" rel="noreferrer">Apple: Web-App hinzufügen</a></p>
+</section>
+<section class="panel" id="pair">
+<h2>3. Rechner koppeln</h2>
+<p>Auf dem Kinderrechner bei eingerichteter Paketquelle als Administrator:</p>
+<pre><code>sudo apt update
+sudo apt install screentime-setup</code></pre>
+<p>Fehlt die Paketquelle? <a href="https://github.com/poeml/screentime/blob/main/docs/setup.md#1-package-repository" rel="noreferrer">APT einrichten</a>.</p>
+<ol><li>Öffne Zeitfarm Setup und wähle das Linux-Konto des Kindes.</li><li>Wähle „Bildschirmzeitbegrenzung sofort aktivieren“. Testmodus verbraucht Guthaben, sperrt aber nicht.</li><li>Scanne den QR-Code oder gib den sechsstelligen Vergleichscode unter Geräte / Neuen Rechner verbinden ein.</li><li>Vergleiche Code, Rechner und Login, wähle oder erstelle das Kind und bestätige.</li><li>Prüfe, dass der Dienst aktiv und die Sperre konfiguriert ist.</li></ol>
+{% if user.is_authenticated %}<a class="action-link" href="{% url 'devices' %}">Geräte verwalten</a>{% endif %}
+<details><summary>Aus der Ferne per SSH</summary>
+<pre><code>sudo apt install screentime-client
+sudo screentime-pair --qr --user johan --start --enforce</code></pre>
+<p>Ersetze johan durch den vorhandenen Linux-Login. Öffne den ausgegebenen Link auf deinem Eltern-Gerät und bestätige den Vergleichscode. Alternativ ohne --qr den langen Kopplungscode aus dem Gerätebereich verdeckt eingeben. Ohne --enforce arbeitet die CLI im Testmodus. Die GNOME-Anzeige wird standardmäßig eingerichtet; ggf. neu anmelden.</p></details>
+<h3>Vor dem Alltag testen</h3>
+<p>Bei null Guthaben muss der Rechner nach kurzer Prüfung sperren. Buche fünf Minuten, entsperre regulär und warte auf Warnung und tatsächliche Sperre. Teste danach Pause und Freigabe. Ein laufender Dienst allein beweist keine Sperre. Zeitfarm ist noch in der Familienerprobung.</p>
+</section>
+<section class="panel" id="daily">
+<h2>4. Im Alltag</h2>
+<dl><dt>Zeit geben oder abziehen</dt><dd>+/- kombinieren und anschließend Buchen. Verwerfen löscht den Entwurf.</dd><dt>Nutzung sperren / erlauben</dt><dd>Die Pause lässt Guthaben unverändert. Eine Gutschrift hebt die Pause nicht auf.</dd><dt>Unbegrenzte Nutzung</dt><dd>Guthaben bleibt erhalten; die Pause hat Vorrang. Mit „Zeitbegrenzung wieder aktivieren“ zurück zur normalen Nutzung.</dd><dt>Verlauf</dt><dd>Buchungen und Verbrauch pro Kind ansehen. Mehrere Rechner teilen ein Konto.</dd><dt>Kind oder Gerät entfernen</dt><dd>In Meine Familie oder Geräte widerrufen bzw. stilllegen. Alte Kopplung zusätzlich lokal entfernen. Historie und Linux-Konten bleiben erhalten.</dd></dl>
+<p>Änderungen können ausstehen, bis alte Freigaben enden. Offline-Geräte können vorhandene Zeit bis zum Ablauf nutzen. Eine Zeitbuchung benötigt eine Serverbestätigung.</p>
+{% if user.is_authenticated %}<a class="action-link primary" href="{% url 'dashboard' %}">Zur Übersicht</a>{% endif %}
+</section>
+<section class="panel" id="troubleshoot">
+<h2>5. Wenn etwas nicht funktioniert</h2>
+<details><summary>Kind kann trotz null Guthaben weiterspielen</summary><p>Im Setup die Kopplung bearbeiten und Sperre sowie Dienststart aktivieren. Bei Testmodus wird nicht gesperrt. Keine erneute Kopplung nötig. Prüfe mit einem normalen Kinderkonto.</p></details>
+<details><summary>Kein Guthaben oder Buchung nicht bestätigt</summary><p>Verbindung prüfen. Bei unbestätigter Buchung denselben Vorgang wiederholen oder den Kontostand neu laden, nicht blind erneut buchen.</p></details>
+<details><summary>GNOME-Anzeige fehlt</summary><p>Prüfe die Erweiterung im Setup, ggf. ab- und neu anmelden. Die Anzeige selbst erteilt keine Freigabe.</p></details>
+<details><summary>Diagnose für Administratoren</summary><pre><code>systemctl list-units 'screentime-client*' --all
+journalctl -u 'screentime-client*' -n 50 --no-pager</code></pre><p>Keine Schlüssel, Passwörter oder Kopplungscodes weitergeben.</p></details>
+</section>

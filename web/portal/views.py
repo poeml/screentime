@@ -75,6 +75,21 @@ def _cards(user):
 
 
 @never_cache
+@require_GET
+def help_page(request):
+    return render(request, "portal/help.html")
+
+
+@never_cache
+@require_GET
+def service_worker(request):
+    # The worker is deliberately served under the portal mount, not /static/.
+    # Its default scope is the portal; no Service-Worker-Allowed override.
+    return render(request, "portal/service-worker.js",
+                  content_type="application/javascript")
+
+
+@never_cache
 @login_required
 @require_http_methods(["GET", "POST"])
 def preferences(request):

@@ -7,5 +7,11 @@
 <p>{{ user.get_full_name|default:user.username }}</p>
 {% include "portal/language_form.html" %}
 </section>
+<section class="panel">
+<h2>{% trans "Zeitfarm on your phone" %}</h2>
+<p>{% trans "Add Zeitfarm to your home screen for quick access." %}</p>
+<a class="action-link" href="{% url 'help' %}#install">{% trans "Install the web app" %}</a>
+<a class="action-link" href="{% url 'help' %}">{% trans "Help & getting started" %}</a>
+</section>
 <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>{% trans "Sign out" %}</button></form>
 {% endblock %}

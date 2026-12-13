@@ -1,0 +1,16 @@
+{% extends "portal/base.html" %}{% load i18n %}
+{% block content %}
+<article class="help-guide">
+<h1>{% trans "Help & getting started" %}</h1>
+<nav class="help-toc" aria-label="{% trans 'Help' %}">
+<a href="#first">{% trans "First steps" %}</a>
+<a href="#install">{% trans "Install the web app" %}</a>
+<a href="#pair">{% trans "Connect a new computer" %}</a>
+<a href="#daily">{% trans "Everyday use" %}</a>
+<a href="#troubleshoot">{% trans "Troubleshooting" %}</a>
+</nav>
+{% get_current_language as LANG %}
+{% if LANG == "de" %}{% include "portal/help_de.html" %}{% else %}{% include "portal/help_en.html" %}{% endif %}
+<p class="muted"><a href="https://github.com/poeml/screentime/blob/main/docs/{% if LANG == 'de' %}user-guide.de.md{% else %}user-guide.md{% endif %}" rel="noreferrer">{% trans "Full user guide" %}</a></p>
+</article>
+{% endblock %}
