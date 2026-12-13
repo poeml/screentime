@@ -157,6 +157,8 @@ class StoreTest(unittest.TestCase):
         old = Store()
         self.addCleanup(old.close)
         old.migrate()
+        old._conn.execute("ALTER TABLE children DROP COLUMN unlimited")
+        old._conn.execute("ALTER TABLE leases DROP COLUMN free_usage")
         old._conn.execute("DROP TABLE metered_leases")
         old._conn.execute("DROP TABLE live_adjustments")
         old._conn.execute("ALTER TABLE leases DROP COLUMN opened_boottime")
@@ -170,6 +172,8 @@ class StoreTest(unittest.TestCase):
         )
         self.assertEqual(old.migrate(), SCHEMA_VERSION)
         self.assertEqual(old.lease("l1").opened_boottime, 1000.0)
+        self.assertFalse(old.is_unlimited("ada"))
+        self.assertFalse(old.lease("l1").free_usage)
 
     # -- refusal -----------------------------------------------------------
 

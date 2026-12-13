@@ -46,8 +46,9 @@ jobs:
           version=$(dpkg-parsechangelog -SVersion)
           publish=false
           if [[ "$EVENT" == push ]]; then
-            read -r mode requested extra < packaging/obs/release-request
+            read -r mode requested retry extra < packaging/obs/release-request
             [[ -z "$extra" && "$requested" == "$version" ]]
+            [[ -z "$retry" || "$retry" =~ ^retry-[0-9]+$ ]]
             case "$mode" in
               check) ;;
               publish) publish=true ;;
