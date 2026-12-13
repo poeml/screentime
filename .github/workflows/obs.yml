@@ -63,7 +63,7 @@ jobs:
           set -euo pipefail
           tmp=$(mktemp -d)
           mkdir -p "$tmp/tree" "$GITHUB_WORKSPACE/build/obs"
-          git archive HEAD | tar -xf - -C "$tmp/tree"
+          git -c safe.directory="$GITHUB_WORKSPACE" archive HEAD | tar -xf - -C "$tmp/tree"
           TZ=UTC python3 "$tmp/tree/packaging/obs/make-dsc.py" --out "$GITHUB_WORKSPACE/build/obs"
           rm -rf "$tmp"
       - name: Build and test the exact source package
