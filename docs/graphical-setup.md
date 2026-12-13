@@ -9,8 +9,13 @@ The helper shares pair_client with the CLI. The secret travels on stdin,
 never in command arguments or diagnostic output. Only fixed step/status
 events are shown and copied. The broker check requires a successful MQTT
 CONNACK over mutual TLS; it does not check topic ACLs or request a lease.
-Starting metering is an explicit opt-in, with enforcement disabled as in
-the CLI. When not selected, the systemd start step is marked skipped.
+Choose one explicit activation mode: connect only (default; service stopped,
+locking configured for later activation), activate screen time limits now,
+or test mode (real time credit is charged without locking). The configuration
+is written before any service start. Existing installations are not changed
+by upgrading. To enable enforcement on an existing pairing, edit it and
+enable both screen locking and service startup. The CLI retains its old
+safe default; use screentime-pair --start --enforce to activate both.
 The configuration is installed even if later broker verification fails.
 
 The current prototype does not repair installed pairings. If pairing succeeded but a subsequent step failed,

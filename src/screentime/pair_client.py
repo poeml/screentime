@@ -68,6 +68,9 @@ def check_login(pairs, user):
 
 
 def pair(args, *, read_code=None, progress=None, quiet=False, redeemer=None):
+    enforce = getattr(args, "enforce", False)
+    if type(enforce) is not bool:
+        raise ValueError("Invalid enforcement option")
     device_flow = redeemer is not None
     redeemer = redeemer or redeem
     report = progress or (lambda step: None)
@@ -128,7 +131,7 @@ def pair(args, *, read_code=None, progress=None, quiet=False, redeemer=None):
         q = lambda value: json.dumps(str(value), ensure_ascii=False)
         config = ("[client]\n"
                   f"child = {q(data['child'])}\ndevice = {q(data['device'])}\n"
-                  f"user = {q(user)}\nenforce = false\n\n"
+                  f"user = {q(user)}\nenforce = {str(enforce).lower()}\n\n"
                   "[broker]\n"
                   f"host = {q(data['host'])}\nport = {data['port']}\n"
                   f"ca_file = {q(final / 'ca.crt')}\n"
@@ -140,7 +143,10 @@ def pair(args, *, read_code=None, progress=None, quiet=False, redeemer=None):
         report("saved")
         if not quiet:
             print(f"Paired {user}. Configuration: {final / 'client.toml'}")
-            print("Dry run: time IS charged, but screen locking is disabled.")
+            if enforce:
+                print("Screen locking enabled in the configuration; applies when the service runs.")
+            else:
+                print("Dry run: time IS charged, but screen locking is disabled.")
             print(f"To start: systemctl enable --now {unit}")
         if args.start:
             subprocess.run(["/usr/bin/systemctl", "daemon-reload"], check=True, timeout=30, **({"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL} if quiet else {}))
@@ -153,7 +159,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default=DEFAULT_URL)
     parser.add_argument("--user", help="Existing local Linux username")
-    parser.add_argument("--start", action="store_true", help="Start metering immediately (without locking)")
+    parser.add_argument("--start", action="store_true", help="Start the client immediately")
+    parser.add_argument("--enforce", action="store_true", help="Enable actual screen locking (otherwise test mode)")
     parser.add_argument("--qr", action="store_true", help="Request approval on the parent smartphone")
     parser.add_argument("--no-gnome", action="store_true", help="Do not configure the GNOME lock screen display")
     args = parser.parse_args(argv)

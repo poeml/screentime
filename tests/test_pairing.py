@@ -114,3 +114,33 @@ class PairPreflightTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "already configured"):
                     pair_client.pair(SimpleNamespace(user="ada"))
                 code.assert_not_called()
+
+    def test_pairing_writes_requested_enforcement_before_start(self):
+        import tomllib
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from screentime import pair_client
+        for start, enforce in ((False, True), (True, True), (True, False)):
+            with tempfile.TemporaryDirectory() as root:
+                base = Path(root)
+                reply = {"child": "ada", "device": DEVICE, "principal": PRINCIPAL,
+                         "host": "mqtt.example.org", "port": 8883,
+                         "certificate": "cert", "ca": "ca"}
+                def openssl(command):
+                    if "genpkey" in command or "-new" in command:
+                        Path(command[command.index("-out") + 1]).write_text("test")
+                    return "public key"
+                def systemctl(*args, **kwargs):
+                    config = base / "pairs" / PRINCIPAL / "client.toml"
+                    self.assertIs(tomllib.loads(config.read_text())["client"]["enforce"], enforce)
+                with patch.object(pair_client, "ROOT", base), \
+                     patch.object(pair_client.os, "geteuid", return_value=0), \
+                     patch.object(pair_client.os, "umask"), \
+                     patch.object(pair_client.pwd, "getpwnam", return_value=SimpleNamespace(pw_uid=1000)), \
+                     patch.object(pair_client, "run", side_effect=openssl), \
+                     patch.object(pair_client, "redeem", return_value=reply), \
+                     patch.object(pair_client.subprocess, "run", side_effect=systemctl) as service:
+                    final = pair_client.pair(SimpleNamespace(user="ada", url="https://example.org", start=start, enforce=enforce),
+                                             read_code=lambda: "a"*32, quiet=True)
+                self.assertIs(tomllib.loads((final / "client.toml").read_text())["client"]["enforce"], enforce)
+                self.assertEqual(service.call_count, 2 if start else 0)

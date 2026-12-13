@@ -23,6 +23,10 @@ STEPS = {
 }
 STATUSES = {"ok": "OK", "failed": "FAILED", "skipped": "SKIPPED"}
 
+# (start service, enforce locking). Keep the non-starting option first.
+PAIR_MODES = ((False, True), (True, True), (True, False))
+
+
 def local_users():
     return sorted({p.pw_name for p in pwd.getpwall()
                    if 1000 <= p.pw_uid < 60000 and p.pw_shell not in
@@ -133,14 +137,22 @@ def main():
             legacy_fields.add(self.code)
             legacy.set_child(legacy_fields)
             self.form.append(legacy)
-            self.start = Gtk.CheckButton(label=_("Start metering immediately"))
-            self.start.set_active(False)
-            self.form.append(self.start)
+            self.mode = Adw.ComboRow(title=_("Activation mode"), model=Gtk.StringList.new([
+                _("Connect only (service stopped)"),
+                _("Activate screen time limits now"),
+                _("Test mode (no screen locking)"),
+            ]))
+            modes = Adw.PreferencesGroup()
+            modes.add(self.mode)
+            self.form.append(modes)
             self.gnome = Gtk.CheckButton(label=_("Enable Zeitfarm GNOME lock screen display"))
             self.gnome.set_active(True)
             self.form.append(self.gnome)
-            notice = Gtk.Label(label=_("Screen locking remains disabled. Starting the service charges real screen time."), wrap=True, xalign=0)
-            self.form.append(notice)
+            self.mode_notice = Gtk.Label(wrap=True, xalign=0)
+            self.form.append(self.mode_notice)
+            self.mode.connect("notify::selected", self.mode_changed)
+            self.mode.set_selected(0)
+            self.mode_changed()
             self.go = Gtk.Button(label=_("Connect computer"))
             self.go.add_css_class("suggested-action")
             self.go.connect("clicked", self.begin)
@@ -196,6 +208,15 @@ def main():
             self.log.get_buffer().connect("changed", self.log_changed)
             self.window.present()
             self.refresh_inventory()
+
+        def mode_changed(self, *_args):
+            descriptions = (
+                _("The service remains stopped. Screen locking is configured for later activation."),
+                _("Screen locking starts immediately. Without time credit the child's session will be locked."),
+                _("Test mode charges real screen time but does not lock the screen."),
+            )
+            index = self.mode.get_selected()
+            self.mode_notice.set_text(descriptions[index] if index < len(descriptions) else "")
 
         def log_changed(self, buffer):
             has_content = buffer.get_char_count() > 0
@@ -417,13 +438,18 @@ def main():
             if index >= len(self.users):
                 self.result.set_text(_("Select a local account."))
                 return
+            mode = self.mode.get_selected()
+            if mode >= len(PAIR_MODES):
+                return
+            start, enforce = PAIR_MODES[mode]
             data = {"url": self.url.get_text().strip(), "user": self.users[index],
-                    "code": self.code.get_text().strip(), "start": self.start.get_active(),
+                    "code": self.code.get_text().strip(), "start": start, "enforce": enforce,
                     "gnome": self.gnome.get_active()}
             if not data["code"] and data["url"].rstrip("/") != DEFAULT_URL:
                 self.result.set_text(_("For another server, enter an existing pairing code."))
                 return
             self.pairing_user = data["user"]
+            self.pairing_mode = (start, enforce)
             self.code.set_text("")
             self.qr_box.set_visible(False)
             self.back.set_sensitive(False)
@@ -437,7 +463,7 @@ def main():
             self.cancel_event = threading.Event()
             self.cancel_button.set_sensitive(True)
             self.cancel_button.set_visible(True)
-            for widget in (self.go, self.url, self.code, self.user, self.start, self.gnome):
+            for widget in (self.go, self.url, self.code, self.user, self.mode, self.gnome):
                 widget.set_sensitive(False)
             self.log.get_buffer().set_text("")
             self.result.set_text(_("Waiting for administrator authentication…"))
@@ -534,7 +560,7 @@ def main():
             self.running = False
             self.cancel_button.set_visible(False)
             self.qr_box.set_visible(False)
-            for widget in (self.go, self.url, self.code, self.user, self.start, self.gnome):
+            for widget in (self.go, self.url, self.code, self.user, self.mode, self.gnome):
                 widget.set_sensitive(True)
             self.qr_label.set_text("")
             self.qr_code.set_text("")
@@ -547,8 +573,17 @@ def main():
                 self.log.get_buffer().set_text("Setup exit status: " + str(rc) + "\n")
             GLib.idle_add(self.scroll_top)
             if rc == 0:
-                message = (_("Computer successfully configured") if self.start.get_active() else
-                           _("Computer connected. Time metering has not been started."))
+                start, enforce = self.pairing_mode
+                if not start:
+                    message = _("Computer connected. Time metering has not been started.")
+                else:
+                    current = next((item for item in (rows or []) if item["user"] == self.pairing_user), None)
+                    if (current and current["configured"] and current["service"] == "active"
+                            and current["enforce"] == enforce):
+                        message = (_("Computer connected. Screen locking is configured and the service is active.")
+                                   if enforce else _("Computer connected in test mode. Screen locking is disabled."))
+                    else:
+                        message = _("Computer connected, but the requested activation mode was not confirmed. Check the account status.")
             elif rc in (126, 127):
                 message = _("Administrator authentication was cancelled or unavailable.")
                 buf = self.log.get_buffer()

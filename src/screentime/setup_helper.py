@@ -15,8 +15,11 @@ STEPS = ("admin", "key", "paired", "saved", "service", "broker", "gnome")
 MAX_REQUEST = 8192
 
 def validate(data):
-    if (not isinstance(data, dict) or set(data) not in ({"url", "user", "code", "start"},
-            {"url", "user", "code", "start", "gnome"}) or type(data.get("gnome", False)) is not bool):
+    required = {"url", "user", "code", "start"}
+    if (not isinstance(data, dict) or not required <= set(data)
+            or set(data) - required - {"gnome", "enforce"}
+            or type(data.get("gnome", False)) is not bool
+            or type(data.get("enforce", False)) is not bool):
         raise ValueError("invalid request")
     url, user, code, start = (data[k] for k in ("url", "user", "code", "start"))
     if not all(isinstance(v, str) for v in (url, user, code)) or type(start) is not bool:
@@ -29,7 +32,7 @@ def validate(data):
         raise ValueError("invalid portal URL")
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", user) or (code and not re.fullmatch(r"[A-Za-z0-9_-]{32}", code)):
         raise ValueError("invalid login or code")
-    return SimpleNamespace(url=url, user=user, start=start)
+    return SimpleNamespace(url=url, user=user, start=start, enforce=data.get("enforce", False))
 
 def broker_check(final):
     """Confirm MQTT CONNACK over verified mutual TLS; never request a lease."""

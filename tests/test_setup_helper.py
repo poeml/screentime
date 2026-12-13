@@ -63,3 +63,23 @@ class SetupTests(unittest.TestCase):
                     configure.assert_not_called()
                 else:
                     configure.assert_called_once_with("child", "enable")
+
+    def test_explicit_activation_modes_pass_through_both_pairing_flows(self):
+        from screentime.setup_gui import PAIR_MODES
+        self.assertEqual(PAIR_MODES, ((False, True), (True, True), (True, False)))
+        for start, enforce in PAIR_MODES:
+            for qr in (False, True):
+                data = self.request()
+                data.update(start=start, enforce=enforce, gnome=False)
+                if qr:
+                    data["code"] = ""
+                target = ("screentime.setup_helper.device_pair.pair_qr" if qr else
+                          "screentime.setup_helper.pair_client.pair")
+                with patch(target, return_value=Path("/fake")) as pair, patch("screentime.setup_helper.broker_check"):
+                    self.assertEqual(execute(data, lambda *event: None), 0)
+                    args = pair.call_args.args[0]
+                    self.assertIs(args.enforce, enforce)
+                    self.assertIs(args.start, start)
+        self.assertFalse(validate(self.request()).enforce)
+        with self.assertRaises(ValueError):
+            validate(dict(self.request(), enforce="true"))

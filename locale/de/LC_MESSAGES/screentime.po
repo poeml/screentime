@@ -369,3 +369,33 @@ msgstr "Vergleichscode"
 
 msgid "Scan the QR code or enter the verification code in Devices → Connect a new computer."
 msgstr "QR-Code scannen oder den Vergleichscode unter Geräte → Neuen Rechner verbinden eingeben."
+
+msgid "Activation mode"
+msgstr "Aktivierungsmodus"
+
+msgid "Connect only (service stopped)"
+msgstr "Nur verbinden (Dienst gestoppt)"
+
+msgid "Activate screen time limits now"
+msgstr "Bildschirmzeitbegrenzung sofort aktivieren"
+
+msgid "Test mode (no screen locking)"
+msgstr "Testmodus (ohne Bildschirmsperre)"
+
+msgid "The service remains stopped. Screen locking is configured for later activation."
+msgstr "Der Dienst bleibt gestoppt. Die Bildschirmsperre ist für die spätere Aktivierung konfiguriert."
+
+msgid "Screen locking starts immediately. Without time credit the child's session will be locked."
+msgstr "Die Bildschirmsperre wird sofort aktiv. Ohne Zeitguthaben wird die Sitzung des Kindes gesperrt."
+
+msgid "Test mode charges real screen time but does not lock the screen."
+msgstr "Im Testmodus wird echtes Zeitguthaben verbraucht, der Bildschirm aber nicht gesperrt."
+
+msgid "Computer connected. Screen locking is configured and the service is active."
+msgstr "Rechner verbunden. Die Bildschirmsperre ist konfiguriert und der Dienst läuft."
+
+msgid "Computer connected in test mode. Screen locking is disabled."
+msgstr "Rechner im Testmodus verbunden. Die Bildschirmsperre ist deaktiviert."
+
+msgid "Computer connected, but the requested activation mode was not confirmed. Check the account status."
+msgstr "Rechner verbunden, aber der gewünschte Aktivierungsmodus konnte nicht bestätigt werden. Bitte den Kontostatus prüfen."
