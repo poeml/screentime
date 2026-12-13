@@ -127,6 +127,8 @@ def adjust(store, child_id, operation_id, action, expected=None):
         raise StoreError("Reset requires a confirmed balance")
     def body():
         store._require_child(child_id)
+        if store.is_retired(child_id):
+            raise StoreError("Child retired")
         if store.open_leases(child_id):
             raise OpenReservations("Open leases cannot be changed by this preview")
         left = max(0, store.balance(child_id).available)
@@ -172,6 +174,8 @@ def _device_identity(device_id, principal):
 def register_device(store, child_id, device_id, name, principal):
     """One idempotent authorization per credential. Never revive a revoked one."""
     _device_identity(device_id, principal)
+    if store.is_retired(child_id):
+        raise StoreError("Child retired")
     if not isinstance(name, str) or not name.strip() or len(name) > 100:
         raise StoreError("Invalid device name")
     def body():
@@ -329,7 +333,7 @@ def finish_adjustment(store, child_id):
         available = max(0, store.balance(child_id).available)
         if action == "reset":
             store.cancel_old_refunds(child_id)
-        if action in ("unlimited", "limited"):
+        if action in ("unlimited", "limited") and not store.is_retired(child_id):
             store._conn.execute("UPDATE children SET unlimited=? WHERE child_id=?", (int(action == "unlimited"), child_id))
         amount = (0 if action in ("pause", "unlimited", "limited") else available if action == "reset"
                   else min(available, -booking_minutes(action) * 60))

@@ -162,3 +162,6 @@ input:not([type=hidden]) { display: block; width: 100%; padding: .7rem; margin: 
 .pair-approval .pair-fields label:not(.child-choice) { display: grid; gap: .3rem; }
 .pair-approval .pair-fields select, .pair-approval .pair-fields input:not([type=checkbox]) { box-sizing: border-box; width: 100%; min-height: 2.75rem; font: inherit; }
 .pair-approval summary { cursor: pointer; }
+
+.family-settings button.danger { color: #b42318; border-color: currentColor; }
+@media (prefers-color-scheme: dark) { .family-settings button.danger { color: #ffaaa3; } }

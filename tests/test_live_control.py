@@ -236,3 +236,16 @@ class LiveControlTest(unittest.TestCase):
         self.assertFalse(self.m.client.unlimited)
         self.assertEqual(self.state()["left_seconds"], 1740)
         self.assertEqual(self.store.check_invariants(), [])
+
+    def test_retire_child_through_rpc_withdraws_running_grant(self):
+        self.server.on_message(web_rpc.REQUEST + "a" * 32, json.dumps(
+            {"v": 1, "method": "retire_child", "child": "ada"}))
+        reply = self.broker.last(web_rpc.REPLY + "a" * 32)
+        self.assertTrue(reply["ok"])
+        self.assertTrue(reply["data"]["retired"])
+        self.assertTrue(self.store.is_blocked("ada"))
+        self.pump()
+        self.assertEqual(self.store.open_leases("ada"), [])
+        self.assertTrue(self.denials)
+        self.assertFalse(self.state()["unlimited"])
+        self.assertEqual(self.store.check_invariants(), [])

@@ -2,6 +2,7 @@
 """Device-initiated pairing, deliberately separate from browser sessions."""
 import json
 import logging
+import sqlite3
 import re
 import secrets
 import uuid
@@ -214,7 +215,7 @@ def approve(request, public_id):
                     return redirect("pair_approve", public_id=public_id)
                 try:
                     ledger.ensure_child(child.ledger_child_id, child.name)
-                except (StoreError, OSError, ValueError):
+                except (StoreError, sqlite3.Error, OSError, ValueError):
                     log.exception("Could not provision child %s", child.pk)
                     messages.error(request, _("Child saved. Time account not confirmed; retry setup."))
                     return redirect("pair_approve", public_id=public_id)

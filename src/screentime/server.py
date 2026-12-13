@@ -377,7 +377,7 @@ class Server:
         elif kind == wire.UNBLOCK:
             try:
                 self.store.set_blocked(message["id"], child_id, False)
-            except NotFound as exc:
+            except StoreError as exc:
                 self._ack(child_id, message["id"], ok=False, error=str(exc))
                 return
             self._ack(child_id, message["id"], ok=True)

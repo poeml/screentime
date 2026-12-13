@@ -1,3 +1,16 @@
+screentime (0.7.2-12) unstable; urgency=medium
+
+  * Show a compact QR pairing waiting view with a prominent verification
+    code; hide empty diagnostic details.
+  * Create child accounts directly during device pairing and improve mobile
+    pairing form controls.
+  * Support permanent child-account retirement with scoped credential
+    revocation, durable authority refusal and retryable failure handling.
+    Retain historical data and other children's permissions.
+  * Migrate the authority ledger to schema 8 and portal to migration 0006.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Sun, 13 Dec 2026 14:25:00 +0100
+
 screentime (0.7.2-11) unstable; urgency=medium
 
   * Add a per-child unlimited usage mode, with bounded renewable leases
