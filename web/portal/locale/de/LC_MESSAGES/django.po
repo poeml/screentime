@@ -582,3 +582,78 @@ msgstr "Fehlerbehebung"
 
 msgid "Full user guide"
 msgstr "Ausführliche Anleitung"
+
+msgid "Stay signed in for 30 days on this device"
+msgstr "Auf diesem Gerät 30 Tage angemeldet bleiben"
+
+msgid "Sign in with a passkey"
+msgstr "Mit Passkey anmelden"
+
+msgid "Use Face ID, Touch ID, your device PIN or a security key."
+msgstr "Face ID, Touch ID, Geräte-PIN oder Sicherheitsschlüssel verwenden."
+
+msgid "Sign-in & security"
+msgstr "Anmeldung & Sicherheit"
+
+msgid "Manage passkeys and sign-in sessions."
+msgstr "Passkeys und Anmeldesitzungen verwalten."
+
+msgid "Passkeys"
+msgstr "Passkeys"
+
+msgid "Sign in without typing a password. Your device verifies you; Zeitfarm never receives biometric data."
+msgstr "Ohne Passworteingabe anmelden. Dein Gerät prüft deine Identität; Zeitfarm erhält keine biometrischen Daten."
+
+msgid "Keep your password for recovery. A passkey does not lock an already signed-in app."
+msgstr "Bewahre dein Passwort zur Wiederherstellung auf. Ein Passkey sperrt keine bereits angemeldete App."
+
+msgid "Added"
+msgstr "Hinzugefügt"
+
+msgid "Last used"
+msgstr "Zuletzt verwendet"
+
+msgid "Remove passkey"
+msgstr "Passkey entfernen"
+
+msgid "Current password"
+msgstr "Aktuelles Passwort"
+
+msgid "No passkeys yet."
+msgstr "Noch keine Passkeys."
+
+msgid "Passkey name"
+msgstr "Name des Passkeys"
+
+msgid "e.g. My iPhone"
+msgstr "z. B. Mein iPhone"
+
+msgid "Create passkey"
+msgstr "Passkey erstellen"
+
+msgid "Passkeys require a supported browser and HTTPS."
+msgstr "Passkeys benötigen einen unterstützten Browser und HTTPS."
+
+msgid "Sessions"
+msgstr "Anmeldesitzungen"
+
+msgid "New sign-ins last 12 hours by default, or 30 days when explicitly selected. Sign out on shared devices."
+msgstr "Neue Anmeldungen gelten standardmäßig 12 Stunden, bei ausdrücklicher Auswahl 30 Tage. Auf gemeinsam genutzten Geräten abmelden."
+
+msgid "Sign out on all devices"
+msgstr "Auf allen Geräten abmelden"
+
+msgid "This invalidates existing parent sessions, not child computer pairings or passkeys."
+msgstr "Dadurch werden bestehende Eltern-Anmeldungen ungültig, nicht die Rechnerkopplungen oder Passkeys."
+
+msgid "Passkey operation failed. Try again or use your password."
+msgstr "Passkey-Vorgang fehlgeschlagen. Erneut versuchen oder Passwort verwenden."
+
+msgid "Confirm your current password."
+msgstr "Bitte dein aktuelles Passwort bestätigen."
+
+msgid "Passkey removed. Existing sessions remain signed in."
+msgstr "Passkey entfernt. Bestehende Anmeldungen bleiben gültig."
+
+msgid "Signed out on all devices."
+msgstr "Auf allen Geräten abgemeldet."

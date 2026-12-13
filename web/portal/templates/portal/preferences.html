@@ -7,6 +7,7 @@
 <p>{{ user.get_full_name|default:user.username }}</p>
 {% include "portal/language_form.html" %}
 </section>
+<section class="panel"><h2>{% trans "Sign-in & security" %}</h2><p>{% trans "Manage passkeys and sign-in sessions." %}</p><a class="action-link" href="{% url 'security' %}">{% trans "Sign-in & security" %}</a></section>
 <section class="panel">
 <h2>{% trans "Zeitfarm on your phone" %}</h2>
 <p>{% trans "Add Zeitfarm to your home screen for quick access." %}</p>

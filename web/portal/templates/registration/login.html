@@ -7,7 +7,13 @@
 <h2>{% trans "Parent sign in" %}</h2>
 <form method="post">{% csrf_token %}{{ form.as_p }}
 <input type="hidden" name="next" value="{{ next }}">
+<label class="child-choice"><input type="checkbox" name="remember" value="yes"> {% trans "Stay signed in for 30 days on this device" %}</label>
 <button class="primary">{% trans "Sign in" %}</button>
 </form>
+{% if request.is_secure %}<form data-passkey="login" data-start="{% url 'passkey_login_start' %}" data-finish="{% url 'passkey_login_finish' %}" hidden>{% csrf_token %}
+<input type="hidden" name="next" value="{{ next }}">
+<button type="submit" class="passkey-button">{% trans "Sign in with a passkey" %}</button>
+<p class="muted">{% trans "Use Face ID, Touch ID, your device PIN or a security key." %}</p>
+<p data-passkey-status role="status" aria-live="polite"></p></form>{% endif %}
 </section>
 {% endblock %}

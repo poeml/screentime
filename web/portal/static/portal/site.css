@@ -202,3 +202,8 @@ input:not([type=hidden]) { display: block; width: 100%; padding: .7rem; margin: 
   .topbar-inner { padding-left: max(.85rem, env(safe-area-inset-left, 0px)); padding-right: max(.85rem, env(safe-area-inset-right, 0px)); }
   main { padding-left: max(.75rem, env(safe-area-inset-left, 0px)); padding-right: max(.75rem, env(safe-area-inset-right, 0px)); }
 }
+
+.passkey-button { width: 100%; background: var(--soft); margin-top: .5rem; }
+[data-passkey-status] { color: var(--danger); font-size: .85rem; }
+.login .child-choice input { flex: 0 0 1.25rem; width: 1.25rem; margin: 0; }
+.login .child-choice { font-size: .86rem; font-weight: 500; margin: .4rem 0; }

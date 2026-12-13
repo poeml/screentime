@@ -1,0 +1,32 @@
+{% extends "portal/base.html" %}{% load i18n %}
+{% block content %}
+<h1 class="page-title">{% trans "Sign-in & security" %}</h1>
+<section class="panel family-settings">
+<h2>{% trans "Passkeys" %}</h2>
+<p>{% trans "Sign in without typing a password. Your device verifies you; Zeitfarm never receives biometric data." %}</p>
+<p class="muted">{% trans "Keep your password for recovery. A passkey does not lock an already signed-in app." %}</p>
+{% for key in passkeys %}
+<div class="child-setting"><strong>{{ key.name }}</strong><p class="muted">{{ key.origin }} · {% trans "Added" %}: {{ key.created_at|date:"SHORT_DATETIME_FORMAT" }}</p>
+{% if key.last_used %}<p class="muted">{% trans "Last used" %}: {{ key.last_used|date:"SHORT_DATETIME_FORMAT" }}</p>{% endif %}
+<details><summary>{% trans "Remove passkey" %}</summary>
+<form method="post" action="{% url 'passkey_remove' key.pk %}">{% csrf_token %}<label>{% trans "Current password" %}<input type="password" name="password" autocomplete="current-password" required></label><button class="danger">{% trans "Remove passkey" %}</button></form></details>
+</div>
+{% empty %}<p class="muted">{% trans "No passkeys yet." %}</p>{% endfor %}
+{% if request.is_secure %}
+<form data-passkey="register" data-start="{% url 'passkey_register_start' %}" data-finish="{% url 'passkey_register_finish' %}" hidden>{% csrf_token %}
+<label>{% trans "Passkey name" %}<input name="name" maxlength="100" required placeholder="{% trans 'e.g. My iPhone' %}" autocomplete="off"></label>
+<label>{% trans "Current password" %}<input type="password" name="password" autocomplete="current-password" required></label>
+<button class="primary" type="submit">{% trans "Create passkey" %}</button>
+<p data-passkey-status role="status" aria-live="polite"></p></form>
+<p data-passkey-unavailable>{% trans "Passkeys require a supported browser and HTTPS." %}</p>
+{% else %}<p>{% trans "Passkeys require a supported browser and HTTPS." %}</p>{% endif %}
+</section>
+<section class="panel family-settings">
+<h2>{% trans "Sessions" %}</h2>
+<p>{% trans "New sign-ins last 12 hours by default, or 30 days when explicitly selected. Sign out on shared devices." %}</p>
+<details><summary>{% trans "Sign out on all devices" %}</summary><p>{% trans "This invalidates existing parent sessions, not child computer pairings or passkeys." %}</p>
+<form method="post" action="{% url 'logout_all' %}">{% csrf_token %}
+<label>{% trans "Current password" %}<input name="password" type="password" autocomplete="current-password" required></label><button class="danger">{% trans "Sign out on all devices" %}</button></form></details>
+</section>
+<p><a href="{% url 'preferences' %}">{% trans "Settings" %}</a></p>
+{% endblock %}

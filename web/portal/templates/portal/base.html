@@ -11,9 +11,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="apple-touch-icon" href="{% static 'portal/icon-180.png' %}">
   <link rel="manifest" href="{% url 'manifest' %}">
-  <link rel="stylesheet" href="{% static 'portal/site.css' %}?v=app14">
+  <link rel="stylesheet" href="{% static 'portal/site.css' %}?v=auth15">
   <script defer src="{% static 'portal/account.js' %}?v=app14"></script>
   <script defer src="{% static 'portal/app.js' %}?v=app14"></script>
+  <script defer src="{% static 'portal/passkeys.js' %}?v=auth15"></script>
 </head>
 <body data-worker-url="{% url 'service_worker' %}"{% if user.is_authenticated %} class="signed-in"{% endif %}>
 <header class="topbar"><div class="topbar-inner">
