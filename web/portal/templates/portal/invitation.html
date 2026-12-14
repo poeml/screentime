@@ -1,0 +1,35 @@
+{% extends "portal/base.html" %}{% load i18n static %}
+{% block content %}
+<section class="panel login">
+<h1>{% trans "Family invitation" %}</h1>
+{% if https_required %}<p>{% trans "Invitations require HTTPS." %}</p>
+{% elif slow_down %}<p>{% trans "Too many attempts. Try again later." %}</p>
+{% elif invite %}
+<h2>{{ invite.family.name }}</h2>
+<p>{% trans "Invited by" %}: {{ invite.inviter.get_full_name|default:invite.inviter.username }}</p>
+<p>{% if invite.manage_members %}{% trans "Family administrator" %}{% else %}{% trans "Parent or caregiver" %}{% endif %}</p>
+<p>{% trans "Every member can manage children, time credits and devices. Only family administrators can invite or remove other members." %}</p>
+{% if user.is_authenticated %}
+<p>{% trans "Join with your current account" %}: <strong>{{ user.username }}</strong></p>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="join">
+<label>{% trans "Current password" %}<input name="password" type="password" autocomplete="current-password" required></label>
+<button class="primary">{% trans "Join family" %}</button></form>
+{% else %}
+<p><a class="action-link" href="{% url 'login' %}?next={% url 'invitation' %}">{% trans "I already have a Zeitfarm account" %}</a></p>
+<h2>{% trans "Create your own account" %}</h2>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="signup">
+{{ form.as_p }}
+<button class="primary">{% trans "Create account and join family" %}</button></form>
+{% endif %}
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="forget"><button>{% trans "Cancel invitation" %}</button></form>
+{% endif %}
+{% if not https_required and not slow_down %}
+<form method="post" data-invite-preview{% if invite %} hidden{% endif %}>{% csrf_token %}
+<input type="hidden" name="action" value="preview">
+<label>{% trans "Invitation code" %}<input type="text" name="token" autocomplete="off" maxlength="43" required></label>
+<button class="primary">{% trans "Check invitation" %}</button>
+</form>
+{% endif %}
+</section>
+<script defer src="{% static 'portal/invitations.js' %}?v=invite17"></script>
+{% endblock %}

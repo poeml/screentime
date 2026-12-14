@@ -720,3 +720,117 @@ msgstr "Diese Anfrage wurde vor der Änderung blockiert. Bestätige deine Identi
 
 msgid "Lock app now"
 msgstr "App jetzt sperren"
+
+msgid "Confirm your current password over HTTPS."
+msgstr "Bestätige dein aktuelles Passwort über HTTPS."
+
+msgid "There are already five open invitations. Revoke one first."
+msgstr "Es gibt bereits fünf offene Einladungen. Widerrufe zuerst eine davon."
+
+msgid "This invitation is invalid, expired or already used."
+msgstr "Diese Einladung ist ungültig, abgelaufen oder bereits verwendet."
+
+msgid "You are already a member of this family."
+msgstr "Du bist bereits Mitglied dieser Familie."
+
+msgid "Could not create the membership. Try again."
+msgstr "Mitgliedschaft konnte nicht erstellt werden. Bitte erneut versuchen."
+
+msgid "You have joined the family."
+msgstr "Du bist der Familie beigetreten."
+
+msgid "The last family administrator cannot be removed."
+msgstr "Der letzte Familienadministrator kann nicht entfernt werden."
+
+msgid "Family membership removed."
+msgstr "Familienmitgliedschaft entfernt."
+
+msgid "You"
+msgstr "Du"
+
+msgid "Family administrator"
+msgstr "Familienadministrator"
+
+msgid "Parent or caregiver"
+msgstr "Elternteil oder Betreuungsperson"
+
+msgid "Leave family"
+msgstr "Familie verlassen"
+
+msgid "Remove member"
+msgstr "Mitglied entfernen"
+
+msgid "This removes access to this family, not the person's account or the children's time credits."
+msgstr "Dadurch entfällt der Zugriff auf diese Familie, nicht das Benutzerkonto oder das Zeitguthaben der Kinder."
+
+msgid "Remove membership"
+msgstr "Mitgliedschaft entfernen"
+
+msgid "Invite another person"
+msgstr "Weitere Person einladen"
+
+msgid "Share a one-time invitation link privately. Anyone who receives it can join this family within 24 hours."
+msgstr "Teile den einmalig gültigen Einladungslink vertraulich. Wer ihn erhält, kann dieser Familie innerhalb von 24 Stunden beitreten."
+
+msgid "Every member can manage children, time credits and devices. Only family administrators can invite or remove other members."
+msgstr "Alle Mitglieder können Kinder, Zeitguthaben und Rechner verwalten. Nur Familienadministratoren können weitere Mitglieder einladen oder entfernen."
+
+msgid "Also allow this person to manage family memberships"
+msgstr "Diese Person darf auch Familienmitgliedschaften verwalten"
+
+msgid "Create invitation link"
+msgstr "Einladungslink erstellen"
+
+msgid "Open invitations"
+msgstr "Offene Einladungen"
+
+msgid "Expires"
+msgstr "Gültig bis"
+
+msgid "Revoke invitation"
+msgstr "Einladung widerrufen"
+
+msgid "The link is valid once for 24 hours. Share it privately. It cannot be displayed again."
+msgstr "Der Link ist einmalig für 24 Stunden gültig. Teile ihn vertraulich. Er kann nicht erneut angezeigt werden."
+
+msgid "Invitation link"
+msgstr "Einladungslink"
+
+msgid "Copy link"
+msgstr "Link kopieren"
+
+msgid "Share link"
+msgstr "Link teilen"
+
+msgid "Family invitation"
+msgstr "Familieneinladung"
+
+msgid "Invitations require HTTPS."
+msgstr "Einladungen benötigen HTTPS."
+
+msgid "Invited by"
+msgstr "Eingeladen von"
+
+msgid "Join with your current account"
+msgstr "Mit deinem aktuellen Konto beitreten"
+
+msgid "Join family"
+msgstr "Familie beitreten"
+
+msgid "I already have a Zeitfarm account"
+msgstr "Ich habe bereits ein Zeitfarm-Konto"
+
+msgid "Create your own account"
+msgstr "Eigenes Konto erstellen"
+
+msgid "Create account and join family"
+msgstr "Konto erstellen und Familie beitreten"
+
+msgid "Cancel invitation"
+msgstr "Einladung abbrechen"
+
+msgid "Invitation code"
+msgstr "Einladungscode"
+
+msgid "Check invitation"
+msgstr "Einladung prüfen"

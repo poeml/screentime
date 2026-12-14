@@ -1,0 +1,14 @@
+{% extends "portal/base.html" %}{% load i18n static %}
+{% block content %}
+<section class="panel family-settings">
+<h1>{% trans "Invite another person" %}</h1>
+<p>{{ invite.family.name }} · {% if invite.manage_members %}{% trans "Family administrator" %}{% else %}{% trans "Parent or caregiver" %}{% endif %}</p>
+<p>{% trans "The link is valid once for 24 hours. Share it privately. It cannot be displayed again." %}</p>
+<label>{% trans "Invitation link" %}<input type="text" readonly value="{{ invite_url }}" data-invite-link autocomplete="off"></label>
+<button type="button" data-invite-copy hidden>{% trans "Copy link" %}</button>
+<button type="button" data-invite-share hidden>{% trans "Share link" %}</button>
+<p data-invite-status role="status" aria-live="polite"></p>
+<p><a href="{% url 'families' %}">{% trans "My family" %}</a></p>
+</section>
+<script defer src="{% static 'portal/invitations.js' %}?v=invite17"></script>
+{% endblock %}
