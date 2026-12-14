@@ -399,3 +399,36 @@ msgstr "Rechner im Testmodus verbunden. Die Bildschirmsperre ist deaktiviert."
 
 msgid "Computer connected, but the requested activation mode was not confirmed. Check the account status."
 msgstr "Rechner verbunden, aber der gewünschte Aktivierungsmodus konnte nicht bestätigt werden. Bitte den Kontostatus prüfen."
+
+msgid "Legacy configuration saved in a private backup. You can now pair the computer."
+msgstr "Alte Konfiguration privat gesichert. Du kannst den Rechner jetzt koppeln."
+
+msgid "Could not confirm the legacy service stop and backup. No new pairing was started."
+msgstr "Dienststopp und Sicherung konnten nicht bestätigt werden. Keine neue Kopplung gestartet."
+
+msgid "Archive legacy configuration?"
+msgstr "Alte Konfiguration sichern?"
+
+msgid "This stops and disables the old client service and moves client.toml into a private backup under /etc/screentime. No certificates, Linux accounts or server history are deleted. Screen time enforcement will be off until a new pairing is activated."
+msgstr "Der alte Client-Dienst wird gestoppt und deaktiviert; client.toml wird unter /etc/screentime privat gesichert. Zertifikate, Linux-Konten und Serververlauf bleiben erhalten. Die Bildschirmzeitsperre ist bis zur Aktivierung einer neuen Kopplung aus."
+
+msgid "Save backup"
+msgstr "Sicherung erstellen"
+
+msgid "Saving legacy configuration…"
+msgstr "Alte Konfiguration wird gesichert…"
+
+msgid "Legacy configuration · TLS files missing"
+msgstr "Alte Konfiguration · TLS-Dateien fehlen"
+
+msgid "Legacy client configuration"
+msgstr "Alte Client-Konfiguration"
+
+msgid "Incomplete pairing · TLS files missing"
+msgstr "Unvollständige Kopplung · TLS-Dateien fehlen"
+
+msgid "Legacy client configuration found. Save a backup before starting a new pairing."
+msgstr "Alte Client-Konfiguration gefunden. Erstelle vor der neuen Kopplung eine Sicherung."
+
+msgid "Incomplete pairing found. Check the account status before adding a pairing."
+msgstr "Unvollständige Kopplung gefunden. Prüfe den Kontostatus vor einer weiteren Kopplung."

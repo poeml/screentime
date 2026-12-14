@@ -51,3 +51,24 @@ class ManageTests(unittest.TestCase):
         with patch.object(setup_manage, "systemctl"), patch.object(setup_manage.setup_inventory, "service_state", return_value="inactive"), patch.object(setup_manage.setup_gnome, "configure", return_value="unavailable"):
             self.assertFalse(setup_manage.manage({"operation":"remove","id":self.identity}, self.root))
         self.assertFalse(self.directory.exists())
+
+    def test_archive_legacy_preserves_configuration_and_other_pairs(self):
+        legacy = self.root / "client.toml"
+        legacy.write_text(self.original)
+        with patch.object(setup_manage, "systemctl") as ctl, patch.object(setup_manage.setup_inventory, "service_state", return_value="inactive"):
+            self.assertTrue(setup_manage.archive_legacy(self.root))
+        ctl.assert_called_once_with("disable", "--now", "screentime-client.service")
+        self.assertFalse(legacy.exists())
+        backup, = self.root.glob("legacy-backup-*")
+        self.assertEqual((backup / "client.toml").read_text(), self.original)
+        self.assertEqual(backup.stat().st_mode & 0o777, 0o700)
+        self.assertTrue(self.config.exists())
+
+    def test_archive_legacy_refuses_unconfirmed_stop(self):
+        legacy = self.root / "client.toml"
+        legacy.write_text(self.original)
+        with patch.object(setup_manage, "systemctl"), patch.object(setup_manage.setup_inventory, "service_state", return_value="active"):
+            with self.assertRaises(RuntimeError):
+                setup_manage.archive_legacy(self.root)
+        self.assertTrue(legacy.exists())
+        self.assertFalse(list(self.root.glob("legacy-backup-*")))

@@ -125,6 +125,14 @@ def main():
             ok = change_extension(data)
             print(json.dumps({"inventory": setup_inventory.inventory()}), flush=True)
             return 0 if ok else 1
+        if data == {"operation": "archive_legacy"}:
+            try:
+                setup_manage.archive_legacy()
+                rc = 0
+            except Exception:
+                rc = 1
+            print(json.dumps({"inventory": setup_inventory.inventory()}), flush=True)
+            return rc
         if isinstance(data, dict) and data.get("operation") in ("edit", "remove"):
             try:
                 cleanup = setup_manage.manage(data)

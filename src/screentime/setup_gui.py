@@ -258,6 +258,8 @@ def main():
             if request is not None:
                 if request["operation"] == "gnome":
                     message = _("GNOME setting saved.") if rc == 0 else _("GNOME setting could not be confirmed. Check the status below the account.")
+                elif request["operation"] == "archive_legacy":
+                    message = _("Legacy configuration saved in a private backup. You can now pair the computer.") if rc == 0 else _("Could not confirm the legacy service stop and backup. No new pairing was started.")
                 elif rc == 6 and request["operation"] == "remove":
                     message = _("Local pairing removed, but GNOME cleanup was not confirmed. Revoke its access in the parent portal.")
                 elif rc == 0:
@@ -348,6 +350,23 @@ def main():
             dialog.present()
 
 
+        def archive_legacy(self, *_args):
+            if self.running:
+                return
+            dialog = Adw.MessageDialog(transient_for=self.window, modal=True,
+                heading=_("Archive legacy configuration?"),
+                body=_("This stops and disables the old client service and moves client.toml into a private backup under /etc/screentime. No certificates, Linux accounts or server history are deleted. Screen time enforcement will be off until a new pairing is activated."))
+            dialog.add_response("cancel", _("Cancel"))
+            dialog.add_response("archive", _("Save backup"))
+            dialog.set_response_appearance("archive", Adw.ResponseAppearance.DESTRUCTIVE)
+            dialog.set_default_response("cancel")
+            dialog.set_close_response("cancel")
+            def response(widget, choice):
+                if choice == "archive":
+                    self.manage_request({"operation": "archive_legacy"}, _("Saving legacy configuration…"))
+            dialog.connect("response", response)
+            dialog.present()
+
         def set_inventory(self, rows):
             self.inventory = rows
             self.inventory_group.set_sensitive(True)
@@ -361,7 +380,11 @@ def main():
             self.summary.set_text(_("This computer is already configured") if rows else
                                   _("This computer is not yet connected"))
             for item in rows:
-                if not item["configured"]:
+                if item["id"] == "legacy":
+                    status = _("Legacy configuration · TLS files missing") if item["problem"] == "legacy_missing_tls" else _("Legacy client configuration")
+                elif item["problem"] == "missing_tls":
+                    status = _("Incomplete pairing · TLS files missing")
+                elif not item["configured"]:
                     status = _("Configuration needs attention")
                 elif item["service"] == "active":
                     status = _("Service active · locking configured") if item["enforce"] else _("Service active · test mode")
@@ -373,7 +396,11 @@ def main():
                     status = _("Service status not confirmed")
                 row = Adw.ActionRow(title=item["user"] or _("Unknown local account"),
                     subtitle=" · ".join(filter(None, (item["host"], status))))
-                if item["id"] != "legacy":
+                if item["id"] == "legacy":
+                    archive = Gtk.Button(label=_("Save backup"), valign=Gtk.Align.CENTER)
+                    archive.connect("clicked", self.archive_legacy)
+                    row.add_suffix(archive)
+                else:
                     actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4, valign=Gtk.Align.CENTER)
                     if item["configured"]:
                         edit = Gtk.Button(icon_name="document-edit-symbolic", tooltip_text=_("Edit pairing"))
@@ -409,8 +436,10 @@ def main():
             blocked = any(not item["configured"] or item["id"] == "legacy" for item in rows)
             self.add.set_label(_("Add another pairing") if rows else _("Connect computer"))
             self.add.set_sensitive(bool(self.users) and not blocked)
-            if blocked:
-                self.summary.set_text(_("Existing configuration needs manual review before adding a pairing."))
+            if any(item["id"] == "legacy" for item in rows):
+                self.summary.set_text(_("Legacy client configuration found. Save a backup before starting a new pairing."))
+            elif blocked:
+                self.summary.set_text(_("Incomplete pairing found. Check the account status before adding a pairing."))
 
         def open_form(self, *_args):
             if self.running or not self.add.get_sensitive():

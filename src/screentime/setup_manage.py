@@ -9,6 +9,7 @@ import shutil
 import stat
 import subprocess
 import tomllib
+import uuid
 
 from . import pair_client, setup_inventory, setup_gnome
 from .config import load_client
@@ -53,6 +54,28 @@ def updated_config(raw, user, enforce):
     if seen != {"user", "enforce"} or tomllib.loads(result) != expected:
         raise ValueError("configuration requires manual editing")
     return result
+
+def archive_legacy(root=None):
+    """Stop the legacy unit and preserve its configuration, never delete keys."""
+    root = pair_client.ROOT if root is None else root
+    pairs = root / "pairs"
+    pairs.mkdir(mode=0o700, exist_ok=True)
+    if pairs.is_symlink() or not pairs.is_dir():
+        raise ValueError("invalid pairs directory")
+    with (pairs / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        config = root / "client.toml"
+        if config.is_symlink() or not config.is_file():
+            raise ValueError("invalid legacy configuration")
+        systemctl("disable", "--now", "screentime-client.service")
+        if setup_inventory.service_state("screentime-client.service") not in ("inactive", "failed"):
+            raise RuntimeError("legacy service stop not confirmed")
+        # Private directory protects even old configs containing passwords.
+        backup = root / ("legacy-backup-" + uuid.uuid4().hex)
+        backup.mkdir(mode=0o700)
+        config.rename(backup / "client.toml")
+    return True
+
 
 def manage(data, root=None):
     if not isinstance(data, dict):
