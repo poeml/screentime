@@ -3,7 +3,7 @@ from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import include, path
 from django.views.generic import TemplateView
-from portal import views, families, devices, device_pair, passkeys, app_guard
+from portal import views, families, devices, device_pair, passkeys, app_guard, invitations
 from portal.security import ParentLoginView
 
 urlpatterns = [
@@ -13,6 +13,10 @@ urlpatterns = [
     path("", views.dashboard, name="dashboard"),
     path("families/", families.overview, name="families"),
     path("families/create/", families.create_family, name="create_family"),
+    path("invite/", invitations.invitation, name="invitation"),
+    path("families/<int:pk>/invite/", invitations.create, name="invite_create"),
+    path("families/<int:pk>/invite/<int:invite_pk>/revoke/", invitations.revoke, name="invite_revoke"),
+    path("families/<int:pk>/members/<int:membership_pk>/remove/", invitations.remove_member, name="member_remove"),
     path("families/<int:pk>/rename/", families.rename_family, name="rename_family"),
     path("families/<int:pk>/children/create/", families.create_child, name="create_child"),
     path("children/<int:pk>/rename/", families.rename_child, name="rename_child"),

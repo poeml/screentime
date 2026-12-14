@@ -16,6 +16,7 @@ from django.views.decorators.http import require_GET, require_POST
 from screentime.store import StoreError, NotFound
 from . import ledger
 from .models import Family, ParentMembership, ChildAccount, DeviceAccess
+from django.utils import timezone
 
 log = logging.getLogger(__name__)
 
@@ -61,8 +62,13 @@ def overview(request):
             except (StoreError, sqlite3.Error, OSError, ValueError):
                 status = "unavailable"
             children.append({"child": child, "status": status})
+        membership = family.parentmembership_set.get(user=request.user)
         families.append({"family": family, "children": children, "operation": uuid.uuid4(),
-                         "parents": family.parentmembership_set.select_related("user").all()})
+                         "parents": family.parentmembership_set.select_related("user").all(),
+                         "membership": membership,
+                         "invites": family.parentinvitation_set.filter(revoked=False,
+                            accepted_at__isnull=True, expires_at__gt=timezone.now()).select_related("inviter")
+                            if membership.manage_members else []})
     return render(request, "portal/families.html", {"families": families})
 
 

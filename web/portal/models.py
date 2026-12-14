@@ -14,6 +14,8 @@ class ParentMembership(models.Model):
     family = models.ForeignKey(Family, on_delete=models.CASCADE)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
 
+    manage_members = models.BooleanField(default=True)
+
     class Meta:
         constraints = [models.UniqueConstraint(fields=["family", "user"],
                                                name="one_parent_membership")]
@@ -129,3 +131,18 @@ class ParentAppGuard(models.Model):
     generation = models.UUIDField(default=uuid.uuid4, editable=False)
     unlimited_child = models.ForeignKey(ChildAccount, null=True, blank=True, on_delete=models.SET_NULL)
     unlimited_until = models.DateTimeField(null=True, blank=True)
+
+
+class ParentInvitation(models.Model):
+    """Single-use bearer invitation, never persist the raw token."""
+    family = models.ForeignKey(Family, on_delete=models.CASCADE)
+    inviter = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                                related_name="sent_family_invitations")
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(db_index=True)
+    manage_members = models.BooleanField(default=False)
+    revoked = models.BooleanField(default=False)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    accepted_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                    on_delete=models.SET_NULL, related_name="accepted_family_invitations")
