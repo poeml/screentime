@@ -1,3 +1,13 @@
+screentime (0.7.2-18) unstable; urgency=medium
+
+  * Explain pairing failures in the portal and show the signed-in account.
+  * Make the six-digit comparison code the primary pairing entry point.
+  * Diagnose legacy or incomplete local configuration and provide an explicit
+    reversible backup operation after confirmed service stop.
+  * Add regression coverage and recovery documentation.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Mon, 14 Dec 2026 23:59:00 +0100
+
 screentime (0.7.2-17) unstable; urgency=medium
 
   * Add invite-only parent account creation and existing-account enrollment.

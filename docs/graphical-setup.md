@@ -86,3 +86,21 @@ During QR enrollment the form is replaced by a compact waiting view with the
 verification code above the QR image. Technical details appear only when the
 report contains text. Parents can add a child from the approval page without
 starting another pairing request, then explicitly compare and approve.
+
+
+## Alte oder unvollständige Client-Konfiguration (ab 0.7.2-18)
+
+Setup unterscheidet die alte Einzelkonfiguration /etc/screentime/client.toml
+von heutigen Kopplungen und meldet fehlende TLS-Dateien. Die lokale
+Dateiprüfung ist kein Nachweis gültiger Zertifikate oder einer aktiven
+Broker-Verbindung. Für eine alte Konfiguration gibt es nach ausdrücklicher
+Bestätigung die Aktion „Sicherung erstellen“. Sie stoppt und deaktiviert
+nur den alten screentime-client.service, prüft den Dienststopp und verschiebt
+client.toml in ein privates Verzeichnis legacy-backup-<UUID> unter
+/etc/screentime. Andere Kopplungen, Zertifikate und Zeitverlauf werden nicht
+gelöscht. Danach kann neu gekoppelt werden. Vor Aktivierung einer neuen
+Kopplung besteht für den alten Client keine Sperrdurchsetzung mehr.
+Bei unvollständigen modernen Kopplungen zunächst das Backup der
+Zugangsdaten prüfen, andernfalls gezielt lokal entfernen und serverseitig
+widerrufen, bevor neu gekoppelt wird. Keine automatische Migration von
+Legacy-Identitäten.

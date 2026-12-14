@@ -285,3 +285,15 @@ Rückfall. Im Menü kannst du sofort sperren. Optional muss unbegrenzte
 Nutzung pro Kind gesondert bestätigt und anschließend erneut gewählt
 werden. Beim Abmelden endet die geschützte Sitzung. Andere Anmeldungen
 bleiben unverändert. Kein Ersatz für die Gerätesperre.
+
+
+### Hilfe bei Kopplungsproblemen (ab 0.7.2-18)
+
+Die Geräteverwaltung bietet den sechsstelligen Vergleichscode direkt an.
+Lange manuelle Kopplungscodes bleiben als gesonderte Alternative erhalten.
+Im Menü steht der aktuelle Benutzername. Wenn eine Kopplungsseite meldet,
+dass keine Familie zugeordnet ist, prüfe zuerst das Elternkonto.
+Abgelaufene oder beendete Anfragen müssen am Kinderrechner neu gestartet
+werden. Findet Setup eine alte Client-Konfiguration, kannst du sie nach
+Bestätigung sichern und den alten Dienst stoppen, ohne Zeitguthaben oder
+Linux-Konten zu löschen. Erst danach die neue Kopplung aktivieren.

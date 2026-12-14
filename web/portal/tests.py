@@ -926,3 +926,65 @@ class ParentAppTests(TestCase):
                                  struct.unpack(">I", data[end:end+4])[0])
                 pos = end + 4
             self.assertEqual(pos, len(data))
+
+
+class PairingDiagnosisTests(TestCase):
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import PairRequest
+        self.parent = get_user_model().objects.create_user(username="diagnosis-parent")
+        self.empty = get_user_model().objects.create_user(username="wrong-account")
+        self.family = Family.objects.create(name="Private family")
+        ParentMembership.objects.create(user=self.parent, family=self.family)
+        self.pair = PairRequest.objects.create(hostname="private-host", login="private-login",
+            token_hash="a"*64, csr_hash="b"*64, code="123456",
+            expires_at=timezone.now()+timedelta(minutes=10))
+        override = self.settings(SCREENTIME_DEVICE_PAIRING=True, SCREENTIME_AUTHORITY="mqtt",
+                                 SCREENTIME_PAIR_SOCKET="/run/test.sock")
+        override.enable()
+        self.addCleanup(override.disable)
+
+    def test_wrong_account_gets_explanation_without_request_details(self):
+        self.client.force_login(self.empty)
+        for url in (reverse("pair_find"), reverse("pair_approve", args=[self.pair.public_id])):
+            response = self.client.get(url, secure=True)
+            self.assertContains(response, "No family assigned", status_code=403)
+            self.assertContains(response, self.empty.username, status_code=403)
+            self.assertNotContains(response, self.pair.hostname, status_code=403)
+            self.assertNotContains(response, self.pair.code, status_code=403)
+
+    def test_expired_unknown_and_unavailable_pages(self):
+        from django.utils import timezone
+        self.client.force_login(self.parent)
+        url = reverse("pair_approve", args=[self.pair.public_id])
+        self.assertContains(self.client.get(url, secure=True), self.pair.hostname)
+        self.pair.expires_at = timezone.now()
+        self.pair.save(update_fields=["expires_at"])
+        self.assertContains(self.client.get(url, secure=True), "Pairing request expired or closed", status_code=410)
+        self.assertContains(self.client.get(reverse("pair_approve", args=[uuid.uuid4()]), secure=True),
+                            "Pairing request not found", status_code=404)
+        with self.settings(SCREENTIME_DEVICE_PAIRING=False):
+            self.assertContains(self.client.get(reverse("pair_find"), secure=True),
+                                "Computer pairing currently unavailable", status_code=503)
+
+    def test_foreign_approved_request_not_disclosed(self):
+        from .models import Device, DeviceAccess
+        child = ChildAccount.objects.create(family=self.family, name="Child", ledger_child_id="private-child")
+        device = Device.objects.create(family=self.family, name="Private device")
+        access = DeviceAccess.objects.create(device=device, child=child)
+        self.pair.access, self.pair.credential = access, access.credential
+        self.pair.save(update_fields=["access", "credential"])
+        other_family = Family.objects.create(name="Other family")
+        ParentMembership.objects.create(user=self.empty, family=other_family)
+        self.client.force_login(self.empty)
+        response = self.client.get(reverse("pair_approve", args=[self.pair.public_id]), secure=True)
+        self.assertContains(response, "Pairing request not found", status_code=404)
+        self.assertNotContains(response, self.pair.hostname, status_code=404)
+
+    def test_devices_offers_short_code_and_current_username(self):
+        self.client.force_login(self.parent)
+        page = self.client.get(reverse("devices"), secure=True)
+        self.assertContains(page, 'name="code"')
+        self.assertContains(page, "Six-digit comparison code")
+        self.assertContains(page, self.parent.username)
