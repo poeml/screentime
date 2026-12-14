@@ -4,6 +4,12 @@
 Testkonto auf Debian 13 / GNOME 48 testen. Separaten, funktionierenden
 Administratorzugang (SSH oder TTY) vorher prüfen. Keine echten
 Passwörter oder persönlichen Informationen in das Testfeld eingeben.
+**Wichtig: St.Entry implementiert selbst Zwischenablage- und Primary-Selection-
+Zugriff (Ctrl+V, Shift+Insert, mittlere Maustaste).** Ob GNOME dies in
+unlock-dialog abschirmt, ist offen. Ausschließlich ein separates Testkonto
+mit wertlosen Testdaten und wertloser Zwischenablage verwenden. Vor
+Produktiveinsatz muss jeder Zugriff auf zuvor kopierte Inhalte ausgeschlossen
+werden; dieses Experiment implementiert keine Clipboard-Filter.
 Der Prototyp ist ein Experiment, kein sicherheitsgeprüfter Sperrbildschirm.
 
 ## Grenzen
@@ -64,6 +70,9 @@ Passwörter, Texte oder Schlüssel in Diagnoseausgaben.
 - [ ] Klick in St.Entry: bleibt die Uhransicht sichtbar? Kann man tippen?
 - [ ] Umlaute, Emoji, 200-Zeichen-Grenze, Cursor, Löschen, Auswahl.
 - [ ] Enter, Escape, Tab, Klick außerhalb, Wischen: keine störenden Effekte.
+- [ ] Nur mit zuvor kopiertem Dummy-Text: Ctrl+V, Shift+Insert, mittlere
+      Maustaste und Auswahl-/Kopierfunktionen prüfen. Jede Offenlegung von
+      Clipboard-Inhalten aus der gesperrten Sitzung ist ein Ausschlusskriterium.
 - [ ] Testanfrage absenden, zurückziehen, Genehmigung/Ablehnung simulieren.
 - [ ] Wechsel zur nativen Passwortansicht verwirft den Text und entfernt das Widget.
 - [ ] Native Passwortabfrage korrekt, falsches Passwort verweigert,

@@ -5,6 +5,7 @@ import GLib from 'gi://GLib';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
 
 const NORMAL = 'zeitfarm@zeitfarm.de';
 const STRINGS = {
@@ -56,7 +57,7 @@ export default class ZeitfarmExperiment extends Extension {
         try {
             const dialog = Main.screenShield?._dialog;
             // Do not display both extensions simultaneously.
-            if (Main.extensionManager.lookup(NORMAL)?.state === 1 ||
+            if (Main.extensionManager.lookup(NORMAL)?.state === ExtensionState.ACTIVE ||
                 !this._clockPage(dialog)) {
                 this._clear();
                 return;
@@ -140,7 +141,7 @@ export default class ZeitfarmExperiment extends Extension {
             return [n, button];
         });
         this._select(15);
-        const label = this._label(this._form, t.reason);
+        this._label(this._form, t.reason);
         this._entry = new St.Entry({hint_text: t.reason, can_focus: true,
             reactive: true, style_class: 'zeitfarm-experiment-entry'});
         this._entry.set_accessible_name(t.reason);

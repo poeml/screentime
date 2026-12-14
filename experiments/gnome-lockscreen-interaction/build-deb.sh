@@ -18,7 +18,7 @@ Version: 0.1~exp1
 Architecture: all
 Section: admin
 Priority: optional
-Maintainer: Zeitfarm experimental package <experimental@zeitfarm.de>
+Maintainer: Dr. Peter Pöml <peter@poeml.de>
 Depends: gnome-shell (>= 48~), gnome-shell (<< 49~)
 Description: isolated Zeitfarm GNOME 48 lock screen interaction experiment
  Local UI simulation only. No integration with screen time accounting,
