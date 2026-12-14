@@ -1,0 +1,22 @@
+.zeitfarm-experiment-card {
+    spacing: 8px;
+    padding: 14px;
+    border-radius: 16px;
+    background-color: rgba(15, 43, 40, 0.94);
+    color: #eef4ed;
+    font-size: 15px;
+    max-width: 430px;
+}
+.zeitfarm-experiment-title { font-weight: bold; font-size: 19px; color: #c0e8d0; }
+.zeitfarm-experiment-note { font-size: 12px; color: #d3ded7; }
+.zeitfarm-experiment-form { spacing: 7px; }
+.zeitfarm-experiment-row { spacing: 6px; }
+.zeitfarm-experiment-button {
+    padding: 7px 12px;
+    border-radius: 8px;
+    background-color: #315a51;
+    color: white;
+}
+.zeitfarm-experiment-button:checked { background-color: #186c5c; border: 2px solid #d5efdc; }
+.zeitfarm-experiment-button:focus, .zeitfarm-experiment-entry:focus { border: 2px solid #d5efdc; }
+.zeitfarm-experiment-entry { min-width: 220px; padding: 7px; }

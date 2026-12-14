@@ -1,0 +1,13 @@
+{
+  "uuid": "zeitfarm-experimental@zeitfarm.de",
+  "name": "Zeitfarm lock screen interaction experiment",
+  "description": "Local simulation only; no time requests are sent.",
+  "shell-version": [
+    "48"
+  ],
+  "session-modes": [
+    "user",
+    "unlock-dialog"
+  ],
+  "url": "https://github.com/poeml/screentime"
+}
