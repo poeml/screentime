@@ -1,9 +1,10 @@
 # Zeitfarm – vom ersten Login bis zum Familienalltag
 
-Stand: 0.7.2-13, Dezember 2026. Zeitfarm wird derzeit im Familienalltag erprobt.
-Diese Anleitung setzt einen bereitgestellten Elternzugang voraus. Für die
+Stand: 0.7.2-17, Dezember 2026. Zeitfarm wird derzeit im Familienalltag erprobt.
+Der erste Familienadministrator benötigt einen bereitgestellten Zugang. Weitere
+Eltern können ab 0.7.2-17 per Einladung ein eigenes Konto erstellen. Für die
 Serverinstallation siehe [Einrichtung](setup.md). Eine öffentliche
-Selbstregistrierung gibt es noch nicht.
+Selbstregistrierung gibt es nicht.
 
 ## 1. Was du brauchst
 
@@ -34,8 +35,25 @@ Die Kurzanleitung ist auch ohne Anmeldung im Portal unter **Hilfe** erreichbar
    nicht bestätigt wurde, wiederhole sie über die Familienverwaltung.
    Der vorhandene Kontostand wird dadurch nicht zurückgesetzt.
 
-Andere Elternzugänge müssen derzeit durch den Betreiber eingerichtet und
-der richtigen Familie zugeordnet werden. Teile nicht dasselbe Passwort mit Kindern.
+### Weitere Eltern oder Betreuungspersonen einladen
+
+Öffne **Meine Familie → Weitere Person einladen**. Bestätige dein Passwort
+und teile den einmalig gültigen Link vertraulich, z. B. per Signal. Der Link
+verfällt nach 24 Stunden und kann in der Familienverwaltung widerrufen werden.
+Der Empfänger öffnet den Link, prüft die Einladung und legt ein eigenes Konto
+an oder meldet sich mit seinem vorhandenen Konto an. Er sieht dieselben
+Kinder, Zeitkonten und Rechner. Es ist keine neue Rechnerkopplung nötig.
+
+Alle Mitglieder können die Familie im Alltag verwalten. Nur
+Familienadministratoren können weitere Personen einladen und andere
+Mitgliedschaften entfernen. Diese Berechtigung kann bei der Einladung
+ausdrücklich mitgegeben werden. Bestehende Elternmitgliedschaften behalten
+sie beim Upgrade. Ein entferntes Mitglied verliert den Familienzugriff,
+nicht sein eigenes Konto. Der letzte aktive Familienadministrator darf
+nicht entfernt werden. Passkeys bleiben persönlich.
+
+Teile keine Zugangsdaten mit anderen Personen. Ein Einladungslink ist ein
+Zugangsschlüssel; jede Person, die ihn erhält, kann ihn verwenden.
 
 ## 3. Zeitfarm als App auf dem Smartphone
 
@@ -60,8 +78,8 @@ Halte auf dem Home-Bildschirm das Zeitfarm-Symbol gedrückt. Falls iOS für
 prüfe den Schutz durch Schließen, erneutes Öffnen und Aufruf derselben
 Portaladresse in Safari. Apple beschreibt die Funktion für Apps allgemein;
 Home-Screen-Web-Apps unterstützen sie nicht auf allen Versionen. Wenn
-die Option fehlt, gibt es in Zeitfarm derzeit keinen eigenen biometrischen
-App-Schutz und keinen Passkey-Login. Ein App-Symbol allein ist keine Sperre.
+die Option fehlt, verwende den optionalen Zeitfarm-App-Schutz (ab 0.7.2-16)
+und den Passkey-Login (ab 0.7.2-15). Ein App-Symbol allein ist keine Sperre.
 
 Verwende dann ein gesperrtes Elterntelefon mit eigenem, dem Kind unbekanntem
 Gerätecode. Lass Kinder nicht mit einem bereits entsperrten Elterntelefon

@@ -76,3 +76,24 @@ No authority schema change. Use Django clearsessions periodically to clean
 expired sessions and their guard records. Test actual iOS/Android background
 behavior; do not hand an unlocked device to children on the assumption of a
 native OS app lock.
+
+## Family invitations (0.7.2-17)
+
+Migration 0009 adds membership-administration rights and a ParentInvitation
+table. Existing memberships retain administration rights. New invites grant
+ordinary parent access unless explicitly marked administrator. All members
+retain existing access to child management, balances and device management.
+Creation, revocation and membership removal require the current password and
+HTTPS; invitations are 256-bit bearer secrets, single-use, expire in 24 hours,
+limited to five outstanding per family. Only SHA-256 token hashes are persisted;
+the URL fragment is not transmitted as part of the HTTP URL. The recipient
+submits it by CSRF-protected POST and the preview digest is stored in the server
+session. Family row locks serialize creation, acceptance and removal. Removed
+inviter's outstanding invitations are revoked. The last active family admin
+cannot be removed through the portal; operators can still manage memberships
+in Django admin and must preserve a valid administrator. Removal cuts off
+future family-scoped requests, not already authorized in-flight actions.
+No email verification, public signup, invitation delivery service, or new
+ledger schema. Share only with trusted recipients. No membership role editor
+in the portal yet; operators can change roles via Django admin. Visible
+per-parent attribution in the booking history is a separate enhancement.

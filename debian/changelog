@@ -1,3 +1,13 @@
+screentime (0.7.2-17) unstable; urgency=medium
+
+  * Add invite-only parent account creation and existing-account enrollment.
+  * Add scoped family membership administration and one-time expiring links.
+  * Preserve existing parent rights; distinguish membership administrators
+    from ordinary parents and caregivers.
+  * Add portal migration 0009, bilingual UI, documentation and tests.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Mon, 14 Dec 2026 22:09:00 +0100
+
 screentime (0.7.2-16) unstable; urgency=medium
 
   * Add optional per-session parent app protection with server-enforced

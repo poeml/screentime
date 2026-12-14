@@ -108,3 +108,15 @@ background detection is best effort. Lock manually from the menu. Optionally
 confirm unlimited usage for the specific child and repeat the action. Sign-out
 ends the protected session. Other sessions are unchanged; this is not an OS
 app lock.
+
+### Inviting another parent (0.7.2-17)
+
+Open My family / Invite another person. Confirm your password and share the
+single-use 24-hour link privately. The recipient checks the invitation and
+creates a personal account or signs into an existing one. Both manage the
+same child accounts and devices. Only family administrators may invite and
+remove other members; optionally grant that role on invitation. Existing
+members retain administrator rights on upgrade. Revoke unused links or remove
+members under My family. Removing membership leaves the account and credits
+intact. The last active administrator cannot be removed through the portal.
+The first family administrator still needs operator provisioning; no public signup.
