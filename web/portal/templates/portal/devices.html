@@ -1,7 +1,16 @@
 {% extends "portal/base.html" %}{% load i18n %}
 {% block content %}
 <h1 class="page-title">{% trans "Devices" %}</h1>
-{% if device_pairing_enabled %}<p><a href="{% url 'pair_find' %}">{% trans "Connect a new computer" %}</a></p>{% endif %}
+{% if device_pairing_enabled %}
+<section class="panel family-settings"><h2>{% trans "Connect a new computer" %}</h2>
+{% if families %}
+<p>{% trans "Start Zeitfarm Setup on the computer. Scan its QR code or enter the six-digit code here." %}</p>
+<form method="post" action="{% url 'pair_find' %}">{% csrf_token %}
+<label>{% trans "Six-digit comparison code" %}<input name="code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000" required></label>
+<button class="primary">{% trans "Find computer" %}</button></form>
+{% else %}<p>{% trans "This account does not belong to a family yet. Check that you are using the correct parent account." %}</p>
+<p>{% trans "Signed in as" %}: <strong>{{ user.username }}</strong></p>{% endif %}
+</section>{% endif %}
 {% if not pairing_enabled %}<p class="notice">{% trans "Device pairing is not enabled on this server." %}</p>{% endif %}
 {% for group in families %}
 <section class="panel family-settings device-settings">
@@ -18,8 +27,8 @@
 {% elif access.expires_at and access.expires_at > now %}<small>{% trans "Waiting for pairing" %}</small>
 {% else %}<small>{% trans "Not paired" %}</small>{% endif %}
 {% if pairing_enabled %}{% if access.revocation_confirmed or not access.csr_hash and not access.revoked %}
-<form method="post" action="{% url 'issue_pair_code' access.pk %}">{% csrf_token %}
-<button>{% trans "Generate pairing code" %}</button></form>{% endif %}
+<details><summary>{% trans "Manual pairing (long code)" %}</summary><form method="post" action="{% url 'issue_pair_code' access.pk %}">{% csrf_token %}
+<button>{% trans "Generate pairing code" %}</button></form></details>{% endif %}
 {% if access.code_hash or access.csr_hash and not access.revocation_confirmed or access.revoked and not access.revocation_confirmed %}
 <details><summary>{% trans "Revoke access" %}</summary>
 <p class="muted">{% trans "Outstanding offline time may last until its deadline." %}</p>

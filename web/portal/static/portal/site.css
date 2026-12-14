@@ -213,3 +213,6 @@ input:not([type=hidden]) { display: block; width: 100%; padding: .7rem; margin: 
 .guard-covered body::after { content: "Zeitfarm"; position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); color: var(--accent-text); font-size: 1.6rem; font-weight: 750; }
 .menu [data-app-lock] button { width: 100%; margin-top: .2rem; }
 .family-settings select { max-width: 100%; min-height: 44px; font: inherit; margin: .4rem 0; }
+
+.menu-account { margin: .4rem .7rem; font-size: .85rem; overflow-wrap: anywhere; }
+.menu nav form button { width: 100%; }

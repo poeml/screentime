@@ -1,0 +1,21 @@
+{% extends "portal/base.html" %}{% load i18n %}
+{% block content %}
+<section class="panel family-settings">
+<h1>{% trans "Computer pairing" %}</h1>
+{% if reason == "no_family" %}
+<h2>{% trans "No family assigned" %}</h2>
+<p>{% trans "Signed in as" %}: <strong>{{ user.username }}</strong></p>
+<p>{% trans "This account does not belong to a family yet. Check that you are using the correct parent account." %}</p>
+<form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="primary">{% trans "Sign out" %}</button></form>
+<p><a href="{% url 'families' %}">{% trans "My family" %}</a></p>
+{% elif reason == "unavailable" %}
+<h2>{% trans "Computer pairing currently unavailable" %}</h2>
+<p>{% trans "Use the HTTPS portal and contact your server administrator if the problem persists." %}</p>
+{% else %}
+<h2>{% if reason == "expired" %}{% trans "Pairing request expired or closed" %}{% else %}{% trans "Pairing request not found" %}{% endif %}</h2>
+<p>{% trans "Start pairing again on the computer and scan its new QR code or enter its six-digit code." %}</p>
+<a class="action-link primary" href="{% url 'pair_find' %}">{% trans "Enter six-digit code" %}</a>
+{% endif %}
+<p><a href="{% url 'devices' %}">{% trans "Devices" %}</a></p>
+</section>
+{% endblock %}

@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="apple-touch-icon" href="{% static 'portal/icon-180.png' %}">
   <link rel="manifest" href="{% url 'manifest' %}">
-  <link rel="stylesheet" href="{% static 'portal/site.css' %}?v=guard16">
+  <link rel="stylesheet" href="{% static 'portal/site.css' %}?v=pair18">
   <script defer src="{% static 'portal/account.js' %}?v=guard16"></script>
   <script defer src="{% static 'portal/app.js' %}?v=app14"></script>
   <script defer src="{% static 'portal/passkeys.js' %}?v=guard16"></script>
@@ -24,6 +24,7 @@
 <details class="menu">
 <summary aria-label="{% trans 'Menu' %}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></summary>
 <nav aria-label="{% trans 'Dashboard navigation' %}">
+<p class="menu-account">{% trans "Signed in as" %}: <strong>{{ user.username }}</strong></p>
 <a href="{% url 'dashboard' %}">{% trans "Overview" %}</a>
 <a href="{% url 'history' %}">{% trans "Time account history" %}</a>
 <a href="{% url 'devices' %}">{% trans "Devices" %}</a>
@@ -31,6 +32,7 @@
 <a href="{% url 'preferences' %}">{% trans "Settings" %}</a>
 <a href="{% url 'help' %}">{% trans "Help & getting started" %}</a>
 {% if request.app_guard %}<form method="post" action="{% url 'app_lock' %}" data-app-lock>{% csrf_token %}<button>{% trans "Lock app now" %}</button></form>{% endif %}
+<form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>{% trans "Sign out" %}</button></form>
 </nav>
 </details>
 {% else %}<a class="header-help" href="{% url 'help' %}">{% trans "Help" %}</a>

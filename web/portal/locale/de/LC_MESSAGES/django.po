@@ -834,3 +834,42 @@ msgstr "Einladungscode"
 
 msgid "Check invitation"
 msgstr "Einladung prüfen"
+
+msgid "Computer pairing"
+msgstr "Rechnerkopplung"
+
+msgid "No family assigned"
+msgstr "Keine Familie zugeordnet"
+
+msgid "Signed in as"
+msgstr "Angemeldet als"
+
+msgid "This account does not belong to a family yet. Check that you are using the correct parent account."
+msgstr "Dieses Konto gehört noch keiner Familie an. Prüfe, ob du mit dem richtigen Elternkonto angemeldet bist."
+
+msgid "Computer pairing currently unavailable"
+msgstr "Rechnerkopplung derzeit nicht verfügbar"
+
+msgid "Use the HTTPS portal and contact your server administrator if the problem persists."
+msgstr "Verwende das HTTPS-Portal und wende dich bei anhaltenden Problemen an die Serveradministration."
+
+msgid "Pairing request expired or closed"
+msgstr "Kopplungsanfrage abgelaufen oder beendet"
+
+msgid "Pairing request not found"
+msgstr "Kopplungsanfrage nicht gefunden"
+
+msgid "Start pairing again on the computer and scan its new QR code or enter its six-digit code."
+msgstr "Starte die Kopplung am Rechner erneut und scanne den neuen QR-Code oder gib den sechsstelligen Code ein."
+
+msgid "Enter six-digit code"
+msgstr "Sechsstelligen Code eingeben"
+
+msgid "Start Zeitfarm Setup on the computer. Scan its QR code or enter the six-digit code here."
+msgstr "Starte Zeitfarm Setup am Rechner. Scanne den QR-Code oder gib hier den sechsstelligen Code ein."
+
+msgid "Six-digit comparison code"
+msgstr "Sechsstelliger Vergleichscode"
+
+msgid "Manual pairing (long code)"
+msgstr "Manuelle Kopplung (langer Code)"

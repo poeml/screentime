@@ -146,17 +146,22 @@ def poll(request):
             log.warning("Device enrollment not confirmed for access %s", access.pk)
             return failure("try_again", 503)
 
-def page(request, template, context):
-    response = render(request, template, context)
+def page(request, template, context, status=200):
+    response = render(request, template, context, status=status)
     response["Referrer-Policy"] = "same-origin"
     return response
+
+def pair_problem(request, reason, status):
+    return page(request, "portal/pair_problem.html", {"reason": reason}, status=status)
 
 @never_cache
 @login_required
 @require_http_methods(["GET", "POST"])
 def find(request):
-    if not secure(request) or not own_families(request.user).exists():
-        raise Http404
+    if not secure(request):
+        return pair_problem(request, "unavailable", 503)
+    if not own_families(request.user).exists():
+        return pair_problem(request, "no_family", 403)
     if request.method == "POST":
         if (limited("find-user:" + str(request.user.pk), 5, 600)
                 or limited("find-ip:" + request.META.get("REMOTE_ADDR", ""), 10, 600)
@@ -176,10 +181,10 @@ def find(request):
 @require_http_methods(["GET", "POST"])
 def approve(request, public_id):
     if not secure(request):
-        raise Http404
+        return pair_problem(request, "unavailable", 503)
     families = own_families(request.user)
     if not families.exists():
-        raise Http404
+        return pair_problem(request, "no_family", 403)
     children = ChildAccount.objects.filter(family__in=families, retired=False, retiring=False).select_related("family").order_by("family__name", "name")
     choices = Device.objects.filter(family__in=families, retired=False).select_related("family").order_by("family__name", "name")
     if request.method == "POST":
@@ -187,8 +192,11 @@ def approve(request, public_id):
             messages.error(request, _("Too many attempts. Try again later."))
             return redirect("pair_find")
         with transaction.atomic():
-            obj = get_object_or_404(PairRequest.objects.select_for_update(), public_id=public_id,
-                                    expires_at__gt=timezone.now(), rejected=False, access__isnull=True)
+            obj = PairRequest.objects.select_for_update().filter(public_id=public_id).first()
+            if obj is None or obj.access_id is not None:
+                return pair_problem(request, "not_found", 404)
+            if obj.expires_at <= timezone.now() or obj.rejected:
+                return pair_problem(request, "expired", 410)
             if request.POST.get("action") == "decline":
                 obj.rejected = True
                 obj.save(update_fields=["rejected"])
@@ -251,11 +259,15 @@ def approve(request, public_id):
             obj.access, obj.credential = access, access.credential
             obj.save(update_fields=["access", "credential"])
         return redirect("pair_approve", public_id=public_id)
-    obj = get_object_or_404(PairRequest, public_id=public_id, expires_at__gt=timezone.now(),
-                            rejected=False)
+    obj = PairRequest.objects.filter(public_id=public_id).first()
+    if obj is None:
+        return pair_problem(request, "not_found", 404)
     if obj.access_id is not None:
         if not children.filter(pk=obj.access.child_id).exists() or obj.access.credential != obj.credential or obj.access.revoked:
-            raise Http404
+            return pair_problem(request, "not_found", 404)
+    if obj.expires_at <= timezone.now() or obj.rejected:
+        return pair_problem(request, "expired", 410)
+    if obj.access_id is not None:
         return page(request, "portal/pair_approved.html", {"pair": obj})
     selected = None
     try:
