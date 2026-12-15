@@ -49,12 +49,12 @@ def snapshot(store, child_id, now, *, live=False):
             "WHERE dc.child_id = ? ORDER BY d.display_name", (child_id,)
         ).fetchall()
         entries = store._conn.execute(
-            "SELECT seconds, reason, recorded_at FROM ledger "
+            "SELECT entry_id AS operation_id, seconds, reason, recorded_at FROM ledger "
             "WHERE child_id = ? ORDER BY julianday(recorded_at) DESC, rowid DESC LIMIT 10",
             (child_id,)
         ).fetchall()
         events = store._conn.execute(
-            "SELECT 0 AS seconds, json_extract(result, '$.web_event') AS reason, "
+            "SELECT operation_id, 0 AS seconds, json_extract(result, '$.web_event') AS reason, "
             "json_extract(result, '$.recorded_at') AS recorded_at FROM commands "
             "WHERE json_extract(result, '$.child_id') = ? "
             "AND json_extract(result, '$.web_event') IN ('pause', 'resume', 'unlimited', 'limited') "

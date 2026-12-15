@@ -192,3 +192,39 @@ def remove_member(request, pk, membership_pk):
         member.delete()
     messages.success(request, _("Family membership removed."))
     return redirect("families")
+
+
+@never_cache
+@login_required
+@require_POST
+def change_role(request, pk, membership_pk):
+    family = manager_family(request, pk)
+    role = request.POST.get("role")
+    if role not in ("administrator", "parent"):
+        messages.error(request, _("Invalid family role."))
+        return redirect("families")
+    if not password_ok(request, "role"):
+        messages.error(request, _("Confirm your current password over HTTPS."))
+        return redirect("families")
+    with transaction.atomic():
+        family = Family.objects.select_for_update().get(pk=family.pk)
+        if not is_manager(family, request.user):
+            raise Http404
+        member = get_object_or_404(ParentMembership, family=family, pk=membership_pk)
+        manage = role == "administrator"
+        if manage == member.manage_members:
+            return redirect("families")
+        if not manage and not ParentMembership.objects.filter(
+                family=family, manage_members=True, user__is_active=True).exclude(pk=member.pk).exists():
+            messages.error(request, _("The last family administrator must keep administrator rights."))
+            return redirect("families")
+        if manage and not member.user.is_active:
+            messages.error(request, _("An inactive account cannot become a family administrator."))
+            return redirect("families")
+        member.manage_members = manage
+        member.save(update_fields=["manage_members"])
+        if not manage:
+            # Previously issued bearer links cannot retain delegated powers.
+            active_invitations().filter(family=family, inviter=member.user).update(revoked=True)
+    messages.success(request, _("Family role changed."))
+    return redirect("families")

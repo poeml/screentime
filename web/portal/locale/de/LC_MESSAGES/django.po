@@ -873,3 +873,28 @@ msgstr "Sechsstelliger Vergleichscode"
 
 msgid "Manual pairing (long code)"
 msgstr "Manuelle Kopplung (langer Code)"
+
+
+msgid "Invalid family role."
+msgstr "Ungültige Familienrolle."
+
+msgid "The last family administrator must keep administrator rights."
+msgstr "Der letzte Familienadministrator muss seine Administratorrechte behalten."
+
+msgid "An inactive account cannot become a family administrator."
+msgstr "Ein inaktives Konto kann kein Familienadministrator werden."
+
+msgid "Family role changed."
+msgstr "Familienrolle geändert."
+
+msgid "Change family role"
+msgstr "Familienrolle ändern"
+
+msgid "Family role"
+msgstr "Familienrolle"
+
+msgid "Changing this role affects membership administration only. Time credits, children and devices remain shared."
+msgstr "Diese Rolle betrifft nur die Mitgliederverwaltung. Zeitguthaben, Kinder und Rechner bleiben gemeinsam verwaltet."
+
+msgid "Every member can manage children, time credits and devices. Only family administrators can invite or remove other members and change their roles."
+msgstr "Alle Mitglieder können Kinder, Zeitguthaben und Rechner verwalten. Nur Familienadministratoren können weitere Mitglieder einladen, entfernen und deren Rollen ändern."

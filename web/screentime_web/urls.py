@@ -16,6 +16,7 @@ urlpatterns = [
     path("invite/", invitations.invitation, name="invitation"),
     path("families/<int:pk>/invite/", invitations.create, name="invite_create"),
     path("families/<int:pk>/invite/<int:invite_pk>/revoke/", invitations.revoke, name="invite_revoke"),
+    path("families/<int:pk>/members/<int:membership_pk>/role/", invitations.change_role, name="member_role"),
     path("families/<int:pk>/members/<int:membership_pk>/remove/", invitations.remove_member, name="member_remove"),
     path("families/<int:pk>/rename/", families.rename_family, name="rename_family"),
     path("families/<int:pk>/children/create/", families.create_child, name="create_child"),

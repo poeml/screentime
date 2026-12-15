@@ -13,6 +13,17 @@
 <div class="child-setting">
 <strong>{{ member.user.get_full_name|default:member.user.username }}</strong>
 <p class="muted">{% if member.user_id == user.pk %}{% trans "You" %} · {% endif %}{% if member.manage_members %}{% trans "Family administrator" %}{% else %}{% trans "Parent or caregiver" %}{% endif %}</p>
+{% if group.membership.manage_members %}
+<details><summary>{% trans "Change family role" %}</summary>
+<p>{% trans "Changing this role affects membership administration only. Time credits, children and devices remain shared." %}</p>
+<form method="post" action="{% url 'member_role' group.family.pk member.pk %}">{% csrf_token %}
+<label>{% trans "Family role" %}<select name="role">
+<option value="parent"{% if not member.manage_members %} selected{% endif %}>{% trans "Parent or caregiver" %}</option>
+<option value="administrator"{% if member.manage_members %} selected{% endif %}>{% trans "Family administrator" %}</option>
+</select></label>
+<label>{% trans "Current password" %}<input type="password" name="password" autocomplete="current-password" required></label>
+<button>{% trans "Save" %}</button></form></details>
+{% endif %}
 {% if group.membership.manage_members or member.user_id == user.pk %}
 {% if member.user_id != user.pk or group.parents|length > 1 %}
 <details><summary>{% if member.user_id == user.pk %}{% trans "Leave family" %}{% else %}{% trans "Remove member" %}{% endif %}</summary>
@@ -26,7 +37,7 @@
 {% if group.membership.manage_members %}
 <details><summary>{% trans "Invite another person" %}</summary>
 <p>{% trans "Share a one-time invitation link privately. Anyone who receives it can join this family within 24 hours." %}</p>
-<p>{% trans "Every member can manage children, time credits and devices. Only family administrators can invite or remove other members." %}</p>
+<p>{% trans "Every member can manage children, time credits and devices. Only family administrators can invite or remove other members and change their roles." %}</p>
 <form method="post" action="{% url 'invite_create' group.family.pk %}">{% csrf_token %}
 <label class="child-choice"><input type="checkbox" name="manage_members" value="yes"> {% trans "Also allow this person to manage family memberships" %}</label>
 <label>{% trans "Current password" %}<input type="password" name="password" autocomplete="current-password" required></label>

@@ -146,3 +146,14 @@ class ParentInvitation(models.Model):
     accepted_at = models.DateTimeField(null=True, blank=True)
     accepted_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
                                     on_delete=models.SET_NULL, related_name="accepted_family_invitations")
+
+
+class BookingActor(models.Model):
+    """Immutable display name captured before submitting a portal operation.
+
+    This is attribution, not proof of a booking: only entries confirmed by
+    the authority are rendered. Retain the name after membership removal.
+    """
+    operation = models.CharField(max_length=200, primary_key=True)
+    child = models.ForeignKey(ChildAccount, on_delete=models.CASCADE)
+    display_name = models.CharField(max_length=300)

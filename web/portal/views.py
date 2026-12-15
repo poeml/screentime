@@ -14,7 +14,7 @@ from django.views.decorators.http import require_GET, require_POST, require_http
 from screentime.store import StoreError
 from screentime.accounts import booking_minutes, MAX_BOOKING_MINUTES
 from . import ledger
-from .models import ChildAccount, ParentPreference
+from .models import BookingActor, ChildAccount, ParentPreference
 
 log = logging.getLogger(__name__)
 GRANTS = (5, 15, 30)
@@ -55,12 +55,31 @@ def accessible_children(user):
     return ChildAccount.objects.filter(family__parentmembership__user=user, retired=False, retiring=False)
 
 
+PARENT_REASONS = frozenset({"parent web grant", "parent web debit", "parent web reset",
+                            "pause", "resume", "unlimited", "limited"})
+
+
+def _attribute_history(child, state):
+    # The authority determines whether a booking actually exists. Match by
+    # the exact immutable operation ID and child, never timestamp or amount.
+    entries = [entry for entry in state.get("entries", [])
+               if entry.get("reason") in PARENT_REASONS]
+    operations = [entry["operation_id"] for entry in entries
+                  if isinstance(entry.get("operation_id"), str)]
+    names = dict(BookingActor.objects.filter(child=child, operation__in=operations)
+                 .values_list("operation", "display_name"))
+    for entry in entries:
+        entry["parent_name"] = names.get(entry.get("operation_id"), "")
+
+
 def _card(child):
     try:
         state = ledger.snapshot(child.ledger_child_id)
     except (StoreError, sqlite3.Error, OSError, ValueError):
         log.exception("Unable to read ledger account %s", child.pk)
         state = None
+    if state is not None:
+        _attribute_history(child, state)
     # The authority already exposes recent append-only correction entries.
     # Do not infer the reason or duration of a pause from the balance delta.
     last_correction = next((entry for entry in state.get("entries", [])
@@ -183,6 +202,11 @@ def _apply(request, child, operation, action, expected=None):
         return denied
     op = f"web/{request.user.pk}/{child.pk}/{operation}"
     try:
+        # Persist before RPC: a lost response may still mean a committed entry.
+        # Never update an earlier name on replay, and never trust a form field.
+        BookingActor.objects.get_or_create(operation=op, child=child, defaults={
+            "display_name": (request.user.get_full_name() or request.user.get_username())[:300],
+        })
         result = ledger.adjust(child.ledger_child_id, op, action, expected)
     except ledger.AuthorityUnavailable:
         # A lost reply is not proof the mutation failed. The JS retry retains
