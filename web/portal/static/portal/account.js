@@ -41,6 +41,11 @@
             if (note.textContent !== incoming.textContent) note.textContent = incoming.textContent;
             note.hidden = incoming.hidden;
         }
+        const devices = card.querySelector("[data-device-names]");
+        const incomingDevices = source.querySelector("[data-device-names]");
+        if (devices && incomingDevices && devices !== incomingDevices) {
+            devices.replaceChildren(...Array.from(incomingDevices.childNodes, node => node.cloneNode(true)));
+        }
         paint(card);
     }
 
@@ -68,6 +73,8 @@
             remaining > 0 ? status.dataset.running :
             spent > 0 ? status.dataset.wait : status.dataset.idle;
         status.classList.toggle("stale", stale);
+        const devices = card.querySelector("[data-active-devices]");
+        if (devices) devices.hidden = stale || !devices.querySelector("[data-active-device]");
         paintDraft(card, current, stale);
     }
 

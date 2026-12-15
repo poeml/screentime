@@ -86,7 +86,8 @@ def _card(child):
                             if entry["reason"] == "usage correction" and entry["seconds"] > 0),
                            None) if state else None
     return {"child": child, "state": state, "operation": uuid.uuid4(),
-            "last_correction": last_correction}
+            "last_correction": last_correction,
+            "has_active_devices": any(device.get("reserved") for device in state.get("devices", [])) if state else False}
 
 
 def _cards(user):

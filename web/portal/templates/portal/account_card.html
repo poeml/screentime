@@ -14,6 +14,7 @@
       <span>{% if card.state.pending_action == "pause" %}{% trans "Suspension requested" %}{% elif card.state.blocked %}{% trans "Usage suspended" %}{% else %}{% trans "Usage allowed" %}{% endif %}</span>
     </div>
   </div>
+  <p class="muted" data-active-devices{% if not card.has_active_devices %} hidden{% endif %}>{% trans "Devices with active time grants:" %} <span data-device-names>{% for device in card.state.devices %}{% if device.reserved %}<span data-active-device>{{ device.name }}</span> {% endif %}{% endfor %}</span></p>
   <p class="usage-note" data-usage-note role="status" aria-live="polite"{% if not card.last_correction %} hidden{% endif %}>{% if card.last_correction %}{% blocktrans with amount=card.last_correction.seconds|duration when=card.last_correction.recorded_at|date:"DATETIME_FORMAT" %}Unused time restored: +{{ amount }} ({{ when }}){% endblocktrans %}{% endif %}</p>
   <form method="post" action="{% url 'adjust' card.child.pk %}" data-adjust data-batch>
     {% csrf_token %}<input type="hidden" name="operation" value="{{ card.operation }}">

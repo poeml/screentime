@@ -138,3 +138,7 @@ Retries retain the original name. Historical entries without a captured
 name and automatic usage entries are not assigned a guessed actor.
 Upgrade the authority and web package together; the portal migration
 0010 adds attribution metadata without changing balances or reservations.
+
+### Devices with active time grants
+
+The overview lists all devices with a current time grant, refreshed with the account status. The list is hidden if updates fail. A grant is not proof of actual use, especially while offline. Concurrent grants currently consume the shared credit separately; real elapsed-time accounting is not implemented yet.

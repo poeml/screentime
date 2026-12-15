@@ -898,3 +898,6 @@ msgstr "Diese Rolle betrifft nur die Mitgliederverwaltung. Zeitguthaben, Kinder 
 
 msgid "Every member can manage children, time credits and devices. Only family administrators can invite or remove other members and change their roles."
 msgstr "Alle Mitglieder können Kinder, Zeitguthaben und Rechner verwalten. Nur Familienadministratoren können weitere Mitglieder einladen, entfernen und deren Rollen ändern."
+
+msgid "Devices with active time grants:"
+msgstr "Geräte mit aktiver Zeitfreigabe:"

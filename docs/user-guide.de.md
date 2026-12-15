@@ -224,6 +224,9 @@ bleiben relevante Testfälle.
 | Verbrauch/Buchungen ansehen | Verlauf bzw. Link zum Verlauf des Kindes. |
 | Weitere Rechner | Dasselbe Kind koppeln; kein zweites Zeitkonto anlegen. |
 
+In der Übersicht erscheinen die Namen aller Geräte mit noch gültiger Zeitfreigabe.
+Die Anzeige wird regelmäßig aktualisiert; bei fehlender Aktualisierung wird sie ausgeblendet.
+Eine Freigabe ist kein sicherer Nachweis tatsächlicher Nutzung, insbesondere offline.
 Bei paralleler Benutzung verschiedener Rechner wird die Zeit der beiden
 Sitzungen aus demselben Konto bezahlt. Ein Gerät mit offener Freigabe ist
 nicht unbedingt online. Bei Verbindungsverlust kann bereits erteilte Zeit

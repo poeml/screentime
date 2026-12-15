@@ -109,6 +109,20 @@ class ParentDashboardTests(TestCase):
         self.assertEqual(response.context["cards"][0]["state"]["hours"], 1)
         self.assertEqual(response.context["cards"][0]["state"]["minutes"], 30)
 
+    def test_overview_lists_only_devices_with_active_grants(self):
+        from unittest.mock import patch
+        self.client.force_login(self.parent)
+        state = {"entries": [], "left_seconds": 600, "devices": [
+            {"id": "a", "name": "Active laptop", "reserved": True},
+            {"id": "b", "name": "Active tablet", "reserved": True},
+            {"id": "c", "name": "Idle computer", "reserved": False},
+        ]}
+        with patch("portal.views.ledger.snapshot", return_value=state):
+            response = self.client.get(reverse("dashboard"))
+            self.assertContains(response, "Active laptop")
+            self.assertContains(response, "Active tablet")
+            self.assertNotContains(response, "Idle computer")
+
     def test_retry_credits_once_and_conflict_does_not_change_balance(self):
         self.client.force_login(self.parent)
         op = uuid.uuid4()
