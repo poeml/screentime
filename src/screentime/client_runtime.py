@@ -14,7 +14,7 @@ import secrets
 import signal
 from collections import deque
 from . import notify, wire
-from .i18n import DesktopTranslations
+from .i18n import DesktopTranslations, watch_language
 from gettext import NullTranslations
 from .client import Client, format_duration
 from .mqtt import MqttLink
@@ -502,7 +502,12 @@ async def run_client(config, clock, broker, dry_run):
     stopping = asyncio.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stopping.set)
-    monitor = SessionMonitor(config.user, wake.set)
+    language_changed = asyncio.Event()
+    def session_changed():
+        wake.set()
+        language_changed.set()
+
+    monitor = SessionMonitor(config.user, session_changed)
     link = MqttLink(broker)
     jobs = set()
     lock_jobs = {}
@@ -576,12 +581,7 @@ async def run_client(config, clock, broker, dry_run):
 
     link.subscribe(wire.topic_down(config.child, config.device), from_network)
     link.start_persistent()
-    async def refresh_language():
-        while not stopping.is_set():
-            await asyncio.to_thread(translations.refresh)
-            await asyncio.sleep(10)
-
-    language_watcher = asyncio.create_task(refresh_language())
+    language_watcher = asyncio.create_task(watch_language(monitor, translations, language_changed))
     watcher = asyncio.create_task(monitor.run())
     stopper = asyncio.create_task(stopping.wait())
     try:
