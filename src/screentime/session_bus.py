@@ -7,7 +7,7 @@ import asyncio
 import logging
 from dataclasses import replace
 from .logind import Session, LogindError
-from .session import classify
+from .session import classify, GRAPHICAL_TYPES, NON_LOCAL_SERVICES
 
 log = logging.getLogger("screentime.logind")
 LOGIN = "org.freedesktop.login1"
@@ -42,6 +42,7 @@ class SessionMonitor:
         self.changed = changed
         self.known = False
         self.session = None
+        self.desktop_session = None
         self.dirty = asyncio.Event()
         self.bus = None
         self.failures = 0
@@ -91,6 +92,7 @@ class SessionMonitor:
     async def snapshot(self):
         rows, = await self.call(LOGIN, ROOT, MANAGER, "ListSessions")
         matches = []
+        desktops = []
         for sid, uid, name, seat, path in rows:
             if name != self.user or not seat:
                 continue
@@ -98,10 +100,16 @@ class SessionMonitor:
             session = from_properties(props)
             if session.id != sid or session.uid != uid or session.user != self.user:
                 raise LogindError("logind session changed during snapshot")
+            if (not session.is_greeter and not session.remote and session.seat
+                    and session.service not in NON_LOCAL_SERVICES
+                    and session.type in GRAPHICAL_TYPES and session.state in ('active', 'online')):
+                desktops.append(session)
             if session.locked_hint is None and classify(replace(session, locked_hint=False)):
                 raise LogindError("active graphical session has unknown lock state")
             if classify(session):
                 matches.append(session)
+        # Locale discovery needs a logged-in desktop, not a chargeable session.
+        self.desktop_session = min(desktops, key=lambda session: session.id, default=None)
         return sorted(matches, key=lambda session: session.id)[0] if matches else None
 
     async def lock_session(self, sid):

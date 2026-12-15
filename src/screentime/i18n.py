@@ -9,6 +9,8 @@ import pwd
 import stat
 from pathlib import Path
 import subprocess
+import hashlib
+import tempfile
 
 log = logging.getLogger(__name__)
 DOMAIN = "screentime"
@@ -46,92 +48,168 @@ def language_from_environment(env):
 def user_language(user):
     """Read an existing user manager, without PAM or manager activation.
 
-    systemctl --user --machine=USER@.host opens a PAM session and can start
-    user@UID.service, even for an offline user. Local transport instead
-    connects directly to the existing private manager socket. A vanished
-    socket is a failed lookup, never a reason to start a user manager.
+    Use a short-lived system service for the UID transition, as for desktop
+    notifications. The metering process never changes its own credentials.
+    No machine transport, PAMName, or user-manager startup fallback.
     """
     if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", user or ""):
+        log.warning("desktop language lookup: invalid login name")
         return None
     try:
         account = pwd.getpwnam(user)
         if account.pw_uid < 1000 or account.pw_gid == 0:
+            log.warning("desktop language lookup: refusing system account")
             return None
         runtime = Path("/run/user") / str(account.pw_uid)
         info = (runtime / "systemd/private").lstat()
         if not stat.S_ISSOCK(info.st_mode) or info.st_uid != account.pw_uid:
+            log.warning("desktop language lookup: invalid manager socket for UID %s", account.pw_uid)
             return None
-        # Drop privileges in the subprocess only, without invoking PAM.
-        # Do not inherit the root service environment or a bus address.
-        credentials = {}
+        command = ["/usr/bin/systemctl", "--user", "--no-pager", "show-environment"]
+        env = {"XDG_RUNTIME_DIR": str(runtime), "PATH": "/usr/bin:/bin", "LC_ALL": "C"}
         if os.geteuid() == 0:
-            credentials = dict(user=account.pw_uid, group=account.pw_gid, extra_groups=[])
+            command = [
+                "/usr/bin/systemd-run", "--wait", "--pipe", "--collect", "--quiet",
+                "--expand-environment=no", f"--uid={account.pw_uid}", f"--gid={account.pw_gid}",
+                "--property=NoNewPrivileges=yes", "--property=RuntimeMaxSec=5s",
+                "--property=PrivateTmp=yes", "--property=ProtectSystem=strict",
+                "--property=ProtectHome=read-only", "--property=WorkingDirectory=/",
+                "--property=UnsetEnvironment=DBUS_SESSION_BUS_ADDRESS",
+                f"--setenv=XDG_RUNTIME_DIR={runtime}", "--setenv=LC_ALL=C",
+                "--", *command,
+            ]
         elif os.geteuid() != account.pw_uid:
+            log.warning("desktop language lookup: wrong effective UID")
             return None
-        result = subprocess.run(
-            ["/usr/bin/systemctl", "--user", "--no-pager", "show-environment"],
-            env={"XDG_RUNTIME_DIR": str(runtime), "PATH": "/usr/bin:/bin", "LC_ALL": "C"},
-            capture_output=True, text=True, timeout=3, check=False, **credentials)
-        if result.returncode == 0:
-            env = dict(line.split("=", 1) for line in result.stdout.splitlines()
-                       if "=" in line and line.split("=", 1)[0] in
-                       ("LANG", "LANGUAGE", "LC_ALL", "LC_MESSAGES"))
-            return language_from_environment(env)
-    except (KeyError, OSError, subprocess.SubprocessError, UnicodeError):
-        pass
-    return None
+        result = subprocess.run(command, env=env, stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True, timeout=8, check=False)
+        if result.returncode != 0:
+            log.warning("desktop language lookup failed: exit %s (%s)",
+                        result.returncode, (result.stderr or "").strip()[:300] or "no diagnostic")
+            return None
+        locale_env = dict(line.split("=", 1) for line in result.stdout.splitlines()
+                          if "=" in line and line.split("=", 1)[0] in
+                          ("LANG", "LANGUAGE", "LC_ALL", "LC_MESSAGES"))
+        if not any(locale_env.values()):
+            log.warning("desktop language lookup: manager has no locale yet")
+            return None
+        language = language_from_environment(locale_env)
+        if not valid_language(language):
+            log.warning("desktop language lookup: invalid locale")
+            return None
+        return language
+    except (KeyError, OSError, subprocess.SubprocessError, UnicodeError) as exc:
+        log.warning("desktop language lookup failed: %s: %s", type(exc).__name__, exc)
+        return None
 
 
-LANGUAGE_REFRESH_SECONDS = 300
-LANGUAGE_RETRY_SECONDS = 30
+def valid_language(language):
+    return (isinstance(language, str) and len(language) <= 256
+            and all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.@-]{0,80}", part)
+                    for part in language.split(":")))
+
+
+# Finite startup retries, not an ongoing polling loop. A failed session can
+# be retried on a genuinely new graphical login, never on a mere unlock.
+STARTUP_DELAYS = (2, 5, 10)
 
 
 async def watch_language(monitor, translations, changed):
-    """Refresh only for a known active, unlocked graphical session.
-
-    SessionMonitor already emits changes and reconciles missed signals.
-    No extra polling subprocesses for absent, locked, or inactive sessions.
-    Keep the previous catalogue if the lookup fails; never delay enforcement.
-    """
-    loop = asyncio.get_running_loop()
-    previous = None
-    due = 0
+    """One successful lookup per daemon lifetime; at most three per login."""
+    attempted = set()
     while True:
         changed.clear()
-        session = monitor.session if monitor.known else None
-        if session is None:
-            previous = None
+        session = monitor.desktop_session if monitor.known else None
+        if session is None or session.id in attempted:
             await changed.wait()
             continue
-        identity = (session.id, session.uid)
-        if identity != previous or loop.time() >= due:
-            previous = identity
-            success = await asyncio.to_thread(translations.refresh)
-            due = loop.time() + (LANGUAGE_REFRESH_SECONDS if success else LANGUAGE_RETRY_SECONDS)
-        try:
-            await asyncio.wait_for(changed.wait(), max(0, due - loop.time()))
-        except asyncio.TimeoutError:
-            pass
+        identity = session.id
+        attempted.add(identity)
+        for delay in STARTUP_DELAYS:
+            await asyncio.sleep(delay)
+            current = monitor.desktop_session if monitor.known else None
+            if current is None or current.id != identity:
+                break
+            if await asyncio.to_thread(translations.refresh):
+                return
+        else:
+            log.warning("desktop language lookup exhausted; keeping cached/fallback language until next login")
 
 
 class DesktopTranslations:
-    """One mutable catalogue per client; refresh off the meter's owner thread."""
-    def __init__(self, user, localedir=LOCALE_DIR):
+    """Independent catalogue and optional root-owned persistent locale cache."""
+    def __init__(self, user, localedir=LOCALE_DIR, cache_dir=None):
         self.user = user
         self.localedir = localedir
         self.language = None
         self._catalog = gettext.NullTranslations()
+        self.cache_path = None
+        if cache_dir is not None:
+            try:
+                account = pwd.getpwnam(user)
+                directory = Path(cache_dir)
+                info = directory.lstat()
+                if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+                    raise PermissionError("unsafe locale cache directory")
+                key = hashlib.sha256(f"{account.pw_uid}:{user}".encode()).hexdigest()
+                self.cache_path = directory / (key + ".locale")
+                self._load_cache()
+            except (KeyError, OSError, ValueError) as exc:
+                log.warning("desktop language cache unavailable: %s", exc)
+
+    def _select(self, language):
+        if not valid_language(language):
+            raise ValueError("invalid locale")
+        self._catalog = catalog(language, self.localedir)
+        self.language = language
+
+    def _load_cache(self):
+        try:
+            fd = os.open(self.cache_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as stream:
+                info = os.fstat(stream.fileno())
+                if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                        or info.st_mode & 0o077 or info.st_size > 256):
+                    raise PermissionError("unsafe locale cache")
+                language = stream.read(257).decode("ascii").strip()
+            self._select(language)
+            log.info("desktop language from cache: %s", language)
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError, UnicodeError, EOFError) as exc:
+            log.warning("desktop language cache ignored: %s", exc)
+
+    def _save_cache(self):
+        if self.cache_path is None:
+            return
+        tmp = None
+        try:
+            fd, tmp = tempfile.mkstemp(dir=self.cache_path.parent)
+            with os.fdopen(fd, "w", encoding="ascii") as stream:
+                stream.write(self.language)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(tmp, self.cache_path)
+        except (OSError, ValueError) as exc:
+            log.warning("desktop language cache not saved: %s", exc)
+        finally:
+            if tmp is not None:
+                try:
+                    os.unlink(tmp)
+                except FileNotFoundError:
+                    pass
+                except OSError as exc:
+                    log.warning("desktop language cache cleanup failed: %s", exc)
 
     def refresh(self):
         language = user_language(self.user)
         if not language:
             return False
-        if language == self.language:
-            return True
         try:
-            # GNU LANGUAGE may contain a colon-separated preference list.
-            self._catalog = catalog(language, self.localedir)
-            self.language = language
+            if language != self.language:
+                self._select(language)
+            self._save_cache()
+            log.info("desktop language selected: %s", language)
             return True
         except (OSError, ValueError, UnicodeError, EOFError):
             log.warning("could not load desktop translations", exc_info=True)

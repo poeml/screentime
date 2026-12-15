@@ -19,7 +19,7 @@ from gettext import NullTranslations
 from .client import Client, format_duration
 from .mqtt import MqttLink
 from .session_bus import SessionMonitor
-from .usage_journal import UsageJournal
+from .usage_journal import UsageJournal, STATE_DIR
 from .lock_display import LockDisplay
 
 log = logging.getLogger("screentime")
@@ -511,7 +511,7 @@ async def run_client(config, clock, broker, dry_run):
     link = MqttLink(broker)
     jobs = set()
     lock_jobs = {}
-    translations = DesktopTranslations(config.user)
+    translations = DesktopTranslations(config.user, cache_dir=STATE_DIR)
     notifier = notify.desktop_notifier(config.user)
     urgent_notifier = notify.desktop_notifier(config.user, critical=True)
     denial_notifier = notify.desktop_notifier(config.user, transient=True)
@@ -581,7 +581,13 @@ async def run_client(config, clock, broker, dry_run):
 
     link.subscribe(wire.topic_down(config.child, config.device), from_network)
     link.start_persistent()
-    language_watcher = asyncio.create_task(watch_language(monitor, translations, language_changed))
+    async def resolve_language():
+        try:
+            await watch_language(monitor, translations, language_changed)
+        except Exception:
+            log.exception("desktop language watcher failed; retaining cached/fallback language")
+
+    language_watcher = asyncio.create_task(resolve_language())
     watcher = asyncio.create_task(monitor.run())
     stopper = asyncio.create_task(stopping.wait())
     try:
