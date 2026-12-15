@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import asyncio
 import stat
+import os
 from types import SimpleNamespace
 import tempfile
 import unittest
@@ -83,99 +84,166 @@ class ExistingManagerTests(unittest.TestCase):
             self.assertIsNone(user_language("kid"))
         self.run.assert_not_called()
 
-    def test_local_transport_has_no_pam_or_inherited_bus_address(self):
+    def test_local_transport_delegates_uid_change_without_pam(self):
         self.assertEqual(user_language("kid"), "de_DE.UTF-8")
         args, kwargs = self.run.call_args
-        self.assertEqual(args[0], ["/usr/bin/systemctl", "--user", "--no-pager", "show-environment"])
-        self.assertEqual(kwargs["user"], 1001)
-        self.assertEqual(kwargs["group"], 1001)
-        self.assertEqual(kwargs["extra_groups"], [])
+        command = args[0]
+        self.assertEqual(command[0], "/usr/bin/systemd-run")
+        self.assertIn("--uid=1001", command)
+        self.assertIn("--gid=1001", command)
+        self.assertIn("--property=RuntimeMaxSec=5s", command)
+        self.assertIn("--property=UnsetEnvironment=DBUS_SESSION_BUS_ADDRESS", command)
+        self.assertIn("--setenv=XDG_RUNTIME_DIR=/run/user/1001", command)
+        self.assertEqual(command[-5:], ["--", "/usr/bin/systemctl", "--user", "--no-pager", "show-environment"])
+        self.assertFalse(any("--machine" in arg or "PAMName" in arg for arg in command))
+        self.assertNotIn("user", kwargs)
+        self.assertNotIn("group", kwargs)
         self.assertEqual(kwargs["env"], {"XDG_RUNTIME_DIR": "/run/user/1001",
                                          "PATH": "/usr/bin:/bin", "LC_ALL": "C"})
-        self.assertEqual(kwargs["timeout"], 3)
+        self.assertEqual(kwargs["timeout"], 8)
+
+    def test_failed_spawn_reports_reason(self):
+        self.run.side_effect = PermissionError("test denial")
+        with self.assertLogs("screentime.i18n", level="WARNING") as logs:
+            self.assertIsNone(user_language("kid"))
+        self.assertIn("PermissionError", logs.output[0])
+        self.assertIn("test denial", logs.output[0])
+
+    def test_empty_manager_environment_is_not_cached_as_english(self):
+        self.run.return_value = SimpleNamespace(returncode=0, stdout="OTHER=value\n")
+        self.assertIsNone(user_language("kid"))
+
+    def test_nonroot_lookup_only_as_target_user(self):
+        with patch("screentime.i18n.os.geteuid", return_value=1001):
+            self.assertEqual(user_language("kid"), "de_DE.UTF-8")
+        self.assertEqual(self.run.call_args.args[0],
+                         ["/usr/bin/systemctl", "--user", "--no-pager", "show-environment"])
+        self.run.reset_mock()
+        with patch("screentime.i18n.os.geteuid", return_value=1002):
+            self.assertIsNone(user_language("kid"))
+        self.run.assert_not_called()
 
     def test_manager_disappears_between_check_and_query(self):
-        self.run.return_value = SimpleNamespace(returncode=1, stdout="")
+        self.run.return_value = SimpleNamespace(returncode=1, stdout="", stderr="connection lost")
         self.assertIsNone(user_language("kid"))
         self.assertEqual(self.run.call_count, 1)
 
 
+class CacheTests(unittest.TestCase):
+    def test_cache_survives_restart_and_failed_lookup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("screentime.i18n.pwd.getpwnam", return_value=SimpleNamespace(pw_uid=1001)):
+                first = DesktopTranslations("kid", cache_dir=directory)
+                with patch("screentime.i18n.user_language", return_value="de_DE.UTF-8"):
+                    self.assertTrue(first.refresh())
+                self.assertEqual(first.cache_path.stat().st_mode & 0o777, 0o600)
+                second = DesktopTranslations("kid", cache_dir=directory)
+                self.assertEqual(second.language, "de_DE.UTF-8")
+                with patch("screentime.i18n.user_language", return_value=None):
+                    self.assertFalse(second.refresh())
+                self.assertEqual(second.language, "de_DE.UTF-8")
+                other = DesktopTranslations("other", cache_dir=directory)
+                self.assertIsNone(other.language)
+                with patch("screentime.i18n.user_language", return_value="en_US.UTF-8"):
+                    self.assertTrue(second.refresh())
+                self.assertEqual(DesktopTranslations("kid", cache_dir=directory).language, "en_US.UTF-8")
+
+    def test_cache_rejects_symlink_and_invalid_locale(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("screentime.i18n.pwd.getpwnam", return_value=SimpleNamespace(pw_uid=1001)):
+                first = DesktopTranslations("kid", cache_dir=directory)
+                other = Path(directory) / "other"
+                other.write_text("de")
+                first.cache_path.symlink_to(other)
+                self.assertIsNone(DesktopTranslations("kid", cache_dir=directory).language)
+                first.cache_path.unlink()
+                first.cache_path.write_text("../../tmp")
+                first.cache_path.chmod(0o600)
+                self.assertIsNone(DesktopTranslations("kid", cache_dir=directory).language)
+
+
 class LanguageWatcherTests(unittest.IsolatedAsyncioTestCase):
-    async def test_only_known_active_sessions_trigger_refresh(self):
-        monitor = SimpleNamespace(known=False, session=None)
+    async def test_one_success_even_across_lock_and_login(self):
+        monitor = SimpleNamespace(known=False, desktop_session=None, session=None)
         changed = asyncio.Event()
-        refreshed = asyncio.Event()
+        translations = DesktopTranslations("kid")
         calls = []
 
         async def fake_thread(fn):
-            calls.append(monitor.session.id)
-            refreshed.set()
+            calls.append(monitor.desktop_session.id)
             return True
 
-        async def settle():
-            # Allow the watcher and wait_for's event task to run.
-            for _step in range(8):
-                await asyncio.sleep(0)
-
-        translations = DesktopTranslations("kid")
-        with patch("screentime.i18n.asyncio.to_thread", side_effect=fake_thread):
+        with patch("screentime.i18n.asyncio.to_thread", side_effect=fake_thread), \
+             patch("screentime.i18n.STARTUP_DELAYS", (0, 0, 0)):
             watcher = asyncio.create_task(watch_language(monitor, translations, changed))
             try:
-                await settle()
+                await asyncio.sleep(.01)
                 self.assertEqual(calls, [])
                 monitor.known = True
                 changed.set()
-                await settle()
+                await asyncio.sleep(.01)
                 self.assertEqual(calls, [])
-                monitor.session = SimpleNamespace(id="1", uid=1001)
+                # A locked graphical session is sufficient; metering session absent.
+                monitor.desktop_session = SimpleNamespace(id="1")
                 changed.set()
-                await asyncio.wait_for(refreshed.wait(), 1)
+                await asyncio.wait_for(watcher, 1)
                 self.assertEqual(calls, ["1"])
-                refreshed.clear()
+                monitor.desktop_session = SimpleNamespace(id="2")
                 changed.set()
-                await settle()
+                await asyncio.sleep(.02)
                 self.assertEqual(calls, ["1"])
-                # No refresh on a stale session after logind failure.
-                monitor.known = False
-                changed.set()
-                await settle()
-                self.assertEqual(calls, ["1"])
-                monitor.session = None
-                monitor.known = True
-                changed.set()
-                await settle()
-                self.assertEqual(calls, ["1"])
-                monitor.session = SimpleNamespace(id="2", uid=1001)
-                changed.set()
-                await asyncio.wait_for(refreshed.wait(), 1)
-                self.assertEqual(calls, ["1", "2"])
             finally:
                 watcher.cancel()
                 await asyncio.gather(watcher, return_exceptions=True)
 
-
-    async def test_failed_lookup_retries_then_uses_longer_cache_interval(self):
-        monitor = SimpleNamespace(known=True, session=SimpleNamespace(id="1", uid=1001))
+    async def test_bounded_failures_retry_only_on_new_graphical_login(self):
+        monitor = SimpleNamespace(known=True, desktop_session=SimpleNamespace(id="1"))
         changed = asyncio.Event()
-        second = asyncio.Event()
+        exhausted = asyncio.Event()
         calls = []
 
         async def fake_thread(fn):
-            calls.append(1)
-            if len(calls) == 2:
-                second.set()
-            return len(calls) > 1
+            calls.append(monitor.desktop_session.id)
+            if len(calls) == 3:
+                exhausted.set()
+            return monitor.desktop_session.id == "2"
 
         with patch("screentime.i18n.asyncio.to_thread", side_effect=fake_thread), \
-             patch("screentime.i18n.LANGUAGE_RETRY_SECONDS", 0.01), \
-             patch("screentime.i18n.LANGUAGE_REFRESH_SECONDS", 300):
+             patch("screentime.i18n.STARTUP_DELAYS", (0, 0, 0)):
             watcher = asyncio.create_task(watch_language(monitor, DesktopTranslations("kid"), changed))
             try:
-                await asyncio.wait_for(second.wait(), 1)
-                self.assertEqual(len(calls), 2)
+                await asyncio.wait_for(exhausted.wait(), 1)
                 changed.set()
-                await asyncio.sleep(.03)
-                self.assertEqual(len(calls), 2)
+                await asyncio.sleep(.01)
+                self.assertEqual(calls, ["1", "1", "1"])
+                monitor.known = False
+                changed.set()
+                await asyncio.sleep(.01)
+                self.assertEqual(calls, ["1", "1", "1"])
+                monitor.known = True
+                changed.set()
+                await asyncio.sleep(.01)
+                self.assertEqual(calls, ["1", "1", "1"])
+                monitor.desktop_session = SimpleNamespace(id="2")
+                changed.set()
+                await asyncio.wait_for(watcher, 1)
+                self.assertEqual(calls, ["1", "1", "1", "2"])
+            finally:
+                watcher.cancel()
+                await asyncio.gather(watcher, return_exceptions=True)
+
+    async def test_logout_before_lookup_prevents_spawn(self):
+        monitor = SimpleNamespace(known=True, desktop_session=SimpleNamespace(id="1"))
+        changed = asyncio.Event()
+        with patch("screentime.i18n.asyncio.to_thread") as lookup, \
+             patch("screentime.i18n.STARTUP_DELAYS", (.03,)):
+            watcher = asyncio.create_task(watch_language(monitor, DesktopTranslations("kid"), changed))
+            try:
+                await asyncio.sleep(.01)
+                monitor.desktop_session = None
+                changed.set()
+                await asyncio.sleep(.05)
+                lookup.assert_not_called()
             finally:
                 watcher.cancel()
                 await asyncio.gather(watcher, return_exceptions=True)

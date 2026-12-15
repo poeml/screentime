@@ -1,3 +1,14 @@
+screentime (0.7.2-20) unstable; urgency=medium
+
+  * Resolve the desktop language once per client lifetime, with bounded
+    startup attempts on a genuine graphical login rather than polling.
+  * Persist a private per-user locale cache and log lookup diagnostics.
+  * Use a transient system service for unprivileged local socket queries
+    instead of changing credentials in the client subprocess.
+  * Separate graphical session presence from chargeability and test both.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Tue, 15 Dec 2026 12:15:00 +0100
+
 screentime (0.7.2-19) unstable; urgency=medium
 
   * Avoid starting logged-out systemd user managers to discover locales.

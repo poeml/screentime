@@ -260,6 +260,23 @@ class SessionSnapshotTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(monitor.call.await_count, 2)
         self.assertEqual(monitor.call.call_args.args[1], "/ada_session")
 
+    async def test_locked_or_background_desktop_is_not_chargeable(self):
+        from unittest.mock import AsyncMock
+        from screentime.session_bus import SessionMonitor
+        monitor = SessionMonitor("ada", lambda: None)
+        for state, active, locked in (("active", True, True), ("online", False, False)):
+            props = {k: NS(value=v) for k, v in {
+                "Id":"3", "User":[1000, "/user"], "Name":"ada",
+                "Seat":["seat0", "/seat"], "Type":"wayland", "Class":"user",
+                "Active":active, "State":state, "Remote":False, "LockedHint":locked,
+            }.items()}
+            monitor.call = AsyncMock(side_effect=[[[["3", 1000, "ada", "seat0", "/s"]]], [props]])
+            self.assertIsNone(await monitor.snapshot())
+            self.assertEqual(monitor.desktop_session.id, "3")
+        monitor.call = AsyncMock(return_value=[[]])
+        self.assertIsNone(await monitor.snapshot())
+        self.assertIsNone(monitor.desktop_session)
+
     async def test_unknown_lock_hint_is_not_a_confirmed_inactive_session(self):
         from unittest.mock import AsyncMock
         from screentime.session_bus import SessionMonitor

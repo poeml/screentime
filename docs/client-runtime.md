@@ -221,15 +221,15 @@ testing; the existing TerminateSession fallback can lose unsaved work.
 
 The setup activation mode and CLI --enforce are described in [graphical setup](graphical-setup.md). Unlimited usage uses bounded free leases; the client suppresses paid-time countdown notices. Child retirement removes authority bindings and permanently refuses new grants. Existing offline grants may survive until their deadline. See [ledger schema 8](ledger.md) and [wire](wire.md) for the current model. Upgrade authority and portal before clients; the old migration notes above describe individual historical steps.
 
-## Passive locale discovery (0.7.2-19)
+## Passive locale discovery (0.7.2-20)
 
-Locale discovery no longer opens PAM sessions through systemctl's machine
-transport. The logind monitor gates the asynchronous lookup on an active,
-unlocked graphical session. The child process connects to an existing
-private user-manager socket under the target user's numeric UID/GID;
-there is no start or activation fallback. Successful lookups are cached
-for five minutes, unsuccessful ones retried after 30 seconds while active.
-No periodic locale subprocess runs for an absent, locked or inactive
-session. Metering, lease handling and lock deadlines are independent of
-this lookup. See [desktop localization](desktop-i18n.md) for the real-host
-regression check after upgrade.
+The client loads a private per-login language cache on service startup.
+The logind monitor identifies a graphical desktop independently of chargeable
+sessions. One successful lookup per daemon lifetime replaces periodic polling.
+A maximum of three startup attempts per new graphical login handles startup
+races; lock/unlock does not reset them. A short-lived system service performs
+the UID/GID transition and queries the existing user-manager socket locally,
+without PAM, machine transport, or user-manager activation. Language lookup
+success and failures are logged. Metering, lease handling and lock deadlines
+remain independent of language discovery. See [desktop localization](desktop-i18n.md)
+for real-host regression checks.
