@@ -1,3 +1,14 @@
+screentime (0.7.2-19) unstable; urgency=medium
+
+  * Avoid starting logged-out systemd user managers to discover locales.
+  * Use the existing local user-manager socket without PAM or machine
+    transport, dropping privileges only in the lookup subprocess.
+  * Gate asynchronous locale refresh on an active graphical session and
+    cache successful lookups; preserve the last known language on failure.
+  * Add regression tests and document the real-host acceptance check.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Tue, 15 Dec 2026 10:00:00 +0100
+
 screentime (0.7.2-18) unstable; urgency=medium
 
   * Explain pairing failures in the portal and show the signed-in account.

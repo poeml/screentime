@@ -220,3 +220,16 @@ testing; the existing TerminateSession fallback can lose unsaved work.
 ## Current modes and retirement
 
 The setup activation mode and CLI --enforce are described in [graphical setup](graphical-setup.md). Unlimited usage uses bounded free leases; the client suppresses paid-time countdown notices. Child retirement removes authority bindings and permanently refuses new grants. Existing offline grants may survive until their deadline. See [ledger schema 8](ledger.md) and [wire](wire.md) for the current model. Upgrade authority and portal before clients; the old migration notes above describe individual historical steps.
+
+## Passive locale discovery (0.7.2-19)
+
+Locale discovery no longer opens PAM sessions through systemctl's machine
+transport. The logind monitor gates the asynchronous lookup on an active,
+unlocked graphical session. The child process connects to an existing
+private user-manager socket under the target user's numeric UID/GID;
+there is no start or activation fallback. Successful lookups are cached
+for five minutes, unsuccessful ones retried after 30 seconds while active.
+No periodic locale subprocess runs for an absent, locked or inactive
+session. Metering, lease handling and lock deadlines are independent of
+this lookup. See [desktop localization](desktop-i18n.md) for the real-host
+regression check after upgrade.

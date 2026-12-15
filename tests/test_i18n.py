@@ -70,7 +70,7 @@ class ExistingManagerTests(unittest.TestCase):
         self.lstat = self.enterContext(patch("screentime.i18n.Path.lstat",
             return_value=SimpleNamespace(st_mode=stat.S_IFSOCK, st_uid=1001)))
         self.run = self.enterContext(patch("screentime.i18n.subprocess.run",
-            return_value=SimpleNamespace(returncode=0, stdout="LANG=de_DE.UTF-8\\nOTHER=value\\n".replace("\\n", "\n"))))
+            return_value=SimpleNamespace(returncode=0, stdout="LANG=de_DE.UTF-8\nOTHER=value\n")))
 
     def test_absent_manager_does_not_spawn_any_process(self):
         self.lstat.side_effect = FileNotFoundError
@@ -149,6 +149,33 @@ class LanguageWatcherTests(unittest.IsolatedAsyncioTestCase):
                 changed.set()
                 await asyncio.wait_for(refreshed.wait(), 1)
                 self.assertEqual(calls, ["1", "2"])
+            finally:
+                watcher.cancel()
+                await asyncio.gather(watcher, return_exceptions=True)
+
+
+    async def test_failed_lookup_retries_then_uses_longer_cache_interval(self):
+        monitor = SimpleNamespace(known=True, session=SimpleNamespace(id="1", uid=1001))
+        changed = asyncio.Event()
+        second = asyncio.Event()
+        calls = []
+
+        async def fake_thread(fn):
+            calls.append(1)
+            if len(calls) == 2:
+                second.set()
+            return len(calls) > 1
+
+        with patch("screentime.i18n.asyncio.to_thread", side_effect=fake_thread), \
+             patch("screentime.i18n.LANGUAGE_RETRY_SECONDS", 0.01), \
+             patch("screentime.i18n.LANGUAGE_REFRESH_SECONDS", 300):
+            watcher = asyncio.create_task(watch_language(monitor, DesktopTranslations("kid"), changed))
+            try:
+                await asyncio.wait_for(second.wait(), 1)
+                self.assertEqual(len(calls), 2)
+                changed.set()
+                await asyncio.sleep(.03)
+                self.assertEqual(len(calls), 2)
             finally:
                 watcher.cancel()
                 await asyncio.gather(watcher, return_exceptions=True)
