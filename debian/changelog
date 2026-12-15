@@ -1,3 +1,13 @@
+screentime (0.7.2-21) unstable; urgency=medium
+
+  * Display immutable parent names for new confirmed portal bookings and
+    permission changes, including retried operations.
+  * Allow family administrators to change membership roles, protecting
+    the last active administrator and revoking demoted members' invitations.
+  * Add portal migration, German translations, tests and documentation.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Tue, 15 Dec 2026 12:45:00 +0100
+
 screentime (0.7.2-20) unstable; urgency=medium
 
   * Resolve the desktop language once per client lifetime, with bounded

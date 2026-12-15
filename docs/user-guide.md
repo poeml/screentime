@@ -120,3 +120,21 @@ members retain administrator rights on upgrade. Revoke unused links or remove
 members under My family. Removing membership leaves the account and credits
 intact. The last active administrator cannot be removed through the portal.
 The first family administrator still needs operator provisioning; no public signup.
+
+
+### Parent roles and booking attribution (0.7.2-21)
+
+Family administrators can change a member's role in My family, confirming
+their own current password. At least one active administrator must remain.
+Demotion revokes that administrator's outstanding invitations. Ordinary
+parents and administrators retain the same rights over children, time and
+devices; the role governs membership administration only.
+
+New portal bookings and permission changes display the parent's name
+(full name or username) in history. The name is captured before sending
+the operation to the authority, retained after membership removal, and
+matched only to confirmed authority entries by operation ID and child.
+Retries retain the original name. Historical entries without a captured
+name and automatic usage entries are not assigned a guessed actor.
+Upgrade the authority and web package together; the portal migration
+0010 adds attribution metadata without changing balances or reservations.

@@ -53,6 +53,8 @@ class WebRPCTest(unittest.TestCase):
         self.assertEqual(state["left_seconds"], 900)
         self.assertTrue(state["blocked"])
         self.assertEqual({e["reason"] for e in state["entries"]}, {"pause", "parent web grant"})
+        self.assertEqual({e["reason"]: e["operation_id"] for e in state["entries"]},
+                         {"pause": "web/test/2", "parent web grant": "web/test/1"})
 
     def test_disabled_by_default(self):
         server = Server(self.store, FakeClock(), self.broker)

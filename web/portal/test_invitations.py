@@ -131,3 +131,57 @@ class InvitationTests(TestCase):
         invite.refresh_from_db()
         self.assertTrue(invite.revoked)
         self.assertFalse(get_user_model().objects.filter(username="newparent").exists())
+
+
+    def test_role_changes_are_family_scoped_and_require_confirmation(self):
+        member = ParentMembership.objects.create(family=self.family, user=self.other, manage_members=False)
+        foreign = ParentMembership.objects.get(family=self.foreign, user=self.other)
+        data = {"password": self.password, "role": "administrator"}
+        args = [self.family.pk, member.pk]
+        self.assertEqual(self.send(self.client, "member_role", data, [self.family.pk, foreign.pk]).status_code, 404)
+        browser = Client()
+        browser.force_login(self.other)
+        self.assertEqual(self.send(browser, "member_role", data, args).status_code, 404)
+        for wrong, secure in ((dict(data, password="wrong"), True), (data, False),
+                              (dict(data, role="superuser"), True)):
+            self.send(self.client, "member_role", wrong, args, secure=secure)
+            member.refresh_from_db()
+            self.assertFalse(member.manage_members)
+        csrf_browser = Client(enforce_csrf_checks=True)
+        csrf_browser.force_login(self.owner)
+        self.assertEqual(self.send(csrf_browser, "member_role", data, args).status_code, 403)
+        self.assertEqual(self.client.get(reverse("member_role", args=args), secure=True,
+                                        HTTP_HOST=self.host).status_code, 405)
+        self.assertEqual(self.send(self.client, "member_role", data, args).status_code, 302)
+        member.refresh_from_db()
+        self.assertTrue(member.manage_members)
+        self.other.refresh_from_db()
+        self.assertFalse(self.other.is_staff)
+        self.assertFalse(self.other.is_superuser)
+        self.assertTrue(self.send(browser, "invite_create", {"password":self.password},
+                                  [self.family.pk]).status_code == 200)
+
+    def test_demote_revokes_invites_and_protects_last_active_admin(self):
+        invite, token = self.issue()
+        args = [self.family.pk, self.membership.pk]
+        data = {"password": self.password, "role": "parent"}
+        self.send(self.client, "member_role", data, args)
+        self.membership.refresh_from_db()
+        self.assertTrue(self.membership.manage_members)
+        member = ParentMembership.objects.create(family=self.family, user=self.other, manage_members=True)
+        self.other.is_active = False
+        self.other.save(update_fields=["is_active"])
+        self.send(self.client, "member_role", data, args)
+        self.membership.refresh_from_db()
+        self.assertTrue(self.membership.manage_members)
+        self.other.is_active = True
+        self.other.save(update_fields=["is_active"])
+        self.send(self.client, "member_role", data, args)
+        self.membership.refresh_from_db()
+        self.assertFalse(self.membership.manage_members)
+        invite.refresh_from_db()
+        self.assertTrue(invite.revoked)
+        self.assertEqual(self.send(self.client, "member_role", {"password":self.password, "role":"administrator"},
+                                   args).status_code, 404)
+        self.assertTrue(ParentMembership.objects.filter(pk=member.pk, manage_members=True).exists())
+        self.assertEqual(ParentMembership.objects.filter(family=self.family).count(), 2)

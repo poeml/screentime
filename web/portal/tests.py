@@ -117,6 +117,58 @@ class ParentDashboardTests(TestCase):
         self.post_credit(self.child, op, 30)
         self.assertEqual(self.balance(), 900)
 
+    def test_booking_names_are_immutable_and_shared_with_family(self):
+        from .models import BookingActor
+        self.parent.first_name = "Alex"
+        self.parent.save(update_fields=["first_name"])
+        other = get_user_model().objects.create_user(username="second", first_name="Sam")
+        member = ParentMembership.objects.create(family=self.child.family, user=other, manage_members=False)
+        self.client.force_login(self.parent)
+        operation = uuid.uuid4()
+        self.action("+15", operation)
+        self.parent.first_name = "Renamed"
+        self.parent.save(update_fields=["first_name"])
+        self.action("+15", operation)
+        self.client.force_login(other)
+        self.action("-5")
+        self.action("pause")
+        self.action("resume")
+        self.assertEqual(BookingActor.objects.filter(child=self.child).count(), 4)
+        self.assertEqual(self.state()["left_seconds"], 600)
+        page = self.client.get(reverse("child_history", args=[self.child.pk]))
+        history = page.context["cards"][0]["state"]["entries"]
+        self.assertEqual({e["reason"]: e["parent_name"] for e in history},
+                         {"parent web grant": "Alex", "parent web debit": "Sam",
+                          "pause": "Sam", "resume": "Sam"})
+        self.assertContains(page, "Alex")
+        self.assertContains(page, "Sam")
+        member.delete()
+        self.assertEqual(self.client.get(reverse("child_history", args=[self.child.pk])).status_code, 404)
+        self.client.force_login(self.parent)
+        self.assertContains(self.client.get(reverse("history")), "Sam")
+
+    def test_unconfirmed_or_legacy_bookings_are_not_falsely_attributed(self):
+        from unittest.mock import patch
+        from .ledger import AuthorityUnavailable
+        from .models import BookingActor
+        self.client.force_login(self.parent)
+        op = uuid.uuid4()
+        with patch("portal.ledger.adjust", side_effect=AuthorityUnavailable("timeout")):
+            self.action("+5", op)
+        self.assertEqual(BookingActor.objects.count(), 1)
+        self.assertEqual(self.state()["entries"], [])
+        with Store(str(self.path)) as store:
+            store.credit("legacy", "one", 300, "parent web grant", "2026-12-08T12:00:00Z")
+        page = self.client.get(reverse("history"))
+        history = page.context["cards"][0]["state"]["entries"]
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["parent_name"], "")
+        self.action("+5", op)
+        page = self.client.get(reverse("history"))
+        history = page.context["cards"][0]["state"]["entries"]
+        self.assertEqual(len(history), 2)
+        self.assertEqual({e["parent_name"] for e in history}, {"", "parent"})
+
     def test_live_state_is_read_only_scoped_and_uncached(self):
         url = reverse("account_state", args=[self.child.pk])
         self.assertEqual(self.client.get(url).status_code, 302)

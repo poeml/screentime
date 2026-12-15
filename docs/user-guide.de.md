@@ -297,3 +297,22 @@ Abgelaufene oder beendete Anfragen müssen am Kinderrechner neu gestartet
 werden. Findet Setup eine alte Client-Konfiguration, kannst du sie nach
 Bestätigung sichern und den alten Dienst stoppen, ohne Zeitguthaben oder
 Linux-Konten zu löschen. Erst danach die neue Kopplung aktivieren.
+
+
+### Elternrollen und Buchungsverlauf (0.7.2-21)
+
+Unter **Meine Familie** können Familienadministratoren die Rolle eines
+Mitglieds nachträglich ändern. Dazu ist das eigene aktuelle Passwort nötig.
+Mindestens ein aktiver Familienadministrator muss erhalten bleiben.
+Offene Einladungen eines herabgestuften Administrators werden widerrufen.
+Die Rolle betrifft nur die Mitgliederverwaltung; alle Eltern und
+Betreuungspersonen behalten die gemeinsamen Rechte an Kindern, Zeitguthaben
+und Rechnern.
+
+Bei neuen Buchungen und Änderungen der Nutzungserlaubnis zeigt der Verlauf
+den Namen des verantwortlichen Elternkontos (vollständiger Name oder
+Benutzername). Der Name bleibt als Momentaufnahme erhalten, auch nach
+Namensänderung oder Austritt aus der Familie. Nur durch die Zeitautorität
+bestätigte Einträge werden angezeigt. Alte Buchungen ohne gespeicherten
+Namen und automatische Nutzungsbuchungen erhalten keine nachträglich
+geratene Zuordnung.
