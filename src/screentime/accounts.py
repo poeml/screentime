@@ -36,7 +36,14 @@ def ensure_child(store, child_id, name):
     return {"child_id": child_id}
 
 
-def snapshot(store, child_id, now, *, live=False):
+HISTORY_PAGE_SIZE = 50
+MAX_HISTORY_OFFSET = 1_000_000
+
+
+def snapshot(store, child_id, now, *, live=False, history_limit=10, history_offset=0):
+    if (type(history_limit) is not int or not 1 <= history_limit <= 100
+            or type(history_offset) is not int or not 0 <= history_offset <= MAX_HISTORY_OFFSET):
+        raise ValueError("Invalid history page")
     store._conn.execute("BEGIN")
     try:
         left = max(0, store.left(child_id, now))
@@ -48,21 +55,23 @@ def snapshot(store, child_id, now, *, live=False):
             "JOIN device_children dc ON dc.device_id = d.device_id "
             "WHERE dc.child_id = ? ORDER BY d.display_name", (child_id,)
         ).fetchall()
-        entries = store._conn.execute(
-            "SELECT entry_id AS operation_id, seconds, reason, recorded_at FROM ledger "
-            "WHERE child_id = ? ORDER BY julianday(recorded_at) DESC, rowid DESC LIMIT 10",
-            (child_id,)
-        ).fetchall()
-        events = store._conn.execute(
+        # Page the combined event stream at the authority, never load the
+        # whole ledger into a live PWA refresh. Stable tie-breaks are needed
+        # when several bookings share a timestamp.
+        rows = store._conn.execute(
+            "SELECT operation_id, seconds, reason, recorded_at FROM ("
+            "SELECT entry_id AS operation_id, seconds, reason, recorded_at, "
+            "0 AS source_order, rowid AS row_order FROM ledger WHERE child_id = ? "
+            "UNION ALL "
             "SELECT operation_id, 0 AS seconds, json_extract(result, '$.web_event') AS reason, "
-            "json_extract(result, '$.recorded_at') AS recorded_at FROM commands "
+            "json_extract(result, '$.recorded_at') AS recorded_at, "
+            "1 AS source_order, rowid AS row_order FROM commands "
             "WHERE json_extract(result, '$.child_id') = ? "
-            "AND json_extract(result, '$.web_event') IN ('pause', 'resume', 'unlimited', 'limited') "
-            "ORDER BY julianday(json_extract(result, '$.recorded_at')) DESC, rowid DESC LIMIT 10",
-            (child_id,)
+            "AND json_extract(result, '$.web_event') IN ('pause', 'resume', 'unlimited', 'limited')"
+            ") ORDER BY julianday(recorded_at) DESC, source_order, row_order DESC LIMIT ? OFFSET ?",
+            (child_id, child_id, history_limit + 1, history_offset)
         ).fetchall()
-        history = sorted([_event(row) for row in [*entries, *events]],
-                         key=lambda row: row["recorded_at"], reverse=True)[:10]
+        history = [_event(row) for row in rows[:history_limit]]
         refill = store._conn.execute("SELECT target_seconds FROM daily_refill WHERE child_id=?", (child_id,)).fetchone()
         downtime = store.downtime_settings(child_id)
         def hhmm(minutes):
@@ -91,6 +100,7 @@ def snapshot(store, child_id, now, *, live=False):
             "devices": [{"id": d["device_id"], "name": d["display_name"], "reserved": d["device_id"] in active}
                         for d in devices],
             "entries": history,
+            "history_has_more": len(rows) > history_limit,
         }
     finally:
         store._conn.execute("ROLLBACK")
