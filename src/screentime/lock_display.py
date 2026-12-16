@@ -18,6 +18,8 @@ def display_status(reason, eligible):
         return "eligible"
     if reason in (wire.NO_CREDIT, "no time left"):
         return "empty"
+    if reason == wire.DOWNTIME:
+        return "downtime"
     if reason in (wire.PAUSED, "parent changed screen time"):
         return "paused"
     if reason in (wire.PENDING, "waiting for usage settlement", "replacement grant not confirmed"):
