@@ -189,6 +189,7 @@ class LeaseKeeper:
         if self.store.pending_adjustment(child_id) or self.store.is_blocked(child_id):
             raise NotAuthorised(f"{child_id} is blocked or has a pending adjustment")
         now = self.clock.boottime()
+        self.store.refill_due(self.clock.realtime(), now)
         lease = self._open_lease(child_id, device_id, session)
 
         if lease is None:
@@ -414,6 +415,7 @@ class LeaseKeeper:
         results = []
         for lease in self.store.expired(self.clock.boottime()):
             results.append(self.give_up(lease.lease_id))
+        self.store.refill_due(self.clock.realtime(), self.clock.boottime())
         return results
 
     def recover(self) -> list[dict[str, Any]]:
