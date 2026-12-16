@@ -27,6 +27,24 @@ class ParentDashboardTests(TestCase):
         self.child = ChildAccount.objects.create(family=f1, name="First child", ledger_child_id="one")
         self.other = ChildAccount.objects.create(family=f2, name="Other child", ledger_child_id="two")
 
+    def test_daily_downtime_form_is_child_scoped_and_can_be_disabled(self):
+        self.client.force_login(self.parent)
+        def save(child, **fields):
+            return self.client.post(reverse("adjust", args=[child.pk]), {
+                "action": "downtime", "operation": uuid.uuid4(), **fields},
+                HTTP_X_ZEITFARM_FRAGMENT="1")
+        self.assertFalse(self.state()["downtime_enabled"])
+        self.assertEqual(save(self.other, enabled="on", start="22:00", end="08:00").status_code, 404)
+        self.assertFalse(save(self.child, enabled="on", start="22:00", end="22:00").json()["ok"])
+        self.assertTrue(save(self.child, enabled="on", start="22:00", end="08:00").json()["ok"])
+        self.assertEqual(self.state()["downtime_start"], "22:00")
+        self.assertEqual(self.state()["downtime_end"], "08:00")
+        self.assertContains(self.client.get(reverse("dashboard")), "22:00")
+        self.assertTrue(save(self.child).json()["ok"])
+        self.assertFalse(self.state()["downtime_enabled"])
+        with Store(str(self.path)) as store:
+            self.assertIsNone(store.downtime("two"))
+
     def test_history_identifies_accessible_child(self):
         from unittest.mock import patch
         from django.utils import timezone
