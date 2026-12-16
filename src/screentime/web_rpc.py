@@ -38,12 +38,16 @@ def dispatch(store, now, raw):
         return accounts.register_device(store, child, raw.get("device"), raw.get("name"), raw.get("principal"))
     if method == "revoke_device":
         return accounts.revoke_device(store, child, raw.get("device"), raw.get("principal"))
-    if method == "downtime":
+    if method in ("downtime", "downtime_config"):
         op = raw.get("operation")
         if not isinstance(op, str) or not op.startswith("web/") or len(op) > 200:
             raise ValueError("Invalid operation")
         if "start" not in raw or "end" not in raw:
             raise ValueError("Missing downtime boundaries")
+        if method == "downtime_config":
+            if type(raw.get("enabled")) is not bool:
+                raise ValueError("Invalid downtime enabled flag")
+            return store.set_downtime(op, child, raw["start"], raw["end"], enabled=raw["enabled"])
         return store.set_downtime(op, child, raw["start"], raw["end"])
     if method == "daily_refill":
         op = raw.get("operation")
