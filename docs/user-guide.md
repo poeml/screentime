@@ -79,7 +79,7 @@ Discard clears an unbooked draft. Reset requires confirmation and leaves
 history. Suspend usage preserves credit; adding credit does not resume a
 pause. Unlimited preserves paid credit, and suspension still wins. Use the
 same child for every computer: simultaneous sessions consume the shared
-budget. No nightly reset or automatic refill.
+budget. There is no nightly reset; automatic daily refill is optional.
 
 Changes that withdraw existing grants may be pending until devices return
 them or their deadlines expire. Offline devices cannot obtain new grants.
@@ -143,3 +143,18 @@ Upgrade the authority and web package together; the portal migration
 ### Daily refill
 
 In each child’s account overview, open Daily refill and enter a minimum balance in minutes. Enter 0 to disable it. The server tops up to this minimum once per calendar day (Europe/Berlin); higher balances are preserved. Missed days do not accumulate. When first enabled, the next server processing pass applies the refill if the day has not already been processed.
+
+### Daily downtime and history
+
+In the child’s account overview, enable Daily downtime and choose the start
+and end (Europe/Berlin), for example 22:00–08:00. Downtime takes precedence
+over unlimited use and does not consume credit. The client warns five and
+one minute before the start and locks at the start; after the end the child
+can use the computer again subject to the normal account rules. Disabling
+downtime preserves the configured times. Changing a schedule that would
+restrict an outstanding grant may require waiting for that grant to expire.
+Update server and clients together, and sign out and back in once to reload
+the GNOME extension.
+
+The full history for a child shows 20 events per page, with links to older
+and newer entries. The overall history preview remains at 10 per child.

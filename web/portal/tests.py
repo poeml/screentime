@@ -85,20 +85,21 @@ class ParentDashboardTests(TestCase):
     def test_child_history_has_pages_and_overview_remains_short(self):
         self.client.force_login(self.parent)
         with Store(str(self.path)) as store:
-            for i in range(65):
+            for i in range(35):
                 store.credit(f"booking/{i}", "one", 300, "test", "2026-12-01T10:00:00Z")
             store.credit("other", "two", 300, "other booking", "2026-12-01T10:00:00Z")
         url = reverse("child_history", args=[self.child.pk])
         first = self.client.get(url)
         second = self.client.get(url, {"page": 2})
         self.assertContains(first, "Older entries")
+        self.assertContains(first, "20 entries per page")
         self.assertContains(second, "Newer entries")
         self.assertNotContains(second, "Older entries")
         entries1 = first.context["cards"][0]["state"]["entries"]
         entries2 = second.context["cards"][0]["state"]["entries"]
-        self.assertEqual(len(entries1), 50)
+        self.assertEqual(len(entries1), 20)
         self.assertEqual(len(entries2), 15)
-        self.assertEqual(len({entry["operation_id"] for entry in entries1 + entries2}), 65)
+        self.assertEqual(len({entry["operation_id"] for entry in entries1 + entries2}), 35)
         self.assertNotContains(first, "other booking")
         self.assertNotContains(second, "other booking")
         overview = self.client.get(reverse("history"))

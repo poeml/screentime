@@ -36,7 +36,7 @@ def ensure_child(store, child_id, name):
     return {"child_id": child_id}
 
 
-HISTORY_PAGE_SIZE = 50
+HISTORY_PAGE_SIZE = 20
 MAX_HISTORY_OFFSET = 1_000_000
 
 

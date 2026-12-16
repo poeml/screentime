@@ -16,8 +16,8 @@ Selbstregistrierung gibt es nicht.
   vom verwalteten Kinderkonto bleiben.
 
 Zeitfarm ist ein Zeitguthaben, kein tägliches Limit. Ein Kind hat ein
-gemeinsames Guthaben für alle gekoppelten Rechner. Es startet bei null, lädt
-sich nicht automatisch auf und verfällt nicht um Mitternacht.
+gemeinsames Guthaben für alle gekoppelten Rechner. Es startet bei null und
+verfällt nicht um Mitternacht. Tägliches Auffüllen ist optional.
 
 ## 2. Zum ersten Mal anmelden
 
@@ -321,3 +321,19 @@ geratene Zuordnung.
 ### Tägliches Auffüllen
 
 In der Kontoübersicht kann pro Kind unter „Tägliches Auffüllen“ ein Mindestguthaben in Minuten eingestellt werden. 0 deaktiviert die Funktion. Der Server füllt einmal pro Kalendertag (Zeitzone Europe/Berlin) auf mindestens diesen Wert auf; höheres Guthaben bleibt erhalten. Bei einem Ausfall werden verpasste Tage nicht aufsummiert. Bei erstmaliger Aktivierung erfolgt die erste Auffüllung bei der nächsten serverseitigen Verarbeitung, sofern an diesem Tag noch keine Auffüllung erfolgt ist.
+
+### Tägliche Auszeit und Verlauf
+
+In der Kontoübersicht kann pro Kind die tägliche Auszeit aktiviert und ein
+Beginn sowie ein Ende gewählt werden (Europe/Berlin), z. B. 22:00–08:00 Uhr.
+Die Auszeit gilt auch bei unbegrenzter Nutzung und verbraucht kein Guthaben.
+Der Client warnt fünf und eine Minute vor Beginn und sperrt bei Beginn.
+Nach Ende gelten wieder die normalen Regeln des Zeitkontos. Beim Deaktivieren
+bleiben die eingestellten Uhrzeiten erhalten. Wird eine laufende Freigabe
+durch eine strengere Auszeit eingeschränkt, kann es nötig sein, ihren Ablauf
+abzuwarten. Server und Clients gemeinsam aktualisieren; danach einmal ab-
+und wieder anmelden, damit die GNOME-Erweiterung neu geladen wird.
+
+Der ausführliche Verlauf pro Kind zeigt 20 Ereignisse pro Seite. Ältere und
+neuere Einträge sind über die Blätternavigation erreichbar. Die gemeinsame
+Übersicht zeigt weiterhin 10 Ereignisse je Kind.

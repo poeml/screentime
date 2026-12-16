@@ -7,8 +7,9 @@ Deutsch | [English](README.md)
 Zeitfarm hilft Familien, Bildschirmzeit auf Debian-/GNOME-Rechnern zu
 verwalten. Eltern verwalten das Zeitkonto jedes Kindes in einem eigenen
 Webportal. Kinder verbrauchen ihr Guthaben geräteübergreifend. Es gibt
-weder einen täglichen Reset noch eine automatische Aufladung: Gutgeschriebene
-Zeit bleibt erhalten, bis sie verbraucht wird.
+keinen täglichen Reset: Nicht verbrauchtes Guthaben bleibt erhalten. Optional
+können Eltern pro Kind ein tägliches Mindestguthaben und eine tägliche Auszeit
+festlegen.
 
 > **Entwicklungsstand:** frühe Erprobung im Familienalltag, noch kein
 > produktionsreifes Kinderschutzsystem. Sperrverhalten und Zeitabrechnung

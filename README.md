@@ -6,8 +6,9 @@
 
 Zeitfarm helps families manage screen time across Debian/GNOME computers.
 Parents manage each child's time account in a dedicated web portal; children
-spend their credit across devices. No midnight reset, no automatic refill —
-what is granted stays until it is used.
+spend their credit across devices. There is no midnight reset: unused credit
+stays available. Parents can optionally configure a daily minimum balance
+and recurring downtime for each child.
 
 > **Development status:** early family testing, not a production-ready
 > parental-control product. Screen locking and accounting need further
