@@ -195,7 +195,7 @@ class LeaseKeeper:
         self.store.refill_due(wall, now)
         horizon = self.store.downtime_remaining(child_id, wall)
         if horizon is not None and horizon < 1:
-            return KeepAlive("lock", None, 0, now, 0.0, reason="paused")
+            return KeepAlive("lock", None, 0, now, 0.0, reason="downtime")
         limit = now + horizon if horizon is not None else None
         lease = self._open_lease(child_id, device_id, session)
 
@@ -225,7 +225,7 @@ class LeaseKeeper:
         block = lease.chunk_seconds or self.ttl
         if limit is not None and lease.deadline_boottime > limit + 1:
             # The authority clock moved forward after issuing the grant.
-            return KeepAlive("lock", None, 0, now, 0.0, reason="paused")
+            return KeepAlive("lock", None, 0, now, 0.0, reason="downtime")
         if remaining > block * self.renew_fraction:
             return KeepAlive(
                 action="continued",
@@ -234,7 +234,7 @@ class LeaseKeeper:
                 deadline_boottime=lease.deadline_boottime,
                 remaining_seconds=remaining,
                 chunk_seconds=block,
-                reason="paused" if limit is not None and limit - lease.deadline_boottime < 1 else None,
+                reason="downtime" if limit is not None and limit - lease.deadline_boottime < 1 else None,
             )
         return self._renew(lease, now, limit)
 
@@ -287,7 +287,7 @@ class LeaseKeeper:
             deadline_boottime=now + chunk,
             remaining_seconds=float(chunk),
             chunk_seconds=float(chunk),
-            reason="paused" if capped else None,
+            reason="downtime" if capped else None,
         )
 
     def _length_for(self, child_id: str) -> int:
@@ -344,7 +344,7 @@ class LeaseKeeper:
                 deadline_boottime=lease.deadline_boottime,
                 remaining_seconds=lease.deadline_boottime - now,
                 chunk_seconds=block,
-                reason="paused" if capped else None,
+                reason="downtime" if capped else None,
             )
         deadline = lease.deadline_boottime + chunk
         operation_id = f"{lease.lease_id}/renew/{deadline:.0f}"
@@ -371,7 +371,7 @@ class LeaseKeeper:
             deadline_boottime=deadline,
             remaining_seconds=deadline - now,
             chunk_seconds=float(block),
-            reason="paused" if capped else None,
+            reason="downtime" if capped else None,
         )
 
     # -- ending a session --------------------------------------------------
