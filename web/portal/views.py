@@ -2,6 +2,7 @@
 import logging
 import sqlite3
 import uuid
+from datetime import time
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -31,12 +32,22 @@ class DowntimeForm(forms.Form):
     enabled = forms.BooleanField(required=False)
     start = forms.TimeField(required=False, input_formats=["%H:%M"])
     end = forms.TimeField(required=False, input_formats=["%H:%M"])
+    start_hour = forms.IntegerField(required=False, min_value=0, max_value=23)
+    start_minute = forms.IntegerField(required=False, min_value=0, max_value=59)
+    end_hour = forms.IntegerField(required=False, min_value=0, max_value=23)
+    end_minute = forms.IntegerField(required=False, min_value=0, max_value=59)
 
     def clean(self):
         data = super().clean()
-        if data.get("enabled"):
-            start, end = data.get("start"), data.get("end")
-            if start is None or end is None or start == end:
+        for boundary in ("start", "end"):
+            hour, minute = data.get(boundary + "_hour"), data.get(boundary + "_minute")
+            if hour is not None or minute is not None:
+                if hour is None or minute is None:
+                    raise forms.ValidationError(_("Choose different start and end times."))
+                data[boundary] = time(hour, minute)
+        start, end = data.get("start"), data.get("end")
+        if data.get("enabled") or start is not None or end is not None:
+            if start is None or end is None or start == end or start.second or end.second or start.microsecond or end.microsecond:
                 raise forms.ValidationError(_("Choose different start and end times."))
         return data
 
@@ -100,8 +111,17 @@ def _card(child):
     last_correction = next((entry for entry in state.get("entries", [])
                             if entry["reason"] == "usage correction" and entry["seconds"] > 0),
                            None) if state else None
+    fields = []
+    if state is not None and "downtime_start" in state and "downtime_end" in state:
+        for name in ("start", "end"):
+            hour, minute = map(int, state["downtime_" + name].split(":"))
+            # A previously configured non-grid minute must remain selectable.
+            minutes = sorted(set(range(0, 60, 5)) | {minute})
+            fields.append({"name": name, "hour": hour, "minute": minute,
+                           "hours": [(n, f"{n:02d}") for n in range(24)],
+                           "minutes": [(n, f"{n:02d}") for n in minutes]})
     return {"child": child, "state": state, "operation": uuid.uuid4(),
-            "last_correction": last_correction}
+            "last_correction": last_correction, "downtime_fields": fields}
 
 
 def _cards(user):
@@ -262,9 +282,9 @@ def adjust(request, pk):
         op = f"web/{request.user.pk}/{child.pk}/{data['operation']}"
         def minute(value):
             return value.hour * 60 + value.minute
-        start, end = (minute(data["start"]), minute(data["end"])) if data["enabled"] else (None, None)
+        start, end = (minute(data["start"]), minute(data["end"])) if data["start"] is not None else (None, None)
         try:
-            ledger.set_downtime(child.ledger_child_id, op, start, end)
+            ledger.set_downtime(child.ledger_child_id, op, start, end, data["enabled"])
         except (StoreError, sqlite3.Error, OSError, ValueError):
             return _respond(request, child, _("Downtime change not confirmed. End outstanding permissions and check the settings before retrying."), False)
         return _respond(request, child, _("Change saved."), True)
