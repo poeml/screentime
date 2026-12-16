@@ -63,7 +63,9 @@ def snapshot(store, child_id, now, *, live=False):
         ).fetchall()
         history = sorted([_event(row) for row in [*entries, *events]],
                          key=lambda row: row["recorded_at"], reverse=True)[:10]
+        refill = store._conn.execute("SELECT target_seconds FROM daily_refill WHERE child_id=?", (child_id,)).fetchone()
         return {
+            "daily_refill_minutes": refill[0] // 60 if refill else 0,
             "left_seconds": left,
             # Relative durations only: the browser never compares its clock
             # to the authority clock. Stop each countdown at its own deadline.
