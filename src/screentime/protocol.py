@@ -39,6 +39,7 @@ again, because the old one may well have spent it.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from typing import Any, Protocol
 
 from .store import (
@@ -121,6 +122,7 @@ class KeepAlive:
     #: policy as it stands now -- a changed policy mid-session would leave
     #: client and server renewing on different schedules.
     chunk_seconds: float = 0.0
+    reason: str | None = None
 
     @property
     def should_lock(self) -> bool:
@@ -189,7 +191,12 @@ class LeaseKeeper:
         if self.store.pending_adjustment(child_id) or self.store.is_blocked(child_id):
             raise NotAuthorised(f"{child_id} is blocked or has a pending adjustment")
         now = self.clock.boottime()
-        self.store.refill_due(self.clock.realtime(), now)
+        wall = self.clock.realtime()
+        self.store.refill_due(wall, now)
+        horizon = self.store.downtime_remaining(child_id, wall)
+        if horizon is not None and horizon < 1:
+            return KeepAlive("lock", None, 0, now, 0.0, reason="paused")
+        limit = now + horizon if horizon is not None else None
         lease = self._open_lease(child_id, device_id, session)
 
         if lease is None:
@@ -201,6 +208,7 @@ class LeaseKeeper:
                 now,
                 self._length_for(child_id),
                 metered=metered,
+                limit=limit,
             )
 
         remaining = lease.deadline_boottime - now
@@ -215,6 +223,9 @@ class LeaseKeeper:
         # against different lengths leaves a band where the client asks and
         # the server answers "continued" forever.
         block = lease.chunk_seconds or self.ttl
+        if limit is not None and lease.deadline_boottime > limit + 1:
+            # The authority clock moved forward after issuing the grant.
+            return KeepAlive("lock", None, 0, now, 0.0, reason="paused")
         if remaining > block * self.renew_fraction:
             return KeepAlive(
                 action="continued",
@@ -223,8 +234,9 @@ class LeaseKeeper:
                 deadline_boottime=lease.deadline_boottime,
                 remaining_seconds=remaining,
                 chunk_seconds=block,
+                reason="paused" if limit is not None and limit - lease.deadline_boottime < 1 else None,
             )
-        return self._renew(lease, now)
+        return self._renew(lease, now, limit)
 
     def _grant(
         self,
@@ -235,11 +247,15 @@ class LeaseKeeper:
         now: float,
         length: int | None = None,
         metered: bool = False,
+        limit: float | None = None,
     ) -> KeepAlive:
         length = self.ttl if length is None else length
         if self.store.is_unlimited(child_id):
             length = min(length, 300)  # bound offline free permission independently of paid policy
         chunk = self._chunk(child_id, length)
+        capped = limit is not None and limit - now <= chunk
+        if limit is not None:
+            chunk = min(chunk, max(0, math.floor(limit - now)))
         if chunk == 0:
             return KeepAlive("lock", None, 0, now, 0.0)
 
@@ -271,6 +287,7 @@ class LeaseKeeper:
             deadline_boottime=now + chunk,
             remaining_seconds=float(chunk),
             chunk_seconds=float(chunk),
+            reason="paused" if capped else None,
         )
 
     def _length_for(self, child_id: str) -> int:
@@ -309,11 +326,14 @@ class LeaseKeeper:
             candidate = f"{base}~{suffix}"
             suffix += 1
 
-    def _renew(self, lease: Lease, now: float) -> KeepAlive:
+    def _renew(self, lease: Lease, now: float, limit: float | None = None) -> KeepAlive:
         # The lease's own length, not the current default: a grant that was two
         # hours long renews as two hours even if the policy changed meanwhile.
         block = lease.chunk_seconds or self.ttl
         chunk = self._chunk(lease.child_id, lease.chunk_seconds)
+        capped = limit is not None and limit - lease.deadline_boottime <= chunk
+        if limit is not None:
+            chunk = min(chunk, max(0, math.floor(limit - lease.deadline_boottime)))
         if chunk == 0:
             # Nothing left to authorise.  The current chunk runs out on its own;
             # saying lock now is what tells the client to warn and stand by.
@@ -324,6 +344,7 @@ class LeaseKeeper:
                 deadline_boottime=lease.deadline_boottime,
                 remaining_seconds=lease.deadline_boottime - now,
                 chunk_seconds=block,
+                reason="paused" if capped else None,
             )
         deadline = lease.deadline_boottime + chunk
         operation_id = f"{lease.lease_id}/renew/{deadline:.0f}"
@@ -350,6 +371,7 @@ class LeaseKeeper:
             deadline_boottime=deadline,
             remaining_seconds=deadline - now,
             chunk_seconds=float(block),
+            reason="paused" if capped else None,
         )
 
     # -- ending a session --------------------------------------------------
