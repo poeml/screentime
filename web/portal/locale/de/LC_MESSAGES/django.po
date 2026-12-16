@@ -898,3 +898,12 @@ msgstr "Diese Rolle betrifft nur die Mitgliederverwaltung. Zeitguthaben, Kinder 
 
 msgid "Every member can manage children, time credits and devices. Only family administrators can invite or remove other members and change their roles."
 msgstr "Alle Mitglieder können Kinder, Zeitguthaben und Rechner verwalten. Nur Familienadministratoren können weitere Mitglieder einladen, entfernen und deren Rollen ändern."
+
+msgid "Daily refill"
+msgstr "Tägliches Auffüllen"
+
+msgid "Daily minimum in minutes (0 disables)"
+msgstr "Tägliches Mindestguthaben in Minuten (0 deaktiviert)"
+
+msgid "Higher balances are preserved."
+msgstr "Höheres Guthaben bleibt erhalten."
