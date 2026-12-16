@@ -71,6 +71,24 @@ class MeterTest(unittest.TestCase):
         self.assertEqual(normal, [])
         self.assertEqual(len(urgent), 1)
 
+    def test_downtime_denial_has_specific_notice_and_preserves_credit(self):
+        self.m.dry_run = False
+        normal, denied = [], []
+        self.m.notification = lambda title, body: normal.append(body)
+        self.m.denial_notification = lambda title, body: denied.append(body)
+        self.session()
+        op = self.link.last("hello")["id"]
+        self.m.receive(wire.topic_down("ada", "pc"), wire.encode(dict(
+            lease(op=op, remaining=30, granted=30, available=7200),
+            reason=wire.DOWNTIME)))
+        self.assertEqual(normal, [])
+        self.m.step()
+        self.clock.advance(30)
+        self.m.step()
+        self.assertEqual(self.denials, [("3", wire.DOWNTIME)])
+        self.assertEqual(self.m.denial_reason, wire.DOWNTIME)
+        self.assertIn("remaining screen time is preserved", denied[0])
+
     def test_real_denial_survives_lock_unlock_and_offline_attempts(self):
         self.m.dry_run = False
         notices = []
@@ -320,6 +338,35 @@ class PersistentLinkTest(unittest.TestCase):
 
 
 class WarningUrgencyTest(unittest.TestCase):
+    def test_downtime_warns_before_lock_even_in_unlimited_mode_with_credit(self):
+        from screentime.client import Client
+        from screentime.client_runtime import denial_message
+        for unlimited in (False, True):
+            with self.subTest(unlimited=unlimited):
+                normal, urgent, locks = [], [], []
+                clock = FakeClock()
+                link = FakeLink(fail=True)
+                client = Client("ada", "pc", "3", link, clock,
+                                lock=locks.append,
+                                notify=lambda *args: normal.append(args),
+                                notify_urgent=lambda *args: urgent.append(args))
+                client.on_lease(dict(lease(remaining=300, granted=300, available=7200),
+                                     reason=wire.DOWNTIME, unlimited=unlimited))
+                client.tick()
+                client.tick()
+                self.assertEqual(len(normal), 1)
+                self.assertIn("daily downtime begins in 5 minutes", normal[0][1])
+                clock.advance(240)
+                client.tick()
+                client.tick()
+                self.assertEqual(len(urgent), 1)
+                self.assertIn("daily downtime begins in 1 minute", urgent[0][1])
+                self.assertEqual(locks, [])
+                clock.advance(60)
+                client.tick()
+                self.assertEqual(locks, [wire.DOWNTIME])
+                self.assertIn("downtime has started", denial_message(locks[0]))
+
     def test_only_final_warning_is_urgent(self):
         from screentime.client import Client
         normal, urgent = [], []
