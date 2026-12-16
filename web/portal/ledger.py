@@ -79,3 +79,10 @@ def set_daily_refill(child_id, operation_id, minutes):
         return _call("daily_refill", child_id, operation=operation_id, minutes=minutes)
     with open_ledger() as store:
         return store.set_daily_refill(operation_id, child_id, minutes * 60)
+
+
+def set_downtime(child_id, operation_id, start, end):
+    if settings.SCREENTIME_AUTHORITY == "mqtt":
+        return _call("downtime", child_id, operation=operation_id, start=start, end=end)
+    with open_ledger() as store:
+        return store.set_downtime(operation_id, child_id, start, end)
