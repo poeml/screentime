@@ -85,3 +85,41 @@ def test_unlimited_cannot_bypass_downtime(setup):
     clock.wall = "2026-12-16T21:00:00Z"
     assert keeper.keep_alive("night", "ada", "laptop", "s2").should_lock
     assert store.balance("ada").available == 3600
+
+
+def test_disable_remembers_boundaries_and_disables_enforcement(setup):
+    store, clock, keeper = setup
+    store.set_downtime("schedule", "ada", 1317, 485)
+    store.set_downtime("off", "ada", None, None)
+    assert store.downtime("ada") is None
+    assert tuple(store.downtime_settings("ada")) == (1317, 485, "Europe/Berlin", 0)
+    assert store.downtime_remaining("ada", "2026-12-16T22:00:00Z") is None
+    store.set_downtime("draft", "ada", 1325, 490, enabled=False)
+    assert tuple(store.downtime_settings("ada")) == (1325, 490, "Europe/Berlin", 0)
+    store.set_downtime("on", "ada", 1325, 490, enabled=True)
+    assert store.downtime_remaining("ada", "2026-12-16T22:00:00Z") == 0
+
+
+def test_reenabling_downtime_with_live_lease_is_refused(setup):
+    store, clock, keeper = setup
+    store.set_downtime("draft", "ada", 1320, 480, enabled=False)
+    keeper.keep_alive("grant", "ada", "laptop", "s1")
+    with pytest.raises(LeaseConflict):
+        store.set_downtime("on", "ada", 1320, 480, enabled=True)
+    assert store.downtime("ada") is None
+
+
+def test_schema_10_migration_preserves_active_schedule(tmp_path):
+    path = str(tmp_path / "ledger.db")
+    with Store(path) as store:
+        store.migrate()
+        store.add_child("child", "ada", "Ada")
+        store.set_downtime("schedule", "ada", 1323, 480)
+        store._conn.execute("ALTER TABLE downtime DROP COLUMN enabled")
+        store._conn.execute("PRAGMA user_version=10")
+    with Store(path) as store:
+        assert store.migrate() == 11
+        assert tuple(store.downtime_settings("ada")) == (1323, 480, "Europe/Berlin", 1)
+        store.set_downtime("off", "ada", None, None)
+    with Store(path) as store:
+        assert tuple(store.downtime_settings("ada")) == (1323, 480, "Europe/Berlin", 0)
