@@ -949,3 +949,21 @@ msgstr "Startminute"
 
 msgid "End minute"
 msgstr "Endminute"
+
+msgid "Full history"
+msgstr "Vollständiger Verlauf"
+
+msgid "History pages"
+msgstr "Verlaufsseiten"
+
+msgid "Newer entries"
+msgstr "Neuere Einträge"
+
+msgid "Older entries"
+msgstr "Ältere Einträge"
+
+msgid "Page %(page)s"
+msgstr "Seite %(page)s"
+
+msgid "%(count)s entries per page. Open reservations are not yet bookings."
+msgstr "%(count)s Einträge pro Seite. Offene Reservierungen sind noch keine Buchungen."
