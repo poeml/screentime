@@ -907,3 +907,30 @@ msgstr "Tägliches Mindestguthaben in Minuten (0 deaktiviert)"
 
 msgid "Higher balances are preserved."
 msgstr "Höheres Guthaben bleibt erhalten."
+
+msgid "Daily downtime"
+msgstr "Tägliche Auszeit"
+
+msgid "Enable daily downtime"
+msgstr "Tägliche Auszeit aktivieren"
+
+msgid "Start"
+msgstr "Beginn"
+
+msgid "End"
+msgstr "Ende"
+
+msgid "Downtime active"
+msgstr "Auszeit aktiv"
+
+msgid "Choose different start and end times."
+msgstr "Bitte unterschiedliche Start- und Endzeiten wählen."
+
+msgid "Downtime change not confirmed. End outstanding permissions and check the settings before retrying."
+msgstr "Änderung der Auszeit nicht bestätigt. Laufende Freigaben beenden und die Einstellungen vor einem erneuten Versuch prüfen."
+
+msgid "Times apply daily in Europe/Berlin, even in unlimited mode. Remaining credit is preserved."
+msgstr "Die Zeiten gelten täglich in der Zeitzone Europe/Berlin, auch bei unbegrenzter Nutzung. Restguthaben bleibt erhalten."
+
+msgid "End outstanding permissions before enabling or changing downtime."
+msgstr "Laufende Freigaben vor dem Aktivieren oder Ändern der Auszeit beenden."
