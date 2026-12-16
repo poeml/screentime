@@ -506,7 +506,7 @@ class Client:
             self._fired.difference_update([mark for mark in self._fired if mark < total])
         self.no_more_time = action == wire.LOCK
         reason = message.get("reason")
-        self.expiry_reason = (reason if self.no_more_time and isinstance(reason, str)
+        self.expiry_reason = (reason if (self.no_more_time or reason == wire.PAUSED) and isinstance(reason, str)
                               and reason in wire.DENIAL_REASONS else "grant expired")
         self._last_reply_id = reply_id if isinstance(reply_id, str) else None
         if action == wire.LOCK:
