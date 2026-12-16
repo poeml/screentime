@@ -44,7 +44,7 @@ def test_cap_and_deny_and_resume(setup):
     store.set_downtime("schedule", "ada", 1320, 480)
     lease = keeper.keep_alive("grant", "ada", "laptop", "s1")
     assert lease.reserved_seconds == 30
-    assert lease.reason == "paused"
+    assert lease.reason == "downtime"
     clock.advance(30)
     clock.wall = "2026-12-16T21:00:00Z"
     keeper.sweep()
@@ -65,7 +65,7 @@ def test_renewal_caps_at_start(setup):
     second = keeper.keep_alive("renew", "ada", "laptop", "s1")
     assert second.deadline_boottime == first.deadline_boottime + 60
     assert second.reserved_seconds == 360
-    assert second.reason == "paused"
+    assert second.reason == "downtime"
 
 
 def test_cannot_change_existing_offline_permission(setup):
