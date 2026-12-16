@@ -95,12 +95,21 @@
   {% endif %}
   {% if card.state.downtime_enabled != None %}
   <details>
-    <summary>{% trans "Daily downtime" %}{% if card.state.downtime_enabled %} · {{ card.state.downtime_start }}–{{ card.state.downtime_end }}{% endif %}</summary>
+    <summary>{% trans "Daily downtime" %} · {{ card.state.downtime_start }}–{{ card.state.downtime_end }}{% if not card.state.downtime_enabled %} · {% trans "Disabled" %}{% endif %}</summary>
     <form method="post" action="{% url 'adjust' card.child.pk %}">
       {% csrf_token %}<input type="hidden" name="operation" value="{{ card.operation }}">
       <label><input type="checkbox" name="enabled"{% if card.state.downtime_enabled %} checked{% endif %}> {% trans "Enable daily downtime" %}</label>
-      <label>{% trans "Start" %} <input type="time" name="start" value="{{ card.state.downtime_start }}" step="60"></label>
-      <label>{% trans "End" %} <input type="time" name="end" value="{{ card.state.downtime_end }}" step="60"></label>
+      {% for field in card.downtime_fields %}
+      <div class="downtime-time" role="group" aria-label="{% if field.name == 'start' %}{% trans 'Start' %}{% else %}{% trans 'End' %}{% endif %}">
+        {% if field.name == 'start' %}{% trans "Start" %}{% else %}{% trans "End" %}{% endif %}
+        <select name="{{ field.name }}_hour" aria-label="{% if field.name == 'start' %}{% trans 'Start hour' %}{% else %}{% trans 'End hour' %}{% endif %}" required>
+          {% for number, label in field.hours %}<option value="{{ number|unlocalize }}"{% if number == field.hour %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select> :
+        <select name="{{ field.name }}_minute" aria-label="{% if field.name == 'start' %}{% trans 'Start minute' %}{% else %}{% trans 'End minute' %}{% endif %}" required>
+          {% for number, label in field.minutes %}<option value="{{ number|unlocalize }}"{% if number == field.minute %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      {% endfor %}
       <p>{% trans "Times apply daily in Europe/Berlin, even in unlimited mode. Remaining credit is preserved." %}</p>
       {% if card.state.has_open_leases %}<p>{% trans "End outstanding permissions before enabling or changing downtime." %}</p>{% endif %}
       <button name="action" value="downtime">{% trans "Save" %}</button>
