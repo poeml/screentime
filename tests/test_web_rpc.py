@@ -54,6 +54,32 @@ class WebRPCTest(unittest.TestCase):
         self.assertFalse(state["downtime_enabled"])
         self.assertEqual((state["downtime_start"], state["downtime_end"]), ("22:05", "08:10"))
 
+    def test_history_pages_mix_bookings_and_control_events(self):
+        self.request("ensure", name="One")
+        self.request("ensure", child="two", name="Two")
+        for i in range(75):
+            self.store.credit(f"booking/{i}", "one", 300, "test",
+                              "2026-12-01T10:00:00Z")
+        self.store.credit("other", "two", 300, "test", "2026-12-01T10:00:00Z")
+        self.request("adjust", operation="web/test/pause-history", action="pause")
+        self.request("adjust", operation="web/test/resume-history", action="resume")
+        short = self.request("snapshot")["data"]
+        first = self.request("history_snapshot", offset=0)["data"]
+        second = self.request("history_snapshot", offset=50)["data"]
+        self.assertEqual(len(short["entries"]), 10)
+        self.assertEqual(len(first["entries"]), 50)
+        self.assertEqual(len(second["entries"]), 27)
+        self.assertTrue(first["history_has_more"])
+        self.assertFalse(second["history_has_more"])
+        ids = [row["operation_id"] for row in first["entries"] + second["entries"]]
+        self.assertEqual(len(set(ids)), 77)
+        self.assertNotIn("other", ids)
+        self.assertIn("web/test/pause-history", ids)
+        self.assertIn("web/test/resume-history", ids)
+        self.assertEqual(short["entries"], first["entries"][:10])
+        for offset in (-1, None, "50", True, 1000001):
+            self.assertFalse(self.request("history_snapshot", offset=offset)["ok"])
+
     def test_provision_and_retry(self):
         self.assertTrue(self.request("ensure", name="One")["ok"])
         self.assertTrue(self.request("adjust", operation="web/test/1", action="+15")["ok"])
