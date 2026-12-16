@@ -245,9 +245,9 @@ class Server:
             available_s=float(self.store.balance(child_id).available),
             metered=bool(answer.lease_id and self.store.is_metered(answer.lease_id)),
             unlimited=bool(answer.lease_id and self.store.lease(answer.lease_id).free_usage),
-            **({"reason": (wire.TIME_UP if answer.lease_id and answer.remaining_seconds > 0
+            **({"reason": answer.reason or (wire.TIME_UP if answer.lease_id and answer.remaining_seconds > 0
                             else self._access_reason(child_id, device_id) or wire.NO_GRANT)}
-               if answer.action == wire.LOCK else {}),
+               if answer.reason or answer.action == wire.LOCK else {}),
         )
         self.broker.publish(wire.topic_down(child_id, device_id), wire.encode(reply))
         self._publish_state(child_id)
@@ -266,6 +266,9 @@ class Server:
             return wire.PAUSED
         if self.store.pending_adjustment(child_id):
             return wire.PENDING
+        horizon = self.store.downtime_remaining(child_id, self.clock.realtime())
+        if horizon is not None and horizon < 1:
+            return wire.PAUSED
         if any(lease.device_id == device_id for lease in self.store.open_leases(child_id)):
             return wire.NO_GRANT
         if not self.store.is_unlimited(child_id) and self.store.balance(child_id).available <= 0:
