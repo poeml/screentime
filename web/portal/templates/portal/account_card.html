@@ -80,6 +80,19 @@
   </form>
   {% if card.state.pending_action == "unlimited" or card.state.pending_action == "limited" %}<p class="muted" role="status">{% trans "Changing usage mode. Waiting for outstanding permissions to end." %}</p>{% endif %}
   {% endif %}
+  {% if card.state.daily_refill_minutes != None %}
+  <details>
+    <summary>{% trans "Daily refill" %}</summary>
+    <form method="post" action="{% url 'adjust' card.child.pk %}">
+      {% csrf_token %}<input type="hidden" name="operation" value="{{ card.operation }}">
+      <label>{% trans "Daily minimum in minutes (0 disables)" %}
+        <input type="number" name="refill_minutes" min="0" max="1440" step="1" required value="{{ card.state.daily_refill_minutes|unlocalize }}">
+      </label>
+      <p>{% trans "Higher balances are preserved." %}</p>
+      <button name="action" value="refill">{% trans "Save" %}</button>
+    </form>
+  </details>
+  {% endif %}
   <p class="account-history"><a href="{% url 'child_history' card.child.pk %}">{% trans "Time account history" %}</a></p>
   {% if card.state.pending_action %}
   <p class="pending-adjustment" role="status">{% if card.state.pending_action == "pause" %}{% trans "Suspension requested. Waiting for outstanding reservations to end." %}{% else %}{% trans "Change requested. Waiting for outstanding reservations to end." %}{% endif %} {% trans "Offline devices may continue until their existing deadline." %}</p>
