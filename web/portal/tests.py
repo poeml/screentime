@@ -45,6 +45,33 @@ class ParentDashboardTests(TestCase):
         with Store(str(self.path)) as store:
             self.assertIsNone(store.downtime("two"))
 
+    def test_downtime_picker_and_disabled_schedule_persist(self):
+        self.client.force_login(self.parent)
+        def save(**fields):
+            return self.client.post(reverse("adjust", args=[self.child.pk]), {
+                "action": "downtime", "operation": uuid.uuid4(), **fields},
+                HTTP_X_ZEITFARM_FRAGMENT="1")
+        # A legacy, non-grid setting must not silently round.
+        self.assertTrue(save(enabled="on", start="21:03", end="07:10").json()["ok"])
+        response = self.client.get(reverse("dashboard"))
+        fields = response.context["cards"][0]["downtime_fields"]
+        self.assertEqual([n for n, _ in fields[0]["minutes"]], [0, 3, *range(5, 60, 5)])
+        self.assertEqual([n for n, _ in fields[1]["minutes"]], list(range(0, 60, 5)))
+        self.assertContains(response, 'name="start_minute"')
+        self.assertContains(response, 'value="3" selected')
+        self.assertTrue(save(start_hour=21, start_minute=3, end_hour=7, end_minute=10).json()["ok"])
+        state = self.state()
+        self.assertFalse(state["downtime_enabled"])
+        self.assertEqual((state["downtime_start"], state["downtime_end"]), ("21:03", "07:10"))
+        self.assertTrue(save(start_hour=21, start_minute=5, end_hour=7, end_minute=15).json()["ok"])
+        self.assertTrue(save(enabled="on", start_hour=21, start_minute=5,
+                             end_hour=7, end_minute=15).json()["ok"])
+        state = self.state()
+        self.assertTrue(state["downtime_enabled"])
+        self.assertEqual((state["downtime_start"], state["downtime_end"]), ("21:05", "07:15"))
+        self.assertFalse(save(enabled="on", start_hour=24, start_minute=5,
+                              end_hour=7, end_minute=15).json()["ok"])
+
     def test_history_identifies_accessible_child(self):
         from unittest.mock import patch
         from django.utils import timezone
