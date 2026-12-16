@@ -30,6 +30,10 @@ def dispatch(store, now, raw):
     method = raw.get("method")
     if method == "snapshot":
         return accounts.snapshot(store, child, now, live=True)
+    if method == "history_snapshot":
+        return accounts.snapshot(store, child, now, live=True,
+                                 history_limit=accounts.HISTORY_PAGE_SIZE,
+                                 history_offset=raw.get("offset"))
     if method == "retire_child":
         return accounts.retire_child(store, child)
     if method == "ensure":
