@@ -13,7 +13,7 @@ from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from screentime.store import StoreError
-from screentime.accounts import booking_minutes, MAX_BOOKING_MINUTES
+from screentime.accounts import booking_minutes, MAX_BOOKING_MINUTES, HISTORY_PAGE_SIZE, MAX_HISTORY_OFFSET
 from . import ledger
 from .models import BookingActor, ChildAccount, ParentPreference
 
@@ -98,9 +98,10 @@ def _attribute_history(child, state):
         entry["parent_name"] = names.get(entry.get("operation_id"), "")
 
 
-def _card(child):
+def _card(child, *, history_offset=None):
     try:
-        state = ledger.snapshot(child.ledger_child_id)
+        state = (ledger.snapshot(child.ledger_child_id) if history_offset is None
+                 else ledger.snapshot(child.ledger_child_id, history_offset=history_offset))
     except (StoreError, sqlite3.Error, OSError, ValueError):
         log.exception("Unable to read ledger account %s", child.pk)
         state = None
@@ -174,10 +175,23 @@ def dashboard(request, section="overview"):
 @login_required
 @require_GET
 def child_history(request, pk):
-    """Show only the selected child's recent entries, scoped to the parent."""
+    """Page the selected child's entries, scoped to the parent."""
     child = get_object_or_404(accessible_children(request.user).select_related("family"), pk=pk)
+    from django.http import Http404
+    try:
+        page = int(request.GET.get("page", "1"))
+    except (ValueError, TypeError):
+        raise Http404
+    offset = (page - 1) * HISTORY_PAGE_SIZE
+    if not 0 <= offset <= MAX_HISTORY_OFFSET:
+        raise Http404
+    card = _card(child, history_offset=offset)
+    has_more = bool(card["state"] and card["state"].get("history_has_more"))
     return render(request, "portal/dashboard.html", {
-        "cards": [_card(child)], "section": "history", "history_child": child,
+        "cards": [card], "section": "history", "history_child": child,
+        "history_page": page, "history_page_size": HISTORY_PAGE_SIZE,
+        "history_previous": page - 1 if page > 1 else None,
+        "history_next": page + 1 if has_more and offset + HISTORY_PAGE_SIZE <= MAX_HISTORY_OFFSET else None,
     })
 
 
