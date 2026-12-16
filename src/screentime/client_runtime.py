@@ -40,6 +40,8 @@ def denial_message(reason, translations=None):
         return _("Your screen time on this computer is up. Please ask a parent if you need more time.")
     if reason in ("authorisation unavailable", "no answer to the first hello in 30s", "grant expired"):
         return _("Zeitfarm cannot confirm more screen time right now. Please try again or ask a parent.")
+    if reason == wire.DOWNTIME:
+        return _("Your daily downtime has started. Your remaining screen time is preserved.")
     if reason in (wire.PAUSED, "parent changed screen time"):
         return _("Your screen time is paused. Your family can enable it again.")
     if reason in (wire.PENDING, "waiting for usage settlement", "replacement grant not confirmed"):
@@ -197,7 +199,7 @@ class Meter:
             reason = message.get("reason")
             if isinstance(reason, str) and reason in wire.DENIAL_REASONS:
                 self.denial_reason = reason
-                if self.session is None and reason in (wire.NO_CREDIT, wire.PAUSED):
+                if self.session is None and reason in (wire.NO_CREDIT, wire.PAUSED, wire.DOWNTIME):
                     # Only slow down confirmed negative answers on an idle
                     # desktop. Missing answers, positive hints, pending
                     # settlement and active sessions retain the fast checks.
@@ -233,7 +235,8 @@ class Meter:
             if (self.session is not None and
                     (self.denial_reason is not None or now - self.usage_wait_since >= limit)
                     and (self.denied != self.session or now >= self.relock_at)):
-                self._deny(self.session, "waiting for usage settlement")
+                self._deny(self.session, wire.DOWNTIME if self.denial_reason == wire.DOWNTIME
+                           else "waiting for usage settlement")
             return
         if self.client is not None and self.client.locked:
             self.close()
@@ -281,7 +284,8 @@ class Meter:
             left = self.client.remaining()
             if left > 10:
                 self.final_notice_lease = None
-            elif 0 < left <= 10 and self.final_notice_lease != self.client.lease_id:
+            elif (0 < left <= 10 and self.final_notice_lease != self.client.lease_id
+                  and self.client.expiry_reason != wire.DOWNTIME):
                 self.final_notice_lease = self.client.lease_id
                 body = ("Your screen time is almost up. The screen will lock shortly."
                         if self.client.no_more_time else
@@ -350,6 +354,9 @@ class Meter:
                 and self.client.remaining() > 0):
             return
         self.entry_notice_pending = False
+        # The upcoming downtime warning takes priority over a welcome.
+        if self.client.expiry_reason == wire.DOWNTIME and self.client.remaining() <= 300:
+            return
         if self.client.unlimited:
             self.notification("Zeitfarm", self.translations.gettext("Screen time is currently unlimited."))
             return
