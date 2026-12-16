@@ -40,7 +40,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from typing import Any, Callable, Iterable
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 # Lease states.  A lease is ``open`` while its seconds are reserved, and
 # ``settled`` once the consumed amount has been booked.  There is no
@@ -184,6 +184,11 @@ MIGRATIONS: list[str] = [
         timezone TEXT NOT NULL,
         CHECK (start_minute <> end_minute)
     );
+    """,
+    # 11: disabled schedules retain their settings; existing rows are active.
+    """
+    ALTER TABLE downtime ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1
+        CHECK (enabled IN (0, 1));
     """
 ]
 
@@ -572,16 +577,28 @@ class Store:
 
     # -- leases ------------------------------------------------------------
 
-    def downtime(self, child_id: str):
+    def downtime_settings(self, child_id: str):
         return self._conn.execute(
-            "SELECT start_minute,end_minute,timezone FROM downtime WHERE child_id=?",
+            "SELECT start_minute,end_minute,timezone,enabled FROM downtime WHERE child_id=?",
+            (child_id,)).fetchone()
+
+    def downtime(self, child_id: str):
+        """Only active schedules affect permissions."""
+        return self._conn.execute(
+            "SELECT start_minute,end_minute,timezone FROM downtime WHERE child_id=? AND enabled=1",
             (child_id,)).fetchone()
 
     def set_downtime(self, operation_id: str, child_id: str,
                      start: int | None, end: int | None,
-                     timezone: str = "Europe/Berlin") -> dict:
+                     timezone: str = "Europe/Berlin", *,
+                     enabled: bool | None = None) -> dict:
         from .downtime import validate
         validate(start, end, timezone)
+        if enabled is not None and type(enabled) is not bool:
+            raise ValueError("Invalid downtime enabled flag")
+        active = start is not None if enabled is None else enabled
+        if active and start is None:
+            raise ValueError("Enabled downtime requires boundaries")
         def body():
             self._require_child(child_id)
             if self.is_retired(child_id):
@@ -589,21 +606,24 @@ class Store:
             # An offline device already possesses the old permission. Do
             # not claim a new, stricter schedule is active until it is gone.
             # Disabling an existing schedule never extends a granted lease.
-            if start is not None and self.open_leases(child_id):
+            if active and self.open_leases(child_id):
                 old = self.downtime(child_id)
                 if old is None or tuple(old) != (start, end, timezone):
                     raise LeaseConflict("End outstanding permissions before changing downtime")
             if start is None:
-                self._conn.execute("DELETE FROM downtime WHERE child_id=?", (child_id,))
+                self._conn.execute("UPDATE downtime SET enabled=0 WHERE child_id=?", (child_id,))
             else:
                 self._conn.execute(
-                    "INSERT INTO downtime VALUES (?,?,?,?) ON CONFLICT(child_id) "
+                    "INSERT INTO downtime(child_id,start_minute,end_minute,timezone,enabled) "
+                    "VALUES (?,?,?,?,?) ON CONFLICT(child_id) "
                     "DO UPDATE SET start_minute=excluded.start_minute,"
-                    "end_minute=excluded.end_minute,timezone=excluded.timezone",
-                    (child_id, start, end, timezone))
+                    "end_minute=excluded.end_minute,timezone=excluded.timezone,enabled=excluded.enabled",
+                    (child_id, start, end, timezone, int(active)))
             return {"child_id": child_id, "start": start, "end": end}
-        return self._mutate(operation_id, {"downtime": child_id,
-                            "start": start, "end": end, "timezone": timezone}, body)
+        args = {"downtime": child_id, "start": start, "end": end, "timezone": timezone}
+        if enabled is not None:
+            args["enabled"] = enabled
+        return self._mutate(operation_id, args, body)
 
     def downtime_remaining(self, child_id: str, recorded_at: str) -> float | None:
         from .downtime import seconds_until_downtime
