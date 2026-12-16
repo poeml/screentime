@@ -36,9 +36,11 @@ from __future__ import annotations
 import json
 import sqlite3
 from dataclasses import dataclass
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from typing import Any, Callable, Iterable
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 # Lease states.  A lease is ``open`` while its seconds are reserved, and
 # ``settled`` once the consumed amount has been booked.  There is no
@@ -163,6 +165,16 @@ MIGRATIONS: list[str] = [
     # 8: retired identities must never receive new grants.
     """
     ALTER TABLE children ADD COLUMN retired INTEGER NOT NULL DEFAULT 0 CHECK (retired IN (0,1));
+    """
+    ,
+    # 9: optional daily minimum, with a durable local-day watermark.
+    """
+    CREATE TABLE daily_refill (
+        child_id TEXT PRIMARY KEY REFERENCES children ON DELETE CASCADE,
+        target_seconds INTEGER NOT NULL CHECK (target_seconds >= 0),
+        timezone TEXT NOT NULL,
+        last_day TEXT
+    );
     """
 ]
 
@@ -498,6 +510,56 @@ class Store:
             "SELECT chunk_seconds FROM policy WHERE child_id = ?", (child_id,)
         ).fetchone()
         return int(row["chunk_seconds"]) if row is not None else default
+
+    def set_daily_refill(self, operation_id: str, child_id: str,
+                         target_seconds: int, timezone: str = "Europe/Berlin") -> dict:
+        """Zero disables refill; changes preserve the last processed day."""
+        if type(target_seconds) is not int or target_seconds < 0:
+            raise StoreError("Invalid daily refill target")
+        ZoneInfo(timezone)
+        def body():
+            self._require_child(child_id)
+            # Retain the watermark even when disabled, preventing a second
+            # refill on the same day after re-enabling.
+            self._conn.execute(
+                "INSERT INTO daily_refill(child_id,target_seconds,timezone) VALUES (?,?,?) "
+                "ON CONFLICT(child_id) DO UPDATE SET target_seconds=excluded.target_seconds,"
+                "timezone=excluded.timezone",
+                (child_id, target_seconds, timezone))
+            return {"child_id": child_id, "target_seconds": target_seconds,
+                    "timezone": timezone}
+        return self._mutate(operation_id, {"daily_refill": child_id,
+                            "target": target_seconds, "timezone": timezone}, body)
+
+    def refill_due(self, recorded_at: str, now_boottime: float) -> None:
+        """Top up once per local day; missed days do not accumulate."""
+        instant = datetime.fromisoformat(recorded_at.replace("Z", "+00:00"))
+        if instant.tzinfo is None:
+            raise StoreError("Daily refill requires an offset-aware clock")
+        self._begin()
+        try:
+            rows = self._conn.execute(
+                "SELECT r.* FROM daily_refill r JOIN children c USING(child_id) "
+                "WHERE r.target_seconds > 0 AND c.retired = 0").fetchall()
+            for row in rows:
+                child = row["child_id"]
+                day = instant.astimezone(ZoneInfo(row["timezone"])).date().isoformat()
+                if row["last_day"] is not None and day <= row["last_day"]:
+                    continue
+                if self.pending_adjustment(child):
+                    continue
+                # Count the remaining portion of open grants as existing
+                # credit, rather than treating reserved time as already spent.
+                seconds = max(0, row["target_seconds"] - self.left(child, now_boottime))
+                if seconds:
+                    self._append_ledger(f"daily-refill/{child}/{day}", child,
+                                        seconds, "daily refill", recorded_at, None)
+                self._conn.execute("UPDATE daily_refill SET last_day=? WHERE child_id=?",
+                                   (day, child))
+            self._conn.execute("COMMIT")
+        except BaseException:
+            self._conn.execute("ROLLBACK")
+            raise
 
     # -- leases ------------------------------------------------------------
 
