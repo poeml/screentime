@@ -38,6 +38,12 @@ def dispatch(store, now, raw):
         return accounts.register_device(store, child, raw.get("device"), raw.get("name"), raw.get("principal"))
     if method == "revoke_device":
         return accounts.revoke_device(store, child, raw.get("device"), raw.get("principal"))
+    if method == "daily_refill":
+        op = raw.get("operation")
+        minutes = raw.get("minutes")
+        if not isinstance(op, str) or not op.startswith("web/") or len(op) > 200 or type(minutes) is not int or not 0 <= minutes <= 1440 or store.is_retired(child):
+            raise ValueError("Invalid daily refill")
+        return store.set_daily_refill(op, child, minutes * 60)
     if method == "adjust":
         op = raw.get("operation")
         if not isinstance(op, str) or not op.startswith("web/") or len(op) > 200:
