@@ -216,3 +216,8 @@ input:not([type=hidden]) { display: block; width: 100%; padding: .7rem; margin: 
 
 .menu-account { margin: .4rem .7rem; font-size: .85rem; overflow-wrap: anywhere; }
 .menu nav form button { width: 100%; }
+
+/* Native, compact time selectors with 5-minute increments. */
+.downtime-time { display: flex; align-items: center; gap: .45rem; margin: .5rem 0; }
+.downtime-time select { min-height: 44px; padding: .3rem .6rem; border: 1px solid var(--line); border-radius: .5rem; font: inherit; background: var(--bg); color: var(--text); }
+.downtime-time select:focus-visible { outline: 3px solid #e7a32a; outline-offset: 2px; }
