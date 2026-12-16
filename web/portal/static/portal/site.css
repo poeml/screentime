@@ -221,3 +221,6 @@ input:not([type=hidden]) { display: block; width: 100%; padding: .7rem; margin: 
 .downtime-time { display: flex; align-items: center; gap: .45rem; margin: .5rem 0; }
 .downtime-time select { min-height: 44px; padding: .3rem .6rem; border: 1px solid var(--line); border-radius: .5rem; font: inherit; background: var(--bg); color: var(--text); }
 .downtime-time select:focus-visible { outline: 3px solid #e7a32a; outline-offset: 2px; }
+
+.history-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .75rem; }
+.history-pagination .action-link { margin-top: 0; }
