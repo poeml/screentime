@@ -40,7 +40,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from typing import Any, Callable, Iterable
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 # Lease states.  A lease is ``open`` while its seconds are reserved, and
 # ``settled`` once the consumed amount has been booked.  There is no
@@ -165,8 +165,7 @@ MIGRATIONS: list[str] = [
     # 8: retired identities must never receive new grants.
     """
     ALTER TABLE children ADD COLUMN retired INTEGER NOT NULL DEFAULT 0 CHECK (retired IN (0,1));
-    """
-    ,
+    """,
     # 9: optional daily minimum, with a durable local-day watermark.
     """
     CREATE TABLE daily_refill (
@@ -174,6 +173,16 @@ MIGRATIONS: list[str] = [
         target_seconds INTEGER NOT NULL CHECK (target_seconds >= 0),
         timezone TEXT NOT NULL,
         last_day TEXT
+    );
+    """,
+    # 10: optional daily downtime, independent of balance and usage mode.
+    """
+    CREATE TABLE downtime (
+        child_id TEXT PRIMARY KEY REFERENCES children ON DELETE CASCADE,
+        start_minute INTEGER NOT NULL CHECK (start_minute BETWEEN 0 AND 1439),
+        end_minute INTEGER NOT NULL CHECK (end_minute BETWEEN 0 AND 1439),
+        timezone TEXT NOT NULL,
+        CHECK (start_minute <> end_minute)
     );
     """
 ]
@@ -562,6 +571,46 @@ class Store:
             raise
 
     # -- leases ------------------------------------------------------------
+
+    def downtime(self, child_id: str):
+        return self._conn.execute(
+            "SELECT start_minute,end_minute,timezone FROM downtime WHERE child_id=?",
+            (child_id,)).fetchone()
+
+    def set_downtime(self, operation_id: str, child_id: str,
+                     start: int | None, end: int | None,
+                     timezone: str = "Europe/Berlin") -> dict:
+        from .downtime import validate
+        validate(start, end, timezone)
+        def body():
+            self._require_child(child_id)
+            if self.is_retired(child_id):
+                raise NotAuthorised("Retired child")
+            # An offline device already possesses the old permission. Do
+            # not claim a new, stricter schedule is active until it is gone.
+            # Disabling an existing schedule never extends a granted lease.
+            if start is not None and self.open_leases(child_id):
+                old = self.downtime(child_id)
+                if old is None or tuple(old) != (start, end, timezone):
+                    raise LeaseConflict("End outstanding permissions before changing downtime")
+            if start is None:
+                self._conn.execute("DELETE FROM downtime WHERE child_id=?", (child_id,))
+            else:
+                self._conn.execute(
+                    "INSERT INTO downtime VALUES (?,?,?,?) ON CONFLICT(child_id) "
+                    "DO UPDATE SET start_minute=excluded.start_minute,"
+                    "end_minute=excluded.end_minute,timezone=excluded.timezone",
+                    (child_id, start, end, timezone))
+            return {"child_id": child_id, "start": start, "end": end}
+        return self._mutate(operation_id, {"downtime": child_id,
+                            "start": start, "end": end, "timezone": timezone}, body)
+
+    def downtime_remaining(self, child_id: str, recorded_at: str) -> float | None:
+        from .downtime import seconds_until_downtime
+        row = self.downtime(child_id)
+        if row is None:
+            return None
+        return seconds_until_downtime(recorded_at, *row)
 
     def grant_lease(
         self,
