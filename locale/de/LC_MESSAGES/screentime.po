@@ -432,3 +432,9 @@ msgstr "Alte Client-Konfiguration gefunden. Erstelle vor der neuen Kopplung eine
 
 msgid "Incomplete pairing found. Check the account status before adding a pairing."
 msgstr "Unvollständige Kopplung gefunden. Prüfe den Kontostatus vor einer weiteren Kopplung."
+
+msgid "Your daily downtime begins in %(duration)s."
+msgstr "Deine tägliche Auszeit beginnt in %(duration)s."
+
+msgid "Your daily downtime has started. Your remaining screen time is preserved."
+msgstr "Deine tägliche Auszeit hat begonnen. Dein restliches Zeitguthaben bleibt erhalten."
