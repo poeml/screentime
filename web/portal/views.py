@@ -26,6 +26,21 @@ class CreditForm(forms.Form):
     minutes = forms.TypedChoiceField(choices=[(m, str(m)) for m in GRANTS], coerce=int)
 
 
+class DowntimeForm(forms.Form):
+    operation = forms.UUIDField()
+    enabled = forms.BooleanField(required=False)
+    start = forms.TimeField(required=False, input_formats=["%H:%M"])
+    end = forms.TimeField(required=False, input_formats=["%H:%M"])
+
+    def clean(self):
+        data = super().clean()
+        if data.get("enabled"):
+            start, end = data.get("start"), data.get("end")
+            if start is None or end is None or start == end:
+                raise forms.ValidationError(_("Choose different start and end times."))
+        return data
+
+
 class AdjustmentForm(forms.Form):
     operation = forms.UUIDField()
     action = forms.CharField(max_length=9)
@@ -235,6 +250,24 @@ def _apply(request, child, operation, action, expected=None):
 @require_POST
 def adjust(request, pk):
     child = get_object_or_404(accessible_children(request.user), pk=pk)
+    if request.POST.get("action") == "downtime":
+        from .app_guard import authorize_adjustment
+        denied = authorize_adjustment(request, child, "downtime")
+        if denied is not None:
+            return denied
+        form = DowntimeForm(request.POST)
+        if not form.is_valid():
+            return _respond(request, child, _("Choose different start and end times."), False)
+        data = form.cleaned_data
+        op = f"web/{request.user.pk}/{child.pk}/{data['operation']}"
+        def minute(value):
+            return value.hour * 60 + value.minute
+        start, end = (minute(data["start"]), minute(data["end"])) if data["enabled"] else (None, None)
+        try:
+            ledger.set_downtime(child.ledger_child_id, op, start, end)
+        except (StoreError, sqlite3.Error, OSError, ValueError):
+            return _respond(request, child, _("Downtime change not confirmed. End outstanding permissions and check the settings before retrying."), False)
+        return _respond(request, child, _("Change saved."), True)
     if request.POST.get("action") == "refill":
         from .app_guard import authorize_adjustment
         denied = authorize_adjustment(request, child, "refill")
