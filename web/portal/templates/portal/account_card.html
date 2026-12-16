@@ -1,5 +1,5 @@
 {% load i18n time_display l10n %}
-<section class="account" id="account-{{ card.child.pk|unlocalize }}" data-account data-unlimited="{{ card.state.unlimited|yesno:'1,0,0' }}" data-blocked="{{ card.state.blocked|yesno:'1,0,0' }}" data-open-reservations="{% if card.state.has_open_leases %}1{% else %}0{% endif %}" data-live-controls="{{ card.state.live_controls|yesno:'1,0,0' }}" data-adjustment-pending="{% if card.state.pending_action %}1{% else %}0{% endif %}" data-refresh-url="{% url 'account_state' card.child.pk %}" data-live-key="{% if card.state %}{{ card.state.unlimited|yesno:'1,0,0' }}:{{ card.state.has_provisional_usage|yesno:'1,0,0' }}:{{ card.state.live_controls|yesno:'1,0,0' }}:{% if card.state.pending_action %}{{ card.state.pending_action }}{% else %}ready{% endif %}:{{ card.state.blocked|yesno:'1,0' }}:{{ card.state.has_open_leases|yesno:'1,0' }}:{% if card.state.has_open_leases %}{{ card.state.left_seconds|yesno:'1,0' }}{% else %}{{ card.state.left_seconds|unlocalize }}{% endif %}:{{ card.state.downtime_enabled|yesno:'1,0' }}:{{ card.state.downtime_start }}:{{ card.state.downtime_end }}:{{ card.state.downtime_active|yesno:'1,0' }}{% else %}missing{% endif %}">
+<section class="account" id="account-{{ card.child.pk|unlocalize }}" data-account data-unlimited="{{ card.state.unlimited|yesno:'1,0,0' }}" data-blocked="{{ card.state.blocked|yesno:'1,0,0' }}" data-open-reservations="{% if card.state.has_open_leases %}1{% else %}0{% endif %}" data-live-controls="{{ card.state.live_controls|yesno:'1,0,0' }}" data-adjustment-pending="{% if card.state.pending_action %}1{% else %}0{% endif %}" data-refresh-url="{% url 'account_state' card.child.pk %}" data-live-key="{% if card.state %}{{ card.state.unlimited|yesno:'1,0,0' }}:{{ card.state.has_provisional_usage|yesno:'1,0,0' }}:{{ card.state.live_controls|yesno:'1,0,0' }}:{% if card.state.pending_action %}{{ card.state.pending_action }}{% else %}ready{% endif %}:{{ card.state.blocked|yesno:'1,0' }}:{{ card.state.has_open_leases|yesno:'1,0' }}:{% if card.state.has_open_leases %}{{ card.state.left_seconds|yesno:'1,0' }}{% else %}{{ card.state.left_seconds|unlocalize }}{% endif %}:{{ card.state.daily_refill_minutes|unlocalize }}:{{ card.state.downtime_enabled|yesno:'1,0' }}:{{ card.state.downtime_start }}:{{ card.state.downtime_end }}:{{ card.state.downtime_active|yesno:'1,0' }}{% else %}missing{% endif %}">
   <div class="account-heading">
     <div><p class="family">{{ card.child.family.name }}</p><h2>{{ card.child.name }}</h2></div>
 
@@ -82,7 +82,7 @@
   {% endif %}
   {% if card.state.daily_refill_minutes != None %}
   <details>
-    <summary>{% trans "Daily refill" %}</summary>
+    <summary>{% trans "Daily refill" %} ({{ card.state.daily_refill_minutes|unlocalize }} min)</summary>
     <form method="post" action="{% url 'adjust' card.child.pk %}">
       {% csrf_token %}<input type="hidden" name="operation" value="{{ card.operation }}">
       <label>{% trans "Daily minimum in minutes (0 disables)" %}
