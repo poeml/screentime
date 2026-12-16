@@ -316,3 +316,8 @@ Namensänderung oder Austritt aus der Familie. Nur durch die Zeitautorität
 bestätigte Einträge werden angezeigt. Alte Buchungen ohne gespeicherten
 Namen und automatische Nutzungsbuchungen erhalten keine nachträglich
 geratene Zuordnung.
+
+
+### Tägliches Auffüllen
+
+In der Kontoübersicht kann pro Kind unter „Tägliches Auffüllen“ ein Mindestguthaben in Minuten eingestellt werden. 0 deaktiviert die Funktion. Der Server füllt einmal pro Kalendertag (Zeitzone Europe/Berlin) auf mindestens diesen Wert auf; höheres Guthaben bleibt erhalten. Bei einem Ausfall werden verpasste Tage nicht aufsummiert. Bei erstmaliger Aktivierung erfolgt die erste Auffüllung bei der nächsten serverseitigen Verarbeitung, sofern an diesem Tag noch keine Auffüllung erfolgt ist.
