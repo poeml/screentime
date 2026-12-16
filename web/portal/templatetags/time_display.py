@@ -26,6 +26,7 @@ def duration(seconds):
 def booking_reason(reason):
     labels = {
         "demo": _("Initial credit"),
+        "daily refill": _("Daily refill"),
         "parent web grant": _("Parent credit"),
         "parent web debit": _("Parent deduction"),
         "parent web reset": _("Balance reset"),
