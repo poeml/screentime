@@ -235,6 +235,22 @@ def _apply(request, child, operation, action, expected=None):
 @require_POST
 def adjust(request, pk):
     child = get_object_or_404(accessible_children(request.user), pk=pk)
+    if request.POST.get("action") == "refill":
+        from .app_guard import authorize_adjustment
+        denied = authorize_adjustment(request, child, "refill")
+        if denied is not None:
+            return denied
+        form = forms.Form(request.POST)
+        form.fields["operation"] = forms.UUIDField()
+        form.fields["refill_minutes"] = forms.IntegerField(min_value=0, max_value=1440)
+        if not form.is_valid():
+            return _respond(request, child, _("Invalid request. No changes were made."), False)
+        op = f"web/{request.user.pk}/{child.pk}/{form.cleaned_data['operation']}"
+        try:
+            ledger.set_daily_refill(child.ledger_child_id, op, form.cleaned_data["refill_minutes"])
+        except (StoreError, sqlite3.Error, OSError):
+            return _respond(request, child, _("Change not confirmed. Check the balance before retrying."), False)
+        return _respond(request, child, _("Change saved."), True)
     form = AdjustmentForm(request.POST)
     if not form.is_valid():
         return _respond(request, child, _("Invalid request. No changes were made."), False)
