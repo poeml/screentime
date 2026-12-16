@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import pytest
+from screentime.downtime import seconds_until_downtime
+from screentime.store import Store, LeaseConflict
+from screentime.protocol import LeaseKeeper
+from test_protocol import FakeClock
+
+
+def remaining(wall, start=22*60, end=8*60):
+    return seconds_until_downtime(wall, start, end, "Europe/Berlin")
+
+
+def test_midnight_and_boundaries():
+    assert remaining("2026-12-16T20:59:30Z") == 30
+    assert remaining("2026-12-16T21:00:00Z") == 0
+    assert remaining("2026-12-17T03:00:00Z") == 0
+    assert remaining("2026-12-17T07:00:00Z") == 14*3600
+    assert remaining("2026-12-17T10:00:00Z", 9*60, 12*60) == 0
+
+
+def test_dst_spring_and_autumn():
+    assert remaining("2026-03-29T00:59:30Z", 150, 240) == 30
+    assert remaining("2026-03-29T01:00:00Z", 150, 240) == 0
+    assert remaining("2026-10-25T00:45:00Z", 120, 150) == 0
+    assert remaining("2026-10-25T01:15:00Z", 120, 150) == 0
+    assert remaining("2026-10-25T01:30:00Z", 120, 150) > 0
+
+
+@pytest.fixture
+def setup():
+    with Store() as store:
+        store.migrate()
+        store.add_child("child", "ada", "Ada")
+        store.add_device("dev", "laptop", "Laptop")
+        store.authorise("auth", "laptop", "ada")
+        store.credit("credit", "ada", 3600, "test", "2026-12-16T20:00:00Z")
+        clock = FakeClock(wall="2026-12-16T20:59:30Z")
+        keeper = LeaseKeeper(store, clock, ttl=300)
+        yield store, clock, keeper
+
+
+def test_cap_and_deny_and_resume(setup):
+    store, clock, keeper = setup
+    store.set_downtime("schedule", "ada", 1320, 480)
+    lease = keeper.keep_alive("grant", "ada", "laptop", "s1")
+    assert lease.reserved_seconds == 30
+    assert lease.reason == "paused"
+    clock.advance(30)
+    clock.wall = "2026-12-16T21:00:00Z"
+    keeper.sweep()
+    assert keeper.keep_alive("night", "ada", "laptop", "s2").should_lock
+    assert store.balance("ada").available == 3570
+    clock.advance(10*3600)
+    clock.wall = "2026-12-17T07:00:00Z"
+    assert keeper.keep_alive("morning", "ada", "laptop", "s3").action == "granted"
+
+
+def test_renewal_caps_at_start(setup):
+    store, clock, keeper = setup
+    clock.wall = "2026-12-16T20:54:00Z"
+    store.set_downtime("schedule", "ada", 1320, 480)
+    first = keeper.keep_alive("grant", "ada", "laptop", "s1")
+    clock.advance(250)
+    clock.wall = "2026-12-16T20:58:10Z"
+    second = keeper.keep_alive("renew", "ada", "laptop", "s1")
+    assert second.deadline_boottime == first.deadline_boottime + 60
+    assert second.reserved_seconds == 360
+    assert second.reason == "paused"
+
+
+def test_cannot_change_existing_offline_permission(setup):
+    store, clock, keeper = setup
+    keeper.keep_alive("grant", "ada", "laptop", "s1")
+    with pytest.raises(LeaseConflict):
+        store.set_downtime("schedule", "ada", 1320, 480)
+    assert store.downtime("ada") is None
+
+
+def test_unlimited_cannot_bypass_downtime(setup):
+    store, clock, keeper = setup
+    store._conn.execute("UPDATE children SET unlimited=1 WHERE child_id='ada'")
+    store.set_downtime("schedule", "ada", 1320, 480)
+    assert keeper.keep_alive("grant", "ada", "laptop", "s1").reserved_seconds == 30
+    clock.advance(30)
+    clock.wall = "2026-12-16T21:00:00Z"
+    assert keeper.keep_alive("night", "ada", "laptop", "s2").should_lock
+    assert store.balance("ada").available == 3600
