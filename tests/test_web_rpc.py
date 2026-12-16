@@ -23,6 +23,19 @@ class WebRPCTest(unittest.TestCase):
             "v": 1, "method": method, "child": "one", **fields}))
         return self.broker.last(web_rpc.REPLY + token)
 
+    def test_downtime_rpc_validates_and_persists(self):
+        self.request("ensure", name="One")
+        self.assertFalse(self.request("snapshot")["data"]["downtime_enabled"])
+        self.assertFalse(self.request("downtime", operation="web/test/bad", start=1320, end=1320)["ok"])
+        self.assertFalse(self.request("downtime", operation="web/test/bad2")["ok"])
+        self.assertTrue(self.request("downtime", operation="web/test/set", start=1320, end=480)["ok"])
+        self.assertTrue(self.request("downtime", operation="web/test/set", start=1320, end=480)["ok"])
+        state = self.request("snapshot")["data"]
+        self.assertTrue(state["downtime_enabled"])
+        self.assertEqual((state["downtime_start"], state["downtime_end"]), ("22:00", "08:00"))
+        self.assertTrue(self.request("downtime", operation="web/test/off", start=None, end=None)["ok"])
+        self.assertFalse(self.request("snapshot")["data"]["downtime_enabled"])
+
     def test_provision_and_retry(self):
         self.assertTrue(self.request("ensure", name="One")["ok"])
         self.assertTrue(self.request("adjust", operation="web/test/1", action="+15")["ok"])
