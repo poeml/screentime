@@ -202,6 +202,7 @@ class Client:
         self._status_from = float(status_from_seconds)
         self._notice_title = notice_title
         self._fired: set[float] = set()
+        self._downtime_fired: set[int] = set()
         #: Highest remaining time seen since the last fresh grant.  A mark
         #: fires when the remaining time crosses it downward -- that is,
         #: ``remaining <= mark < peak``.  Without the peak, a mark far above
@@ -286,7 +287,21 @@ class Client:
 
     def _check_notifications(self, now: float) -> None:
         """Fire each warning once as the remaining time crosses its mark."""
-        if self.deadline is None or self.locked or self.unlimited:
+        if self.deadline is None or self.locked:
+            return
+        if self.expiry_reason == wire.DOWNTIME:
+            remaining = self.remaining()
+            crossed = [mark for mark in (300, 60) if 0 < remaining <= mark
+                       and mark not in self._downtime_fired]
+            if crossed:
+                self._downtime_fired.update(crossed)
+                body = self.translations.gettext("Your daily downtime begins in %(duration)s.") % {
+                    "duration": self._localized_quantity(remaining)}
+                log.info("notifying: %s", body)
+                hook = self._notify_urgent if remaining <= 60 else self._notify_hook
+                hook(self.translations.gettext(self._notice_title), body)
+            return
+        if self.unlimited:
             return
         remaining = self.total_remaining()
         if remaining <= 0:
@@ -491,6 +506,7 @@ class Client:
             # same lease keeps what was already said, and keeps the peak:
             # the child was never above the renewed remaining time.
             self._fired = set()
+            self._downtime_fired.clear()
         self.lease_id = lease_id
         self.unlimited = message.get("unlimited") is True
         self.chunk = block
@@ -506,8 +522,10 @@ class Client:
             self._fired.difference_update([mark for mark in self._fired if mark < total])
         self.no_more_time = action == wire.LOCK
         reason = message.get("reason")
-        self.expiry_reason = (reason if (self.no_more_time or reason == wire.PAUSED) and isinstance(reason, str)
+        self.expiry_reason = (reason if (self.no_more_time or reason in (wire.PAUSED, wire.DOWNTIME)) and isinstance(reason, str)
                               and reason in wire.DENIAL_REASONS else "grant expired")
+        if self.expiry_reason != wire.DOWNTIME:
+            self._downtime_fired.clear()
         self._last_reply_id = reply_id if isinstance(reply_id, str) else None
         if action == wire.LOCK:
             self._peak = max(self._peak, self.total_remaining())
