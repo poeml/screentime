@@ -1,5 +1,5 @@
 {% load i18n time_display l10n %}
-<section class="account" id="account-{{ card.child.pk|unlocalize }}" data-account data-unlimited="{{ card.state.unlimited|yesno:'1,0,0' }}" data-blocked="{{ card.state.blocked|yesno:'1,0,0' }}" data-open-reservations="{% if card.state.has_open_leases %}1{% else %}0{% endif %}" data-live-controls="{{ card.state.live_controls|yesno:'1,0,0' }}" data-adjustment-pending="{% if card.state.pending_action %}1{% else %}0{% endif %}" data-refresh-url="{% url 'account_state' card.child.pk %}" data-live-key="{% if card.state %}{{ card.state.unlimited|yesno:'1,0,0' }}:{{ card.state.has_provisional_usage|yesno:'1,0,0' }}:{{ card.state.live_controls|yesno:'1,0,0' }}:{% if card.state.pending_action %}{{ card.state.pending_action }}{% else %}ready{% endif %}:{{ card.state.blocked|yesno:'1,0' }}:{{ card.state.has_open_leases|yesno:'1,0' }}:{% if card.state.has_open_leases %}{{ card.state.left_seconds|yesno:'1,0' }}{% else %}{{ card.state.left_seconds|unlocalize }}{% endif %}{% else %}missing{% endif %}">
+<section class="account" id="account-{{ card.child.pk|unlocalize }}" data-account data-unlimited="{{ card.state.unlimited|yesno:'1,0,0' }}" data-blocked="{{ card.state.blocked|yesno:'1,0,0' }}" data-open-reservations="{% if card.state.has_open_leases %}1{% else %}0{% endif %}" data-live-controls="{{ card.state.live_controls|yesno:'1,0,0' }}" data-adjustment-pending="{% if card.state.pending_action %}1{% else %}0{% endif %}" data-refresh-url="{% url 'account_state' card.child.pk %}" data-live-key="{% if card.state %}{{ card.state.unlimited|yesno:'1,0,0' }}:{{ card.state.has_provisional_usage|yesno:'1,0,0' }}:{{ card.state.live_controls|yesno:'1,0,0' }}:{% if card.state.pending_action %}{{ card.state.pending_action }}{% else %}ready{% endif %}:{{ card.state.blocked|yesno:'1,0' }}:{{ card.state.has_open_leases|yesno:'1,0' }}:{% if card.state.has_open_leases %}{{ card.state.left_seconds|yesno:'1,0' }}{% else %}{{ card.state.left_seconds|unlocalize }}{% endif %}:{{ card.state.downtime_enabled|yesno:'1,0' }}:{{ card.state.downtime_start }}:{{ card.state.downtime_end }}:{{ card.state.downtime_active|yesno:'1,0' }}{% else %}missing{% endif %}">
   <div class="account-heading">
     <div><p class="family">{{ card.child.family.name }}</p><h2>{{ card.child.name }}</h2></div>
 
@@ -9,9 +9,9 @@
     <div>{% if card.state.unlimited %}<strong class="balance">{% trans "Unlimited" %}</strong><p class="eyebrow">{% trans "Saved time credit" %}</p>{% else %}<p class="eyebrow">{% trans "Time credit" %}</p>{% endif %}
     <strong class="{% if card.state.unlimited %}saved-balance{% else %}balance{% endif %}" data-balance data-left="{{ card.state.left_seconds|unlocalize }}"{% if card.state.available_seconds != None %} data-available="{{ card.state.available_seconds|unlocalize }}" data-leases="{% for ms in card.state.lease_remaining_ms %}{{ ms|unlocalize }}{% if not forloop.last %},{% endif %}{% endfor %}"{% endif %}>{{ card.state.left_seconds|duration }}</strong>
     <small class="live-state" data-live-status data-running="{% trans 'Time is running (estimated)' %}" data-idle="{% if card.state.unlimited %}{% trans 'Time credit is preserved' %}{% else %}{% trans 'No active time grant' %}{% endif %}" data-stale="{% trans 'Last known balance — update unavailable' %}" data-wait="{% trans 'Waiting for server update' %}" hidden></small></div>
-    <div class="permission-state{% if card.state.blocked %} paused{% endif %}">
-      {% if card.state.blocked %}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>{% else %}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.5-2"/></svg>{% endif %}
-      <span>{% if card.state.pending_action == "pause" %}{% trans "Suspension requested" %}{% elif card.state.blocked %}{% trans "Usage suspended" %}{% else %}{% trans "Usage allowed" %}{% endif %}</span>
+    <div class="permission-state{% if card.state.blocked or card.state.downtime_active %} paused{% endif %}">
+      {% if card.state.blocked or card.state.downtime_active %}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>{% else %}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.5-2"/></svg>{% endif %}
+      <span>{% if card.state.pending_action == "pause" %}{% trans "Suspension requested" %}{% elif card.state.blocked %}{% trans "Usage suspended" %}{% elif card.state.downtime_active %}{% trans "Downtime active" %}{% else %}{% trans "Usage allowed" %}{% endif %}</span>
     </div>
   </div>
   <p class="usage-note" data-usage-note role="status" aria-live="polite"{% if not card.last_correction %} hidden{% endif %}>{% if card.last_correction %}{% blocktrans with amount=card.last_correction.seconds|duration when=card.last_correction.recorded_at|date:"DATETIME_FORMAT" %}Unused time restored: +{{ amount }} ({{ when }}){% endblocktrans %}{% endif %}</p>
@@ -90,6 +90,20 @@
       </label>
       <p>{% trans "Higher balances are preserved." %}</p>
       <button name="action" value="refill">{% trans "Save" %}</button>
+    </form>
+  </details>
+  {% endif %}
+  {% if card.state.downtime_enabled != None %}
+  <details>
+    <summary>{% trans "Daily downtime" %}{% if card.state.downtime_enabled %} · {{ card.state.downtime_start }}–{{ card.state.downtime_end }}{% endif %}</summary>
+    <form method="post" action="{% url 'adjust' card.child.pk %}">
+      {% csrf_token %}<input type="hidden" name="operation" value="{{ card.operation }}">
+      <label><input type="checkbox" name="enabled"{% if card.state.downtime_enabled %} checked{% endif %}> {% trans "Enable daily downtime" %}</label>
+      <label>{% trans "Start" %} <input type="time" name="start" value="{{ card.state.downtime_start }}" step="60"></label>
+      <label>{% trans "End" %} <input type="time" name="end" value="{{ card.state.downtime_end }}" step="60"></label>
+      <p>{% trans "Times apply daily in Europe/Berlin, even in unlimited mode. Remaining credit is preserved." %}</p>
+      {% if card.state.has_open_leases %}<p>{% trans "End outstanding permissions before enabling or changing downtime." %}</p>{% endif %}
+      <button name="action" value="downtime">{% trans "Save" %}</button>
     </form>
   </details>
   {% endif %}
