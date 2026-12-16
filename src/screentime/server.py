@@ -268,7 +268,7 @@ class Server:
             return wire.PENDING
         horizon = self.store.downtime_remaining(child_id, self.clock.realtime())
         if horizon is not None and horizon < 1:
-            return wire.PAUSED
+            return wire.DOWNTIME
         if any(lease.device_id == device_id for lease in self.store.open_leases(child_id)):
             return wire.NO_GRANT
         if not self.store.is_unlimited(child_id) and self.store.balance(child_id).available <= 0:
