@@ -72,6 +72,41 @@ class ParentDashboardTests(TestCase):
         self.assertFalse(save(enabled="on", start_hour=24, start_minute=5,
                               end_hour=7, end_minute=15).json()["ok"])
 
+    def test_daily_refill_summary_shows_configured_minutes(self):
+        self.client.force_login(self.parent)
+        self.assertContains(self.client.get(reverse("dashboard")), "Daily refill (0 min)")
+        response = self.client.post(reverse("adjust", args=[self.child.pk]), {
+            "action": "refill", "operation": uuid.uuid4(), "refill_minutes": 75},
+            HTTP_X_ZEITFARM_FRAGMENT="1")
+        self.assertTrue(response.json()["ok"])
+        self.assertIn("Daily refill (75 min)", response.json()["html"])
+        self.assertContains(self.client.get(reverse("dashboard")), "Daily refill (75 min)")
+
+    def test_child_history_has_pages_and_overview_remains_short(self):
+        self.client.force_login(self.parent)
+        with Store(str(self.path)) as store:
+            for i in range(65):
+                store.credit(f"booking/{i}", "one", 300, "test", "2026-12-01T10:00:00Z")
+            store.credit("other", "two", 300, "other booking", "2026-12-01T10:00:00Z")
+        url = reverse("child_history", args=[self.child.pk])
+        first = self.client.get(url)
+        second = self.client.get(url, {"page": 2})
+        self.assertContains(first, "Older entries")
+        self.assertContains(second, "Newer entries")
+        self.assertNotContains(second, "Older entries")
+        entries1 = first.context["cards"][0]["state"]["entries"]
+        entries2 = second.context["cards"][0]["state"]["entries"]
+        self.assertEqual(len(entries1), 50)
+        self.assertEqual(len(entries2), 15)
+        self.assertEqual(len({entry["operation_id"] for entry in entries1 + entries2}), 65)
+        self.assertNotContains(first, "other booking")
+        self.assertNotContains(second, "other booking")
+        overview = self.client.get(reverse("history"))
+        self.assertEqual(len(overview.context["cards"][0]["state"]["entries"]), 10)
+        self.assertContains(overview, "Full history")
+        self.assertEqual(self.client.get(url, {"page": 0}).status_code, 404)
+        self.assertEqual(self.client.get(url, {"page": "bad"}).status_code, 404)
+
     def test_history_identifies_accessible_child(self):
         from unittest.mock import patch
         from django.utils import timezone
@@ -98,7 +133,7 @@ class ParentDashboardTests(TestCase):
             self.assertContains(response, "Selected booking")
             self.assertNotContains(response, self.child.name)
             self.assertNotContains(response, self.other.name)
-            snapshot.assert_called_once_with("sibling")
+            snapshot.assert_called_once_with("sibling", history_offset=0)
             snapshot.reset_mock()
             self.assertEqual(self.client.get(reverse("child_history", args=[self.other.pk])).status_code, 404)
             snapshot.assert_not_called()
