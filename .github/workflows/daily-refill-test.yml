@@ -1,13 +1,13 @@
-name: Daily refill test packages
+name: Downtime test packages
 on:
   push:
-    branches: [feature/daily-refill]
+    branches: [feature/downtime]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
-    if: github.ref == 'refs/heads/feature/daily-refill'
+    if: github.ref == 'refs/heads/feature/downtime'
     runs-on: ubuntu-latest
     container: debian:13
     timeout-minutes: 30
@@ -25,14 +25,14 @@ jobs:
           set -euo pipefail
           apt-get build-dep -y ./
           version=$(dpkg-parsechangelog -SVersion)
-          DEBFULLNAME="ScreenTime test build" DEBEMAIL="test-build@localhost" python3 -c 'from pathlib import Path; import sys, email.utils; p=Path("debian/changelog"); p.write_text("screentime ("+sys.argv[1]+".0~dailyrefill"+sys.argv[2]+") unstable; urgency=medium\n\n  * Isolated daily refill test build.\n\n -- ScreenTime test build <test-build@localhost>  "+email.utils.formatdate(localtime=True)+"\n\n"+p.read_text())' "$version" "$GITHUB_RUN_NUMBER"
+          DEBFULLNAME="ScreenTime test build" DEBEMAIL="test-build@localhost" python3 -c 'from pathlib import Path; import sys, email.utils; p=Path("debian/changelog"); p.write_text("screentime ("+sys.argv[1]+".0~downtime"+sys.argv[2]+") unstable; urgency=medium\n\n  * Isolated downtime test build.\n\n -- ScreenTime test build <test-build@localhost>  "+email.utils.formatdate(localtime=True)+"\n\n"+p.read_text())' "$version" "$GITHUB_RUN_NUMBER"
           unset DEB_BUILD_OPTIONS
           dpkg-buildpackage -us -uc -b
           mkdir -p test-packages
           cp ../*.deb test-packages/
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: daily-refill-debs
+          name: downtime-debs
           path: test-packages/*.deb
           if-no-files-found: error
           retention-days: 7
