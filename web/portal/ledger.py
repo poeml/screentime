@@ -72,3 +72,10 @@ def retire_child(child_id):
         return _call("retire_child", child_id)
     with open_ledger() as store:
         return accounts.retire_child(store, child_id)
+
+
+def set_daily_refill(child_id, operation_id, minutes):
+    if settings.SCREENTIME_AUTHORITY == "mqtt":
+        return _call("daily_refill", child_id, operation=operation_id, minutes=minutes)
+    with open_ledger() as store:
+        return store.set_daily_refill(operation_id, child_id, minutes * 60)
