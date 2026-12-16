@@ -138,3 +138,8 @@ Retries retain the original name. Historical entries without a captured
 name and automatic usage entries are not assigned a guessed actor.
 Upgrade the authority and web package together; the portal migration
 0010 adds attribution metadata without changing balances or reservations.
+
+
+### Daily refill
+
+In each child’s account overview, open Daily refill and enter a minimum balance in minutes. Enter 0 to disable it. The server tops up to this minimum once per calendar day (Europe/Berlin); higher balances are preserved. Missed days do not accumulate. When first enabled, the next server processing pass applies the refill if the day has not already been processed.
