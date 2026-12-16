@@ -1,3 +1,18 @@
+screentime (0.7.2-22) unstable; urgency=medium
+
+  * Add optional per-child daily minimum balance and recurring downtime.
+    Preserve unused credit, configured downtime boundaries and local-time
+    schedules, including intervals crossing midnight and DST changes.
+  * Enforce downtime for limited and unlimited accounts; cap grants and
+    warn five and one minute before downtime. Show the distinct reason on
+    the GNOME lock screen in German and English.
+  * Provide five-minute downtime selectors, refill summary in minutes and
+    paginated child history (20 events per page).
+  * Migrate the authority database to schema 11; extend regression tests
+    and update the bilingual documentation.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Wed, 16 Dec 2026 22:55:00 +0100
+
 screentime (0.7.2-21) unstable; urgency=medium
 
   * Display immutable parent names for new confirmed portal bookings and
