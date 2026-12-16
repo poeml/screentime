@@ -36,6 +36,24 @@ class WebRPCTest(unittest.TestCase):
         self.assertTrue(self.request("downtime", operation="web/test/off", start=None, end=None)["ok"])
         self.assertFalse(self.request("snapshot")["data"]["downtime_enabled"])
 
+    def test_downtime_config_preserves_disabled_settings(self):
+        self.request("ensure", name="One")
+        self.assertFalse(self.request("downtime_config", operation="web/test/bad",
+                                      start=1325, end=490, enabled="false")["ok"])
+        self.assertTrue(self.request("downtime_config", operation="web/test/draft",
+                                     start=1325, end=490, enabled=False)["ok"])
+        state = self.request("snapshot")["data"]
+        self.assertFalse(state["downtime_enabled"])
+        self.assertFalse(state["downtime_active"])
+        self.assertEqual((state["downtime_start"], state["downtime_end"]), ("22:05", "08:10"))
+        self.assertTrue(self.request("downtime_config", operation="web/test/on",
+                                     start=1325, end=490, enabled=True)["ok"])
+        self.assertTrue(self.request("snapshot")["data"]["downtime_enabled"])
+        self.assertTrue(self.request("downtime", operation="web/test/off", start=None, end=None)["ok"])
+        state = self.request("snapshot")["data"]
+        self.assertFalse(state["downtime_enabled"])
+        self.assertEqual((state["downtime_start"], state["downtime_end"]), ("22:05", "08:10"))
+
     def test_provision_and_retry(self):
         self.assertTrue(self.request("ensure", name="One")["ok"])
         self.assertTrue(self.request("adjust", operation="web/test/1", action="+15")["ok"])
