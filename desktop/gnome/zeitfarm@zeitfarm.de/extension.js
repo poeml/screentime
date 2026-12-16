@@ -9,6 +9,7 @@ const messages = {
     de: {
         empty: ['Deine Bildschirmzeit ist für jetzt vorbei.', 'Sobald du neues Zeitguthaben bekommst, kannst du weitermachen.', '0 min'],
         paused: ['Deine Bildschirmzeit macht gerade Pause.', 'Deine Familie kann sie wieder freigeben.', ''],
+        downtime: ['Deine tägliche Auszeit hat begonnen.', 'Dein restliches Guthaben bleibt erhalten.', ''],
         pending: ['Dein Zeitguthaben wird aktualisiert.', 'Bitte versuche es gleich noch einmal.', ''],
         unauthorised: ['Dieser Rechner ist gerade nicht freigegeben.', 'Bitte frage deine Eltern.', ''],
         unavailable: ['Zeitfarm kann gerade keine Bildschirmzeit bestätigen.', 'Bitte versuche es später erneut oder frage deine Eltern.', ''],
@@ -17,6 +18,7 @@ const messages = {
     en: {
         empty: ['Your screen time is up for now.', 'You can continue when you receive more time.', '0 min'],
         paused: ['Your screen time is paused.', 'Your family can enable it again.', ''],
+        downtime: ['Your daily downtime has started.', 'Your remaining screen time is preserved.', ''],
         pending: ['Your time account is being updated.', 'Please try again in a moment.', ''],
         unauthorised: ['This computer is not currently authorised.', 'Please ask a parent.', ''],
         unavailable: ['Zeitfarm cannot confirm screen time right now.', 'Please try again later or ask a parent.', ''],
