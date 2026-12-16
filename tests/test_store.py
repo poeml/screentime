@@ -163,6 +163,7 @@ class StoreTest(unittest.TestCase):
         old._conn.execute("DROP TABLE metered_leases")
         old._conn.execute("DROP TABLE live_adjustments")
         old._conn.execute("DROP TABLE daily_refill")
+        old._conn.execute("DROP TABLE downtime")
         old._conn.execute("ALTER TABLE leases DROP COLUMN opened_boottime")
         old._conn.execute("PRAGMA user_version = 3")
         old._conn.execute("INSERT INTO children (child_id, display_name) VALUES ('ada', 'Ada')")
