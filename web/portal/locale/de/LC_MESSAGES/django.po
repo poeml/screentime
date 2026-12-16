@@ -934,3 +934,18 @@ msgstr "Die Zeiten gelten täglich in der Zeitzone Europe/Berlin, auch bei unbeg
 
 msgid "End outstanding permissions before enabling or changing downtime."
 msgstr "Laufende Freigaben vor dem Aktivieren oder Ändern der Auszeit beenden."
+
+msgid "Disabled"
+msgstr "Deaktiviert"
+
+msgid "Start hour"
+msgstr "Startstunde"
+
+msgid "End hour"
+msgstr "Endstunde"
+
+msgid "Start minute"
+msgstr "Startminute"
+
+msgid "End minute"
+msgstr "Endminute"
