@@ -11,6 +11,8 @@ class LockDisplayTest(unittest.TestCase):
     def test_states(self):
         self.assertEqual(display_status(wire.NO_CREDIT, False), "empty")
         self.assertEqual(display_status(wire.PAUSED, False), "paused")
+        self.assertEqual(display_status(wire.DOWNTIME, False), "downtime")
+        self.assertEqual(display_status(wire.DOWNTIME, True), "eligible")
         self.assertEqual(display_status(wire.TIME_UP, False), "unavailable")
         self.assertEqual(display_status(wire.NO_CREDIT, True), "eligible")
         self.assertIsNone(display_status(None, False))
