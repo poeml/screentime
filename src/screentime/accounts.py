@@ -64,11 +64,11 @@ def snapshot(store, child_id, now, *, live=False):
         history = sorted([_event(row) for row in [*entries, *events]],
                          key=lambda row: row["recorded_at"], reverse=True)[:10]
         refill = store._conn.execute("SELECT target_seconds FROM daily_refill WHERE child_id=?", (child_id,)).fetchone()
-        downtime = store.downtime(child_id)
+        downtime = store.downtime_settings(child_id)
         def hhmm(minutes):
             return f"{minutes // 60:02d}:{minutes % 60:02d}"
         return {
-            "downtime_enabled": downtime is not None,
+            "downtime_enabled": bool(downtime and downtime["enabled"]),
             "downtime_start": hhmm(downtime[0]) if downtime else "22:00",
             "downtime_end": hhmm(downtime[1]) if downtime else "08:00",
             "downtime_active": bool(downtime and store.downtime_remaining(child_id, _timestamp()) == 0),
