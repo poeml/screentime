@@ -72,6 +72,31 @@ class ParentDashboardTests(TestCase):
         self.assertFalse(save(enabled="on", start_hour=24, start_minute=5,
                               end_hour=7, end_minute=15).json()["ok"])
 
+    def test_downtime_conflict_explained_without_rejecting_safe_change(self):
+        from datetime import datetime, timezone
+        from unittest.mock import patch
+        from screentime.clock import ClockSample
+        self.client.force_login(self.parent)
+        self.action("+30")
+        wall = datetime(2026, 12, 16, 20, 55, tzinfo=timezone.utc)
+        now = ClockSample(wall.timestamp(), 1000, 1000, "test-boot")
+        with Store(str(self.path)) as store:
+            store.add_device("d1", "pc", "PC")
+            store.authorise("a1", "pc", "one")
+            store.grant_lease("l1", "lease1", "one", "pc", "s1", 300, 1300,
+                              wall.isoformat(), opened_boottime=1000)
+        def save(start):
+            return self.client.post(reverse("adjust", args=[self.child.pk]), {
+                "action": "downtime", "operation": uuid.uuid4(),
+                "enabled": "on", "start": start, "end": "08:00"},
+                HTTP_X_ZEITFARM_FRAGMENT="1").json()
+        with patch("portal.ledger.sample", return_value=now):
+            self.assertTrue(save("22:00")["ok"])
+            result = save("21:59")
+        self.assertFalse(result["ok"])
+        self.assertIn("An active permission overlaps the proposed downtime", result["html"])
+        self.assertEqual(self.state()["downtime_start"], "22:00")
+
     def test_daily_refill_summary_shows_configured_minutes(self):
         self.client.force_login(self.parent)
         self.assertContains(self.client.get(reverse("dashboard")), "Daily refill (0 min)")

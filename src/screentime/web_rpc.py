@@ -9,7 +9,7 @@ import uuid
 
 from . import accounts
 from .mqtt import BrokerSettings, _paho
-from .store import StoreError, NotFound
+from .store import StoreError, NotFound, DowntimeConflict
 
 ROOT = "screentime/web/v1"
 REQUEST = ROOT + "/request/"
@@ -21,7 +21,7 @@ class AuthorityUnavailable(StoreError):
     """No authoritative answer; an operation may already have committed."""
 
 
-def dispatch(store, now, raw):
+def dispatch(store, now, raw, *, recorded_at=None):
     if not isinstance(raw, dict) or type(raw.get("v")) is not int or raw["v"] != 1:
         raise ValueError("Invalid service protocol")
     child = raw.get("child")
@@ -51,8 +51,10 @@ def dispatch(store, now, raw):
         if method == "downtime_config":
             if type(raw.get("enabled")) is not bool:
                 raise ValueError("Invalid downtime enabled flag")
-            return store.set_downtime(op, child, raw["start"], raw["end"], enabled=raw["enabled"])
-        return store.set_downtime(op, child, raw["start"], raw["end"])
+            return store.set_downtime(op, child, raw["start"], raw["end"], enabled=raw["enabled"],
+                                      now_boottime=now, recorded_at=recorded_at)
+        return store.set_downtime(op, child, raw["start"], raw["end"],
+                                  now_boottime=now, recorded_at=recorded_at)
     if method == "daily_refill":
         op = raw.get("operation")
         minutes = raw.get("minutes")
@@ -67,7 +69,7 @@ def dispatch(store, now, raw):
     raise ValueError("Unknown method")
 
 
-def respond(store, now, topic, payload, broker, on_adjust=None):
+def respond(store, now, topic, payload, broker, on_adjust=None, *, recorded_at=None):
     request = topic.removeprefix(REQUEST)
     if not topic.startswith(REQUEST) or not re.fullmatch(r"[a-f0-9]{32}", request):
         return
@@ -84,7 +86,7 @@ def respond(store, now, topic, payload, broker, on_adjust=None):
                 fresh_adjust = store._conn.execute(
                     "SELECT 1 FROM commands WHERE operation_id = ?", (op,)
                 ).fetchone() is None
-        data = dispatch(store, now, raw)
+        data = dispatch(store, now, raw, recorded_at=recorded_at)
         result = {"v": 1, "ok": True, "data": data}
         if (fresh_adjust or raw.get("method") == "retire_child") and on_adjust is not None:
             try:
@@ -93,6 +95,9 @@ def respond(store, now, topic, payload, broker, on_adjust=None):
                 # The booking committed. A failed advisory publication must
                 # never turn that success into a failed booking.
                 log.exception("Could not publish account change hint")
+    except DowntimeConflict:
+        log.info("Downtime change refused: outstanding permission overlaps proposed downtime")
+        result = {"v": 1, "ok": False, "error": "downtime_conflict"}
     except accounts.AdjustmentPending:
         result = {"v": 1, "ok": False, "error": "adjustment_pending"}
     except accounts.OpenReservations:
@@ -198,6 +203,7 @@ def call(settings: BrokerSettings, method, child, timeout=5.0, **fields):
             raise AuthorityUnavailable("Invalid authority data")
         return reply["data"]
     errors = {
+        "downtime_conflict": DowntimeConflict,
         "open_reservations": accounts.OpenReservations,
         "adjustment_pending": accounts.AdjustmentPending,
         "balance_changed": accounts.BalanceChanged,

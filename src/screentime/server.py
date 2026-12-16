@@ -115,7 +115,7 @@ class Server:
         def work():
             if self.web_commands and topic.startswith(web_rpc.REQUEST):
                 web_rpc.respond(self.store, self.clock.boottime(), topic, payload, self.broker,
-                                on_adjust=self._web_adjusted)
+                                on_adjust=self._web_adjusted, recorded_at=self.clock.realtime())
                 return "web_rpc"
             return self._dispatch(topic, payload)
         self._measured("message", work)

@@ -151,8 +151,10 @@ and end (Europe/Berlin), for example 22:00–08:00. Downtime takes precedence
 over unlimited use and does not consume credit. The client warns five and
 one minute before the start and locks at the start; after the end the child
 can use the computer again subject to the normal account rules. Disabling
-downtime preserves the configured times. Changing a schedule that would
-restrict an outstanding grant may require waiting for that grant to expire.
+downtime preserves the configured times. Changes can be saved during use
+if every existing permission ends before or at the next downtime start.
+If a permission overlaps the proposed downtime, pause usage, wait for the
+permission to end, then save again.
 Update server and clients together, and sign out and back in once to reload
 the GNOME extension.
 

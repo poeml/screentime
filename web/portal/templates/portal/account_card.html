@@ -111,7 +111,6 @@
       </div>
       {% endfor %}
       <p>{% trans "Times apply daily in Europe/Berlin, even in unlimited mode. Remaining credit is preserved." %}</p>
-      {% if card.state.has_open_leases %}<p>{% trans "End outstanding permissions before enabling or changing downtime." %}</p>{% endif %}
       <button name="action" value="downtime">{% trans "Save" %}</button>
     </form>
   </details>

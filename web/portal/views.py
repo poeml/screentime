@@ -12,7 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
-from screentime.store import StoreError
+from screentime.store import StoreError, DowntimeConflict
 from screentime.accounts import booking_minutes, MAX_BOOKING_MINUTES, HISTORY_PAGE_SIZE, MAX_HISTORY_OFFSET
 from . import ledger
 from .models import BookingActor, ChildAccount, ParentPreference
@@ -299,8 +299,10 @@ def adjust(request, pk):
         start, end = (minute(data["start"]), minute(data["end"])) if data["start"] is not None else (None, None)
         try:
             ledger.set_downtime(child.ledger_child_id, op, start, end, data["enabled"])
+        except DowntimeConflict:
+            return _respond(request, child, _("An active permission overlaps the proposed downtime. Pause usage, wait for the permission to end and retry."), False)
         except (StoreError, sqlite3.Error, OSError, ValueError):
-            return _respond(request, child, _("Downtime change not confirmed. End outstanding permissions and check the settings before retrying."), False)
+            return _respond(request, child, _("Downtime change not confirmed. Check the settings before retrying."), False)
         return _respond(request, child, _("Change saved."), True)
     if request.POST.get("action") == "refill":
         from .app_guard import authorize_adjustment

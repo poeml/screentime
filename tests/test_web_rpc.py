@@ -54,6 +54,27 @@ class WebRPCTest(unittest.TestCase):
         self.assertFalse(state["downtime_enabled"])
         self.assertEqual((state["downtime_start"], state["downtime_end"]), ("22:05", "08:10"))
 
+    def test_downtime_conflict_is_a_specific_normal_rpc_rejection(self):
+        self.request("ensure", name="One")
+        self.request("adjust", operation="web/test/credit", action="+15")
+        clock = self.server.clock
+        clock.wall = "2026-12-16T20:55:00Z"
+        self.store.add_device("d1", "pc", "PC")
+        self.store.authorise("a1", "pc", "one")
+        self.store.grant_lease("l1", "lease1", "one", "pc", "s1", 300,
+                               clock.boottime() + 300, clock.realtime())
+        self.assertTrue(self.request("downtime_config", operation="web/test/safe",
+                                     start=1320, end=480, enabled=True)["ok"])
+        with self.assertLogs("screentime.web_rpc", level="INFO") as logs:
+            result = self.request("downtime_config", operation="web/test/overlap",
+                                  start=1319, end=480, enabled=True)
+        self.assertEqual(result["error"], "downtime_conflict")
+        self.assertFalse(result["ok"])
+        self.assertEqual(len(logs.records), 1)
+        self.assertEqual(logs.records[0].levelname, "INFO")
+        self.assertIsNone(logs.records[0].exc_info)
+        self.assertEqual(self.request("snapshot")["data"]["downtime_start"], "22:00")
+
     def test_history_pages_mix_bookings_and_control_events(self):
         self.request("ensure", name="One")
         self.request("ensure", child="two", name="Two")

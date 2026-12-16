@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Select exactly one authority; local disposable ledger or trusted MQTT."""
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from django.conf import settings
 from screentime.clock import sample
@@ -88,4 +88,7 @@ def set_downtime(child_id, operation_id, start, end, enabled):
     if settings.SCREENTIME_AUTHORITY == "mqtt":
         return _call("downtime_config", child_id, operation=operation_id, start=start, end=end, enabled=enabled)
     with open_ledger() as store:
-        return store.set_downtime(operation_id, child_id, start, end, enabled=enabled)
+        now = sample()
+        return store.set_downtime(operation_id, child_id, start, end, enabled=enabled,
+                                  now_boottime=now.boottime,
+                                  recorded_at=datetime.fromtimestamp(now.realtime, timezone.utc).isoformat())

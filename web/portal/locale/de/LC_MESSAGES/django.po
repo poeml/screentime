@@ -926,14 +926,15 @@ msgstr "Auszeit aktiv"
 msgid "Choose different start and end times."
 msgstr "Bitte unterschiedliche Start- und Endzeiten wählen."
 
-msgid "Downtime change not confirmed. End outstanding permissions and check the settings before retrying."
-msgstr "Änderung der Auszeit nicht bestätigt. Laufende Freigaben beenden und die Einstellungen vor einem erneuten Versuch prüfen."
+msgid "Downtime change not confirmed. Check the settings before retrying."
+msgstr "Änderung der Auszeit nicht bestätigt. Bitte vor einem erneuten Versuch die Einstellungen prüfen."
+
+msgid "An active permission overlaps the proposed downtime. Pause usage, wait for the permission to end and retry."
+msgstr "Eine laufende Freigabe reicht in die geplante Auszeit hinein. Nutzung pausieren, das Ende der Freigabe abwarten und erneut versuchen."
 
 msgid "Times apply daily in Europe/Berlin, even in unlimited mode. Remaining credit is preserved."
 msgstr "Die Zeiten gelten täglich in der Zeitzone Europe/Berlin, auch bei unbegrenzter Nutzung. Restguthaben bleibt erhalten."
 
-msgid "End outstanding permissions before enabling or changing downtime."
-msgstr "Laufende Freigaben vor dem Aktivieren oder Ändern der Auszeit beenden."
 
 msgid "Disabled"
 msgstr "Deaktiviert"

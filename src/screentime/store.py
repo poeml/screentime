@@ -213,6 +213,10 @@ class LeaseConflict(StoreError):
     """The lease is in a state that does not allow this operation."""
 
 
+class DowntimeConflict(LeaseConflict):
+    """An outstanding permission overlaps the proposed downtime."""
+
+
 class ReusedOperationId(StoreError):
     """An operation id was reused with different arguments."""
 
@@ -591,8 +595,10 @@ class Store:
     def set_downtime(self, operation_id: str, child_id: str,
                      start: int | None, end: int | None,
                      timezone: str = "Europe/Berlin", *,
-                     enabled: bool | None = None) -> dict:
-        from .downtime import validate
+                     enabled: bool | None = None,
+                     now_boottime: float | None = None,
+                     recorded_at: str | None = None) -> dict:
+        from .downtime import validate, seconds_until_downtime
         validate(start, end, timezone)
         if enabled is not None and type(enabled) is not bool:
             raise ValueError("Invalid downtime enabled flag")
@@ -603,13 +609,22 @@ class Store:
             self._require_child(child_id)
             if self.is_retired(child_id):
                 raise NotAuthorised("Retired child")
-            # An offline device already possesses the old permission. Do
-            # not claim a new, stricter schedule is active until it is gone.
-            # Disabling an existing schedule never extends a granted lease.
-            if active and self.open_leases(child_id):
+            # Existing offline permissions cannot be shortened here. Only
+            # reject if one actually extends into the proposed downtime.
+            # An unchanged/disabled schedule does not alter a granted lease.
+            if active:
                 old = self.downtime(child_id)
                 if old is None or tuple(old) != (start, end, timezone):
-                    raise LeaseConflict("End outstanding permissions before changing downtime")
+                    leases = self.open_leases(child_id)
+                    if leases:
+                        # Callers without a trusted pair of clock readings
+                        # retain the conservative legacy behaviour.
+                        conflict = now_boottime is None or recorded_at is None
+                        if not conflict:
+                            horizon = seconds_until_downtime(recorded_at, start, end, timezone)
+                            conflict = any(lease.remaining(now_boottime) > horizon for lease in leases)
+                        if conflict:
+                            raise DowntimeConflict("Outstanding permission overlaps proposed downtime")
             if start is None:
                 self._conn.execute("UPDATE downtime SET enabled=0 WHERE child_id=?", (child_id,))
             else:

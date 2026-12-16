@@ -329,9 +329,10 @@ Beginn sowie ein Ende gewählt werden (Europe/Berlin), z. B. 22:00–08:00 Uhr.
 Die Auszeit gilt auch bei unbegrenzter Nutzung und verbraucht kein Guthaben.
 Der Client warnt fünf und eine Minute vor Beginn und sperrt bei Beginn.
 Nach Ende gelten wieder die normalen Regeln des Zeitkontos. Beim Deaktivieren
-bleiben die eingestellten Uhrzeiten erhalten. Wird eine laufende Freigabe
-durch eine strengere Auszeit eingeschränkt, kann es nötig sein, ihren Ablauf
-abzuwarten. Server und Clients gemeinsam aktualisieren; danach einmal ab-
+bleiben die eingestellten Uhrzeiten erhalten. Änderungen während der Nutzung
+sind möglich, wenn alle laufenden Freigaben spätestens mit Beginn der neuen
+Auszeit enden. Andernfalls die Nutzung pausieren, das Ende der Freigaben
+abwarten und erneut speichern. Server und Clients gemeinsam aktualisieren; danach einmal ab-
 und wieder anmelden, damit die GNOME-Erweiterung neu geladen wird.
 
 Der ausführliche Verlauf pro Kind zeigt 20 Ereignisse pro Seite. Ältere und

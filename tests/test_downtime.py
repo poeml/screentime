@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import pytest
 from screentime.downtime import seconds_until_downtime
-from screentime.store import Store, LeaseConflict
+from screentime.store import Store, LeaseConflict, DowntimeConflict
 from screentime.protocol import LeaseKeeper
 from test_protocol import FakeClock
 
@@ -72,7 +72,8 @@ def test_cannot_change_existing_offline_permission(setup):
     store, clock, keeper = setup
     keeper.keep_alive("grant", "ada", "laptop", "s1")
     with pytest.raises(LeaseConflict):
-        store.set_downtime("schedule", "ada", 1320, 480)
+        store.set_downtime("schedule", "ada", 1320, 480,
+                           now_boottime=clock.boottime(), recorded_at=clock.realtime())
     assert store.downtime("ada") is None
 
 
@@ -105,7 +106,8 @@ def test_reenabling_downtime_with_live_lease_is_refused(setup):
     store.set_downtime("draft", "ada", 1320, 480, enabled=False)
     keeper.keep_alive("grant", "ada", "laptop", "s1")
     with pytest.raises(LeaseConflict):
-        store.set_downtime("on", "ada", 1320, 480, enabled=True)
+        store.set_downtime("on", "ada", 1320, 480, enabled=True,
+                           now_boottime=clock.boottime(), recorded_at=clock.realtime())
     assert store.downtime("ada") is None
 
 
@@ -123,3 +125,50 @@ def test_schema_10_migration_preserves_active_schedule(tmp_path):
         store.set_downtime("off", "ada", None, None)
     with Store(path) as store:
         assert tuple(store.downtime_settings("ada")) == (1323, 480, "Europe/Berlin", 0)
+
+
+def test_schedule_change_accepts_grant_ending_at_downtime_boundary(setup):
+    store, clock, keeper = setup
+    clock.wall = "2026-12-16T20:55:00Z"
+    grant = keeper.keep_alive("grant", "ada", "laptop", "s1")
+    now = dict(now_boottime=clock.boottime(), recorded_at=clock.realtime())
+    store.set_downtime("on", "ada", 1320, 480, **now)
+    assert store.downtime("ada")[0] == 1320
+    assert store.lease(grant.lease_id).deadline_boottime == grant.deadline_boottime
+    store.set_downtime("later", "ada", 1380, 480, **now)
+    assert store.downtime("ada")[0] == 1380
+    assert store.downtime("ada")[1] == 480
+    with pytest.raises(DowntimeConflict):
+        store.set_downtime("earlier", "ada", 1319, 480, **now)
+    assert store.downtime("ada")[0] == 1380
+    store.set_downtime("off", "ada", 1319, 480, enabled=False, **now)
+    assert store.downtime("ada") is None
+    assert store.balance("ada").reserved == grant.reserved_seconds
+
+
+def test_new_downtime_uses_latest_expiry_including_unlimited(setup):
+    store, clock, keeper = setup
+    clock.wall = "2026-12-16T20:55:00Z"
+    store._conn.execute("UPDATE children SET unlimited=1 WHERE child_id='ada'")
+    store.add_device("dev2", "pc2", "Second PC")
+    store.authorise("auth2", "pc2", "ada")
+    keeper.keep_alive("grant", "ada", "laptop", "s1")
+    store.grant_lease("grant2", "lease2", "ada", "pc2", "s2", 600,
+                      clock.boottime() + 600, clock.realtime())
+    with pytest.raises(DowntimeConflict):
+        store.set_downtime("schedule", "ada", 1320, 480,
+                           now_boottime=clock.boottime(), recorded_at=clock.realtime())
+    assert store.downtime("ada") is None
+    clock.advance(600)
+    clock.wall = "2026-12-16T21:05:00Z"
+    # Expired but not yet reconciled permissions cannot authorize further use.
+    store.set_downtime("schedule", "ada", 1320, 480,
+                       now_boottime=clock.boottime(), recorded_at=clock.realtime())
+    assert store.downtime_remaining("ada", clock.realtime()) == 0
+
+
+def test_without_clock_readings_conflicting_change_fails_closed(setup):
+    store, clock, keeper = setup
+    keeper.keep_alive("grant", "ada", "laptop", "s1")
+    with pytest.raises(DowntimeConflict):
+        store.set_downtime("schedule", "ada", 1380, 480)
