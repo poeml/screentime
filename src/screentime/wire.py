@@ -101,10 +101,11 @@ LOCK = "lock"
 NO_CREDIT = "no_credit"
 TIME_UP = "time_up"
 PAUSED = "paused"
+DOWNTIME = "downtime"
 PENDING = "pending"
 NOT_AUTHORISED = "not_authorised"
 NO_GRANT = "no_grant"
-DENIAL_REASONS = frozenset({NO_CREDIT, TIME_UP, PAUSED, PENDING, NOT_AUTHORISED, NO_GRANT})
+DENIAL_REASONS = frozenset({NO_CREDIT, TIME_UP, PAUSED, DOWNTIME, PENDING, NOT_AUTHORISED, NO_GRANT})
 
 
 class WireError(ValueError):
