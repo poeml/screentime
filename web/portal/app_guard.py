@@ -23,7 +23,7 @@ MINUTES = (0, 1, 5, 15, 30)
 # Zero means lock on a reported background transition, with a one-minute
 # server deadline even if the browser never delivers that event.
 EXEMPT = {"app_unlock", "app_unlock_start", "app_unlock_finish", "app_lock",
-          "app_guard_status", "logout", "help", "manifest", "service_worker",
+          "app_guard_status", "csrf_recovery", "csrf_status", "logout", "help", "manifest", "service_worker",
           "device_pair_start", "device_pair_poll", "redeem_pair_code"}
 
 def guard_for(request, lock=False):

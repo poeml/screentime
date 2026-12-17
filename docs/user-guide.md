@@ -160,3 +160,11 @@ the GNOME extension.
 
 The full history for a child shows 20 events per page, with links to older
 and newer entries. The overall history preview remains at 10 per child.
+
+The overview shows devices with a valid time grant (including unlimited use).
+The list is refreshed with account status and hidden when updates fail or
+grants expire. A grant is not proof of actual interactive use, especially
+offline. Parallel grants still use the shared balance separately.
+
+If a browser page can no longer be verified, reopen Zeitfarm using the
+recovery link. The rejected request is not automatically repeated.

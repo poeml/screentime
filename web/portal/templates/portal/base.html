@@ -12,12 +12,12 @@
   <link rel="apple-touch-icon" href="{% static 'portal/icon-180.png' %}">
   <link rel="manifest" href="{% url 'manifest' %}">
   <link rel="stylesheet" href="{% static 'portal/site.css' %}?v=history1">
-  <script defer src="{% static 'portal/account.js' %}?v=guard16"></script>
-  <script defer src="{% static 'portal/app.js' %}?v=app14"></script>
-  <script defer src="{% static 'portal/passkeys.js' %}?v=guard16"></script>
-  <script defer src="{% static 'portal/app-guard.js' %}?v=guard16"></script>
+  <script defer src="{% static 'portal/app.js' %}?v=csrf1"></script>
+  <script defer src="{% static 'portal/account.js' %}?v=csrf1"></script>
+  <script defer src="{% static 'portal/passkeys.js' %}?v=csrf1"></script>
+  <script defer src="{% static 'portal/app-guard.js' %}?v=csrf1"></script>
 </head>
-<body{% if request.app_guard and not app_locked_page %} data-app-guard="{{ request.app_guard.minutes }}" data-guard-status="{% url 'app_guard_status' %}" data-guard-unlock="{% url 'app_unlock' %}"{% endif %} data-worker-url="{% url 'service_worker' %}"{% if user.is_authenticated %} class="signed-in"{% endif %}>
+<body data-session-marker="{{ browser_session_marker }}" data-csrf-status="{% url 'csrf_status' %}" data-dashboard-url="{% url 'dashboard' %}"{% if request.app_guard and not app_locked_page %} data-app-guard="{{ request.app_guard.minutes }}" data-guard-status="{% url 'app_guard_status' %}" data-guard-unlock="{% url 'app_unlock' %}"{% endif %} data-worker-url="{% url 'service_worker' %}"{% if user.is_authenticated %} class="signed-in"{% endif %}>
 <header class="topbar"><div class="topbar-inner">
 <a class="brand" href="{% url 'dashboard' %}"><img src="{% static 'portal/icon.svg' %}?v=055" alt="" width="30" height="30">zeitfarm<span class="brand-dot">.</span></a>
 {% if user.is_authenticated and not app_locked_page %}

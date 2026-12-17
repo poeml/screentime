@@ -15,6 +15,7 @@ from django.views.decorators.http import require_GET, require_POST, require_http
 from screentime.store import StoreError, DowntimeConflict
 from screentime.accounts import booking_minutes, MAX_BOOKING_MINUTES, HISTORY_PAGE_SIZE, MAX_HISTORY_OFFSET
 from . import ledger
+from .csrf import browser_state
 from .models import BookingActor, ChildAccount, ParentPreference
 
 log = logging.getLogger(__name__)
@@ -121,8 +122,9 @@ def _card(child, *, history_offset=None):
             fields.append({"name": name, "hour": hour, "minute": minute,
                            "hours": [(n, f"{n:02d}") for n in range(24)],
                            "minutes": [(n, f"{n:02d}") for n in minutes]})
+    active_devices = [d for d in state.get("devices", []) if d.get("reserved")] if state else []
     return {"child": child, "state": state, "operation": uuid.uuid4(),
-            "last_correction": last_correction, "downtime_fields": fields}
+            "last_correction": last_correction, "downtime_fields": fields, "active_devices": active_devices}
 
 
 def _cards(user):
@@ -228,7 +230,7 @@ def account_state(request, pk):
         return JsonResponse({"ok": False}, status=503)
     html = render_to_string("portal/account_card.html",
                             {"card": card, "grants": GRANTS}, request=request)
-    return JsonResponse({"ok": True, "html": html})
+    return JsonResponse({"ok": True, "html": html, **browser_state(request)})
 
 
 def _respond(request, child, message, ok):

@@ -338,3 +338,13 @@ und wieder anmelden, damit die GNOME-Erweiterung neu geladen wird.
 Der ausführliche Verlauf pro Kind zeigt 20 Ereignisse pro Seite. Ältere und
 neuere Einträge sind über die Blätternavigation erreichbar. Die gemeinsame
 Übersicht zeigt weiterhin 10 Ereignisse je Kind.
+
+Die Übersicht zeigt die Rechner mit einer gültigen Zeitfreigabe (auch bei
+unbegrenzter Nutzung). Die Anzeige wird mit dem Kontostand aktualisiert und
+bei fehlender Aktualisierung oder abgelaufenen Freigaben ausgeblendet. Eine
+Freigabe ist kein sicherer Nachweis tatsächlicher Nutzung, besonders offline.
+Parallele Freigaben werden weiterhin separat abgerechnet.
+
+Kann eine Browserseite nicht mehr überprüft werden, Zeitfarm über den
+angezeigten Link erneut öffnen. Die abgelehnte Anfrage wird nicht automatisch
+wiederholt.

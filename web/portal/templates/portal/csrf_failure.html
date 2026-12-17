@@ -1,0 +1,22 @@
+{% load i18n static %}{% get_current_language as LANGUAGE_CODE %}
+<!doctype html>
+<html lang="{{ LANGUAGE_CODE }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% trans "Reopen Zeitfarm" %}</title>
+  <link rel="stylesheet" href="{% static 'portal/site.css' %}?v=history1">
+</head>
+<body>
+<header class="topbar"><div class="topbar-inner">
+<a class="brand" href="{% url 'dashboard' %}">zeitfarm<span class="brand-dot">.</span></a>
+</div></header>
+<main id="main-content">
+  <section class="account">
+    <h1>{% trans "This page could not be verified" %}</h1>
+    <p>{% trans "The last request was rejected for security reasons. Reopen Zeitfarm to continue. No action will be repeated automatically." %}</p>
+    <a class="primary" href="{% url 'dashboard' %}">{% trans "Reopen Zeitfarm" %}</a>
+  </section>
+</main>
+</body>
+</html>

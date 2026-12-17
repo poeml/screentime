@@ -41,6 +41,11 @@
             if (note.textContent !== incoming.textContent) note.textContent = incoming.textContent;
             note.hidden = incoming.hidden;
         }
+        const devices = card.querySelector("[data-device-names]");
+        const incomingDevices = source.querySelector("[data-device-names]");
+        if (devices && incomingDevices && devices !== incomingDevices) {
+            devices.replaceChildren(...Array.from(incomingDevices.childNodes, node => node.cloneNode(true)));
+        }
         paint(card);
     }
 
@@ -68,6 +73,18 @@
             remaining > 0 ? status.dataset.running :
             spent > 0 ? status.dataset.wait : status.dataset.idle;
         status.classList.toggle("stale", stale);
+        const devices = card.querySelector("[data-active-devices]");
+        if (devices) {
+            let visible = false;
+            for (const node of devices.querySelectorAll("[data-active-device]")) {
+                const ms = node.dataset.remainingMs;
+                node.hidden = stale || (ms !== "" && Number(ms) <= elapsed);
+                const separator = node.previousElementSibling;
+                if (separator?.hasAttribute("data-device-separator")) separator.hidden = !visible || node.hidden;
+                if (!node.hidden) visible = true;
+            }
+            devices.hidden = !visible;
+        }
         paintDraft(card, current, stale);
     }
 
@@ -143,6 +160,7 @@
             if (!response.ok) throw new Error("Refresh unavailable");
             const data = await response.json();
             if (!data.ok) throw new Error("Refresh unavailable");
+            if (!window.ZeitfarmSession.accept(data)) return;
             const next = parseCard(card, data.html);
             // Never replace a pending write or its exact retry payload.
             if (!card.isConnected || pending.has(card)) return;
@@ -249,6 +267,14 @@
                 pending.delete(card); // Server explicitly rejected before mutation.
                 window.location.assign(denied.unlock_url);
                 return;
+            }
+            if (response.status === 403 && response.headers.get("Content-Type")?.includes("application/json")) {
+                const denied = await response.json();
+                if (window.ZeitfarmSession.rejected(denied)) {
+                    pending.delete(card); // CSRF middleware rejected before mutation; never replay.
+                    return;
+                }
+                throw new Error("Unconfirmed request");
             }
             if (!response.ok) throw new Error("Unconfirmed request");
             const data = await response.json();

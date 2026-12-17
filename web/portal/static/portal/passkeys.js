@@ -31,7 +31,10 @@
             redirect: "error", headers: {"Content-Type": "application/json", "X-CSRFToken": token},
             body: JSON.stringify(body)});
         const result = await response.json();
-        if (!response.ok) throw new Error(result.error || "");
+        if (!response.ok) {
+            window.ZeitfarmSession?.rejected(result);
+            throw new Error(result.error || "");
+        }
         return result;
     }
     for (const element of document.querySelectorAll("[data-passkey-unavailable]")) element.hidden = true;

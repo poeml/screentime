@@ -7,3 +7,8 @@ def project_links(request):
         'imprint_url': settings.IMPRINT_URL,
         'privacy_url': settings.PRIVACY_URL,
     }
+
+
+def browser_session(request):
+    from .csrf import session_marker
+    return {"browser_session_marker": session_marker(request)}

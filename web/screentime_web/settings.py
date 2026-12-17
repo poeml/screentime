@@ -59,6 +59,7 @@ TEMPLATES = [{
         "django.contrib.auth.context_processors.auth",
         "django.contrib.messages.context_processors.messages",
         "portal.context_processors.project_links",
+        "portal.context_processors.browser_session",
     ]},
 }]
 DATABASES = {"default": {
@@ -136,3 +137,12 @@ SCREENTIME_DEVICE_PAIRING = DEVICE_PAIRING == "1"
 SCREENTIME_PAIR_SOCKET = CONFIG.get("PAIR_SOCKET", "")
 if SCREENTIME_PAIR_SOCKET and not Path(SCREENTIME_PAIR_SOCKET).is_absolute():
     raise RuntimeError("PAIR_SOCKET must be an absolute local Unix socket path")
+
+# A dedicated production-safe warning, without the raw CSRF reason or headers.
+CSRF_FAILURE_VIEW = "portal.csrf.csrf_failure"
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"csrf_console": {"class": "logging.StreamHandler", "level": "WARNING"}},
+    "loggers": {"portal.csrf": {"handlers": ["csrf_console"], "level": "WARNING", "propagate": False}},
+}

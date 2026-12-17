@@ -1,6 +1,47 @@
 /* Progressive enhancement only. No account data or credentials in storage. */
 (() => {
     "use strict";
+    const body = document.body;
+    let checking = false, navigating = false;
+    const session = {
+        accept(data) {
+            if (navigating) return false;
+            if (typeof data.session_marker !== "string" || typeof data.csrf_token !== "string") return false;
+            if (data.session_marker !== body.dataset.sessionMarker) {
+                // A different authenticated session must never inherit an old form.
+                navigating = true;
+                location.replace(body.dataset.dashboardUrl);
+                return false;
+            }
+            for (const input of document.querySelectorAll('input[name="csrfmiddlewaretoken"]')) {
+                input.value = data.csrf_token;
+                input.defaultValue = data.csrf_token;
+            }
+            return true;
+        },
+        rejected(data) {
+            if (data?.error !== "csrf_failed" || typeof data.recovery_url !== "string") return false;
+            const url = new URL(data.recovery_url, location.href);
+            if (url.origin !== location.origin) return false;
+            navigating = true;
+            location.assign(url.href);
+            return true;
+        }
+    };
+    window.ZeitfarmSession = session;
+    async function refreshSession() {
+        if (checking || navigating || document.hidden || !body.dataset.csrfStatus) return;
+        checking = true;
+        try {
+            const response = await fetch(body.dataset.csrfStatus, {credentials: "same-origin",
+                cache: "no-store", redirect: "error", headers: {"Accept": "application/json"}});
+            if (response.ok) session.accept(await response.json());
+        } catch (_) { /* A rejected POST has its own recovery page. */ }
+        finally { checking = false; }
+    }
+    window.addEventListener("pageshow", refreshSession);
+    document.addEventListener("visibilitychange", refreshSession);
+    window.addEventListener("online", refreshSession);
     const offline = document.querySelector("[data-offline]");
     const standalone = window.matchMedia("(display-mode: standalone)");
     const installed = () => standalone.matches || navigator.standalone === true;

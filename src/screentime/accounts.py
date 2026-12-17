@@ -49,7 +49,10 @@ def snapshot(store, child_id, now, *, live=False, history_limit=10, history_offs
         left = max(0, store.left(child_id, now))
         leases = store.open_leases(child_id)
         pending = store.pending_adjustment(child_id) if live else None
-        active = {lease.device_id for lease in leases if lease.remaining(now) > 0}
+        active = {}
+        for lease in leases:
+            remaining = max(0, int(lease.remaining(now) * 1000))
+            active[lease.device_id] = max(active.get(lease.device_id, 0), remaining)
         devices = store._conn.execute(
             "SELECT d.device_id, d.display_name FROM devices d "
             "JOIN device_children dc ON dc.device_id = d.device_id "
@@ -97,8 +100,9 @@ def snapshot(store, child_id, now, *, live=False, history_limit=10, history_offs
             "pending_action": (pending["action"] if pending else None),
             "has_open_leases": bool(leases),
             "has_provisional_usage": store.has_provisional_usage(child_id) if live else False,
-            "devices": [{"id": d["device_id"], "name": d["display_name"], "reserved": d["device_id"] in active}
-                        for d in devices],
+            "devices": [{"id": d["device_id"], "name": d["display_name"],
+                         "reserved": active.get(d["device_id"], 0) > 0,
+                         "remaining_ms": active.get(d["device_id"], 0)} for d in devices],
             "entries": history,
             "history_has_more": len(rows) > history_limit,
         }

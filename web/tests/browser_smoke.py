@@ -8,6 +8,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 SCRIPT = Path(__file__).resolve().parents[1] / "portal/static/portal/account.js"
+APP_SCRIPT = SCRIPT.with_name("app.js")
 ORIGIN = "http://127.0.0.1:8765"
 ENDPOINT = ORIGIN + "/children/1/adjust/"
 
@@ -39,6 +40,7 @@ def live_countdown(browser):
         return card("live-op").replace(
             'data-account>', f'data-account data-refresh-url="/children/1/state/" data-live-key="{key}">'
             f'<strong data-balance data-left="{left}" data-available="{available}" data-leases="{leases}"></strong>'
+            '<p data-active-devices><span data-device-names>' + ('<span data-active-device data-remaining-ms="4000">Laptop</span>' if leases else '') + '</span></p>'
             '<small data-live-status data-running="Running" data-idle="Idle" data-stale="Stale" data-wait="Waiting" hidden></small>')
     page.set_content(f'<base href="{ORIGIN}/">' + live_card(120, "4000", 124, "active"))
     page.evaluate("""() => {
@@ -49,17 +51,24 @@ def live_countdown(browser):
         window.nextHTML = null;
         window.fetch = async () => {
             if (window.nextHTML === null) throw new Error("offline");
-            return {ok: true, json: async () => ({html: window.nextHTML, ok: true})};
+            return {ok: true, json: async () => ({html: window.nextHTML, ok: true, session_marker: "test-session", csrf_token: "fresh-token"})};
         };
     }""")
+    page.evaluate("document.body.dataset.sessionMarker = 'test-session'")
+    page.add_script_tag(path=str(APP_SCRIPT))
     page.add_script_tag(path=str(SCRIPT))
     balance = page.locator("[data-balance]")
     status = page.locator("[data-live-status]")
     assert balance.inner_text() == "2 min 4 s"
+    assert page.locator("[data-active-devices]").is_visible()
+    page.evaluate("html => { window.nextHTML = html; }", live_card(120, "4000", 124, "active"))
+    page.evaluate("window.timers[10000]()")
+    page.wait_for_function("document.querySelector('[name=csrfmiddlewaretoken]').value === 'fresh-token'")
     page.evaluate("window.ms = 2000; window.timers[1000]()")
     assert balance.inner_text() == "2 min 2 s"
     page.evaluate("window.ms = 7000; window.timers[1000]()")
     assert balance.inner_text() == "2 min", "unreserved credit must not tick away"
+    assert page.locator("[data-active-devices]").is_hidden()
     page.evaluate("html => { window.nextHTML = html; }", live_card(180, "", 180, "idle"))
     page.evaluate("window.timers[10000]()")
     page.wait_for_function("document.querySelector('[data-balance]').textContent === '3 min'")
@@ -107,9 +116,11 @@ def composed_booking(browser):
                 window.posts.push(Object.fromEntries(opts.body));
                 if (window.failNext) { window.failNext = false; throw new Error("offline"); }
             }
-            return {ok: true, json: async () => ({html: window.nextHTML, ok: true})};
+            return {ok: true, json: async () => ({html: window.nextHTML, ok: true, session_marker: "test-session", csrf_token: "fresh-token"})};
         };
     }""")
+    page.evaluate("document.body.dataset.sessionMarker = 'test-session'")
+    page.add_script_tag(path=str(APP_SCRIPT))
     page.add_script_tag(path=str(SCRIPT))
     assert page.locator("[data-batch-preview]").is_hidden()
     for n in (30, 30, 30, -5):
@@ -168,6 +179,8 @@ def main():
                 return {ok: String(url) === cards.endpoint, json: async () => ({html: cards.html[window.posts.length - 1], ok: true})};
             };
         }""", {"endpoint": ENDPOINT, "html": [card(f"op-{i}", "Saved") for i in range(1, 7)]})
+        page.evaluate("document.body.dataset.sessionMarker = 'test-session'")
+        page.add_script_tag(path=str(APP_SCRIPT))
         page.add_script_tag(path=str(SCRIPT))
         for index, action in enumerate(("+5", "-5", "pause", "reset")):
             if action == "pause":

@@ -5,7 +5,6 @@
     if (!body.hasAttribute("data-app-guard")) return;
     const root = document.documentElement;
     const form = document.querySelector("[data-app-lock]");
-    const token = form?.elements.csrfmiddlewaretoken.value;
     let timer, checking = false, hidden = document.hidden, navigating = false;
     function navigation() {
         navigating = true;
@@ -29,6 +28,7 @@
         location.replace(url.href);
     }
     function lock() {
+        const token = form?.elements.csrfmiddlewaretoken.value;
         if (!form || !token) return Promise.resolve();
         return fetch(form.getAttribute("action"), {
             method: "POST", credentials: "same-origin", keepalive: true, cache: "no-store",

@@ -5,9 +5,12 @@ from django.urls import include, path
 from django.views.generic import TemplateView
 from portal import views, families, devices, device_pair, passkeys, app_guard, invitations
 from portal.security import ParentLoginView
+from portal import csrf
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("session/csrf/", csrf.csrf_status, name="csrf_status"),
+    path("session/reopen/", csrf.csrf_recovery, name="csrf_recovery"),
     path("login/", ParentLoginView.as_view(), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("", views.dashboard, name="dashboard"),

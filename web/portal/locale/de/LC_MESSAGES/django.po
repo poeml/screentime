@@ -968,3 +968,15 @@ msgstr "Seite %(page)s"
 
 msgid "%(count)s entries per page. Open reservations are not yet bookings."
 msgstr "%(count)s Einträge pro Seite. Offene Reservierungen sind noch keine Buchungen."
+
+msgid "Devices with active time grants:"
+msgstr "Geräte mit aktiver Zeitfreigabe:"
+
+msgid "Reopen Zeitfarm"
+msgstr "Zeitfarm erneut öffnen"
+
+msgid "This page could not be verified"
+msgstr "Diese Seite konnte nicht überprüft werden"
+
+msgid "The last request was rejected for security reasons. Reopen Zeitfarm to continue. No action will be repeated automatically."
+msgstr "Die letzte Anfrage wurde aus Sicherheitsgründen abgelehnt. Öffne Zeitfarm erneut, um fortzufahren. Keine Aktion wird automatisch wiederholt."

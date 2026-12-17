@@ -506,6 +506,88 @@ class ParentDashboardTests(TestCase):
         self.assertEqual(client.post(reverse("adjust", args=[self.child.pk]),
                                      {"action": "pause", "operation": uuid.uuid4()}).status_code, 403)
 
+    def test_csrf_recovery_and_fresh_token_after_login(self):
+        from django.test import Client
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.parent)
+        old = client.get(reverse("csrf_status")).json()
+        self.assertNotEqual(old["session_marker"], client.session.session_key)
+        self.assertIn("no-store", client.get(reverse("csrf_status")).headers["Cache-Control"])
+        self.assertEqual(client.post(reverse("logout"), HTTP_X_CSRFTOKEN=old["csrf_token"]).status_code, 302)
+        anonymous = client.get(reverse("csrf_status")).json()
+        self.assertEqual(anonymous["session_marker"], "anonymous")
+        login = client.post(reverse("login"), {"username": "parent", "password": "not-a-real-password"},
+                            HTTP_X_CSRFTOKEN=anonymous["csrf_token"])
+        self.assertEqual(login.status_code, 302)
+        fresh = client.get(reverse("csrf_status")).json()
+        self.assertNotEqual(old["session_marker"], fresh["session_marker"])
+        self.assertContains(client.get(reverse("dashboard")), fresh["session_marker"])
+        url = reverse("adjust", args=[self.child.pk])
+        payload = {"action": "+5", "operation": uuid.uuid4()}
+        with self.assertLogs("portal.csrf", level="WARNING") as logs:
+            rejected = client.post(url, payload, HTTP_X_CSRFTOKEN=old["csrf_token"],
+                                   HTTP_X_ZEITFARM_FRAGMENT="1")
+        self.assertEqual(rejected.status_code, 403)
+        self.assertEqual(rejected.json()["error"], "csrf_failed")
+        self.assertIn("invalid_token", logs.output[0])
+        self.assertNotIn(old["csrf_token"], logs.output[0])
+        self.assertEqual(self.balance(), 0)
+        self.assertContains(client.get(rejected.json()["recovery_url"]), "Reopen Zeitfarm")
+        denied = client.post(url, payload, HTTP_X_CSRFTOKEN=old["csrf_token"])
+        self.assertContains(denied, "This page could not be verified", status_code=403)
+        self.assertIn("no-store", denied.headers["Cache-Control"])
+        self.assertEqual(self.balance(), 0)
+        success = client.post(url, payload, HTTP_X_CSRFTOKEN=fresh["csrf_token"],
+                              HTTP_X_ZEITFARM_FRAGMENT="1")
+        self.assertTrue(success.json()["ok"])
+        self.assertEqual(self.balance(), 300)
+        state = client.get(reverse("account_state", args=[self.child.pk])).json()
+        self.assertEqual(state["session_marker"], fresh["session_marker"])
+        self.assertTrue(state["csrf_token"])
+
+    def test_csrf_origin_is_logged_without_attacker_controlled_url(self):
+        from django.test import Client
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.parent)
+        csrf = client.get(reverse("csrf_status")).json()["csrf_token"]
+        with self.assertLogs("portal.csrf", level="WARNING") as logs:
+            response = client.post(reverse("adjust", args=[self.child.pk]),
+                                   {"action": "+5", "operation": uuid.uuid4()},
+                                   HTTP_X_CSRFTOKEN=csrf,
+                                   HTTP_ORIGIN="https://unexpected.invalid",
+                                   HTTP_ACCEPT_LANGUAGE="de")
+        self.assertContains(response, "Zeitfarm erneut öffnen", status_code=403)
+        self.assertIn("origin", logs.output[0])
+        self.assertNotIn("unexpected.invalid", logs.output[0])
+        self.assertEqual(self.balance(), 0)
+
+    def test_overview_displays_live_grants_including_unlimited_and_hides_expired(self):
+        from unittest.mock import patch
+        from screentime.clock import ClockSample
+        self.client.force_login(self.parent)
+        self.action("unlimited")
+        with Store(str(self.path)) as store:
+            for i, name, deadline in ((1, "Laptop", 1300), (2, "Laptop", 1200), (3, "Expired PC", 1000)):
+                device = f"pc{i}"
+                store.add_device(f"d{i}", device, name)
+                store.authorise(f"a{i}", device, "one")
+                store.grant_lease(f"g{i}", f"l{i}", "one", device, f"s{i}",
+                                  300, deadline, "2026-12-17T10:00:00Z")
+        now = ClockSample(1797501600, 1000, 1000, "test-boot")
+        with patch("portal.ledger.sample", return_value=now):
+            response = self.client.get(reverse("dashboard"))
+            self.assertContains(response, "Devices with active time grants:")
+            self.assertContains(response, "data-active-device data-remaining-ms=", count=2)
+            self.assertNotContains(response, "Expired PC")
+            self.assertEqual(len(response.context["cards"][0]["active_devices"]), 2)
+            data = self.client.get(reverse("account_state", args=[self.child.pk])).json()
+            self.assertIn("data-remaining-ms=\"300000\"", data["html"])
+            self.assertIn("data-remaining-ms=\"200000\"", data["html"])
+        with patch("portal.ledger.sample", return_value=ClockSample(1797501900, 1300, 1300, "test-boot")):
+            response = self.client.get(reverse("dashboard"))
+            self.assertContains(response, "data-active-devices hidden")
+            self.assertNotContains(response, "data-active-device data-remaining-ms=")
+
     def test_fragment_booking_returns_only_updated_account(self):
         self.client.force_login(self.parent)
         url = reverse("adjust", args=[self.child.pk])
