@@ -50,3 +50,10 @@ it is sent. The native lock request and its deadline are unchanged. Urgent
 pre-expiry warnings remain critical. Notification presentation and expiration
 are ultimately controlled by the desktop; old notifications created by older
 client versions may need to be dismissed once.
+
+## Daily downtime
+
+The client writes the state `downtime` to the expiring display file when
+scheduled downtime causes the lock. The extension distinguishes this from
+a manual pause. If the correct state is present but no message appears after
+an extension upgrade, sign out of GNOME and sign in again to reload it.

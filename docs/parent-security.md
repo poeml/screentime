@@ -1,4 +1,4 @@
-# Parent authentication (0.7.2-15)
+# Parent authentication
 
 Password login remains available. Passkeys use python-fido2 (Debian 13
 1.2; JSON mapping opted in, also supported by 2.x), with discoverable
@@ -34,7 +34,7 @@ that key, not sessions already created. Recovery uses the existing password
 or the operator's normal account reset.
 
 Portal migration 0007 adds ParentSecurity, ParentPasskey and PasskeyChallenge.
-Ledger schema remains 8. Back up the portal database before upgrading.
+Back up the portal database before upgrading.
 Keep the password recovery path and test Safari/iOS standalone, Android,
 hardware keys, account loss, multiple workers, proxy origin and PostgreSQL
 concurrency before relying on passkeys. A passkey is authentication, not
@@ -42,7 +42,7 @@ an OS-level Face ID app lock; a still-authenticated browser remains usable.
 No public signup, push notifications or automatic child requests added.
 
 
-## Optional app protection (0.7.2-16)
+## Optional app protection
 
 Settings / Sign-in & security offers an opt-in gate for the current browser
 session, disabled by default. It requires a registered passkey on the
@@ -77,7 +77,7 @@ expired sessions and their guard records. Test actual iOS/Android background
 behavior; do not hand an unlocked device to children on the assumption of a
 native OS app lock.
 
-## Family invitations (0.7.2-17)
+## Family invitations
 
 Migration 0009 adds membership-administration rights and a ParentInvitation
 table. Existing memberships retain administration rights. New invites grant
@@ -93,7 +93,8 @@ inviter's outstanding invitations are revoked. The last active family admin
 cannot be removed through the portal; operators can still manage memberships
 in Django admin and must preserve a valid administrator. Removal cuts off
 future family-scoped requests, not already authorized in-flight actions.
-No email verification, public signup, invitation delivery service, or new
-ledger schema. Share only with trusted recipients. No membership role editor
-in the portal yet; operators can change roles via Django admin. Visible
-per-parent attribution in the booking history is a separate enhancement.
+Share invitation links privately. Family administrators can change roles
+after confirming their own password. Demotion revokes outstanding invitations
+issued by that administrator. At least one active administrator must remain.
+Portal migration 0010 records the parent name for new supported bookings and
+permission changes. Automated entries have no inferred parent.

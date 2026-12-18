@@ -88,7 +88,7 @@ report contains text. Parents can add a child from the approval page without
 starting another pairing request, then explicitly compare and approve.
 
 
-## Alte oder unvollständige Client-Konfiguration (ab 0.7.2-18)
+## Alte oder unvollständige Client-Konfiguration
 
 Setup unterscheidet die alte Einzelkonfiguration /etc/screentime/client.toml
 von heutigen Kopplungen und meldet fehlende TLS-Dateien. Die lokale

@@ -1,79 +1,51 @@
-# Zeitfarm (ScreenTime) – aktuelle technische Architektur
+# Zeitfarm – Architektur und Betrieb
 
-Stand 0.7.2-13, 13. Dezember 2026. Diese Übersicht beschreibt den
-implementierten Stand, nicht die ursprüngliche Planung. Der
-[ursprüngliche Entwurf](https://github.com/poeml/screentime/blob/39435601de345426b9759b4db1e65471628ea8b4/DESIGN.md) und die
-[ADRs](docs/adr/) dokumentieren die Entwicklungsgeschichte.
+Ein Kind hat ein gemeinsames Zeitkonto für alle gekoppelten Rechner. Jedes
+Linux-Konto benötigt eine eigene Kopplung. Eltern verwalten die Zeit und die
+Nutzungserlaubnis getrennt. Eine Gutschrift hebt eine Pause nicht auf.
 
-## Ziel und Nichtziele
+## Weg einer Buchung
 
-Ein personenbezogenes Zeitkonto pro Kind, geräteübergreifend, initial null,
-ohne Tagesreset oder automatische Gutschriften. Eltern buchen Zeit und
-steuern unabhängig davon die Nutzungsberechtigung. Unbegrenzte Nutzung
-bewahrt Guthaben; Pause bleibt wirksam. Mehrere Kinder können einen Rechner
-mit getrennten Linux-Konten nutzen. Mehrere aktive Rechner eines Kindes
-verbrauchen gleichzeitig aus dem gemeinsamen Guthaben.
+1. Der Browser sendet das Formular über HTTPS an Django. Django prüft die
+   Sitzung, den CSRF-Schutz, die Familienzugehörigkeit und gegebenenfalls den
+   App-Schutz. PostgreSQL verwaltet Identitäten, Rollen und Kopplungen.
+2. Django sendet den Auftrag mit einer Vorgangs-ID über eine eigene
+   MQTT-Verbindung mit Client-Zertifikat an den Zeitserver.
+3. Der Zeitserver führt das verbindliche Konto in SQLite. Er speichert die
+   Buchung und das Ergebnis atomar. Bei einer Wiederholung mit gleicher ID
+   und gleichen Parametern erhält der Absender das gespeicherte Ergebnis.
+4. Eine ausstehende Änderung kann die Rückgabe vorhandener Freigaben
+   erfordern. Bis zur Rückgabe oder zum Ablauf können offline befindliche
+   Rechner die bereits zugesagte Zeit nutzen. Bei fehlender Bestätigung
+   zuerst den Verlauf prüfen.
 
-Keine Inhaltsüberwachung, App-Klassifizierung, Hausaufgabenverwaltung,
-native Eltern-App oder Unterstützung zur Sperrdurchsetzung auf anderen
-Betriebssystemen. Home Assistant ist keine Voraussetzung. Die aktuelle
-Erprobung umfasst Debian 13/GNOME 48.
+## Weg einer Nutzungsfreigabe
 
-## Komponenten und Vertrauensgrenzen
+Der Client beobachtet grafische Sitzungen über logind und fordert beim
+Zeitserver eine befristete Freigabe an. Das Broker-ACL begrenzt den Zugriff
+auf das zugeordnete Kind und Gerät. Der Server prüft Berechtigung, Pause,
+ausstehende Änderungen, Auszeit und verfügbares Guthaben. Eine Freigabe
+kann während der Nutzung verlängert werden. Bei Verbindungsverlust gilt
+die lokale Frist weiter. Im Sperrmodus fordert der Client danach die
+Bildschirmsperre an. Der Testmodus rechnet ebenfalls ab, sperrt aber nicht.
 
-```
-Elternbrowser / installierte Web-App
-           | HTTPS, Django-Login, CSRF, Familienmitgliedschaft
-Django-Portal + PostgreSQL (Identitäten, Geräte, Kopplung)
-           | mTLS MQTT, privilegierter RPC
-dedizierter Mosquitto-Broker
-           | mTLS MQTT
-SQLite-Ledger / screentime-server (einzige Zeitautorität)
-           |
-Broker <---+---> root-Client pro Kind/Rechner, lokale GNOME-Sitzung
-```
+Der Client speichert den abschließenden Verbrauch vor dem Versand und
+wiederholt die Meldung bis zur Bestätigung. Bei fehlendem Abschluss kann
+der Server die Reservierung zunächst vollständig belasten und später
+korrigieren. Gleichzeitig genutzte Rechner verbrauchen jeweils eigene
+Sekunden aus dem gemeinsamen Guthaben.
 
-Der Signierdienst am Broker stellt über einen geschützten Unix-Socket
-Zertifikate aus und pflegt gerätebezogene ACLs. Der private Geräteschlüssel
-entsteht lokal. Browser und Kind erhalten keinen privilegierten Broker-Key.
-Die GNOME-Erweiterung stellt lediglich Informationen dar und erteilt keine
-Freigaben. Der Dienst überwacht grafische Sitzungen und fordert Sperren an.
+## Tagesregeln
 
-## Daten und Protokoll
+Die optionale Auffüllung hebt das Guthaben einmal pro lokalem Kalendertag
+auf einen Mindestwert an. Ein höherer Stand bleibt erhalten. Die tägliche
+Auszeit begrenzt auch kostenlose Freigaben bei unbegrenzter Nutzung.
+Ihr Beginn zählt zur Sperrzeit, ihr Ende zur erlaubten Zeit. Die Freigabe
+nach einer Sperre setzt weiterhin die normale Anmeldung bzw. Entsperrung voraus.
 
-- [Ledger, Schema 8](docs/ledger.md): append-only, ganzzahlige Sekunden,
-  SQLite-Transaktionen, dauerhafte Operation-IDs, bezahlte und kostenlose
-  Freigaben, Rückgabebarrieren und Korrekturen.
-- [MQTT v1](docs/wire.md): gerätebezogene Freigaben, Eligibility, persistente
-  Verbrauchsmeldungen, Rückgabe und Web-RPC.
-- [Kopplung](docs/device-pair.md): klassische 192-Bit-Codes oder QR-/Vergleichs-
-  code-Verfahren, CSR-Bindung, HTTPS und expliziter Elternentscheid.
-- [Web](web/README.md): Django-Migration 0006, familienbezogene Abfragen,
-  keine zweite Guthabendatenbank. Stillgelegte Konten bleiben intern erhalten.
+## Weiterführende Dokumentation
 
-Freigaben haben eine harte BOOTTIME-Laufzeit. Der Standardblock beträgt
-15 Minuten; bei Erneuerung am letzten Drittel kann die verbleibende Offline-
-Freigabe bis 20 Minuten betragen. Der Client misst mit MONOTONIC abrechenbare
-Nutzung und sendet persistente Finalberichte. Keine neue Freigabe offline.
-Die kostenlose Freigabe ist auf Fünf-Minuten-Blöcke mit Überlappung begrenzt.
-Der alte 60-Sekunden-Entwurf gilt nicht mehr.
-
-## Betrieb und Sicherheitsgrenzen
-
-[Einrichtung](docs/setup.md), [Deployment](docs/deployment.md),
-[Client](docs/client-runtime.md), [Endanwender](docs/user-guide.de.md).
-Die Sperre arbeitet derzeit über logind und einen lokalen Denial-Latch;
-eine belastbare PAM-/GDM-Eintrittssperre, ein unabhängiger Fail-closed-
-Watchdog und sichere Epoch-/Boot-ID-Fencing-Semantik fehlen. Root und
-kompromittierte Geräte sind nicht Teil einer garantierten Schutzgrenze.
-Offline-Freigaben können nicht aus der Ferne garantiert vorzeitig beendet
-werden. Die Anzeige im Portal oder ein erfolgreicher CI-Build beweisen
-keine physische Sperre. Vor einem öffentlichen Produktivbetrieb sind
-Sicherheits-, Mandanten-, Wiederherstellungs- und Praxistests erforderlich.
-
-Derzeit kein öffentlicher Signup, kein eigener Face-ID-/Passkey-Schutz,
-kein Eltern-Web-Push. Ab 0.7.2-14: installierbares Manifest mit PNG-Icons,
-mobile Navigation, öffentliche Hilfe und ein Network-only-Service-Worker
-für eine neutrale Offline-Ansicht. Keine Offline-Buchungen oder Cache-Speicherung
-persönlicher Daten. Passkeys, Sitzungsoptimierung und Push sind getrennte
-Entwicklungsarbeit.
+- [Benutzung](docs/user-guide.de.md) und [Installation](docs/setup.md)
+- [Betriebsrollen](docs/deployment.md) und [Elternzugang](docs/parent-security.md)
+- [Zeitkonto und Datenhaltung](docs/ledger.md) und [Nachrichtenprotokolle](docs/wire.md)
+- [Linux-Client](docs/client-runtime.md) und [GNOME-Anzeige](docs/gnome-lock-display.md)

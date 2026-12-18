@@ -65,15 +65,15 @@ Sperrdurchsetzung bitte die Dokumentation beachten.
 
 ## Entwicklungsstand
 
-| Komponente | Stand in main |
+| Komponente | Umsetzung |
 | --- | --- |
 | Zeitkonten, MQTT und Zeitfreigaben | Implementiert; Regressionstests vorhanden |
 | Abrechnung und Offline-Betrieb | Persistente Verbrauchsmeldungen, Berücksichtigung des Ruhezustands und nachträglicher Abgleich implementiert |
-| Elternportal | Responsive Oberfläche auf Deutsch und Englisch, Familien- und Kinderverwaltung, Guthaben und Verlauf |
-| Live-Steuerung durch Eltern | Gutschrift, Abzug, Reset, Pause/Freigabe, unbegrenzte Nutzung und Rücknahme laufender Zeitfreigaben implementiert |
+| Elternportal | Responsive Oberfläche auf Deutsch und Englisch, Familien- und Kinderverwaltung, Passkeys, Einladungen und Verlauf |
+| Live-Steuerung durch Eltern | Gutschrift, Abzug, Reset, Pause/Freigabe, tägliches Auffüllen, Auszeit, unbegrenzte Nutzung und Rücknahme laufender Zeitfreigaben implementiert |
 | Gerätekopplung | HTTPS-/QR-Kopplung, direkte Kinderanlage, individuelle Zugangsdaten, Stilllegung und systemd-Instanzen implementiert |
 | GNOME-Client | Ereignisbasierte Sitzungsüberwachung, Sperranforderungen und persistierende Nutzungsverweigerung implementiert; Praxistests laufen bzw. stehen noch aus |
-| Desktopmeldungen | Restzeit, dringende Warnungen, Gutschriften und Sperrgründe implementiert; deutsche und englische Lokalisierung in main, Validierung ausstehend |
+| Desktopmeldungen | Restzeit, dringende Warnungen, Gutschriften und Sperrgründe implementiert; deutsche und englische Lokalisierung |
 | Debian-Pakete | Sieben Pakete, automatisierte Tests vor OBS-Veröffentlichung |
 | Authentifizierte lokale Elternfreigabe und robuste Sperrdurchsetzung | Weitere Entwicklung und Tests erforderlich |
 
@@ -96,10 +96,7 @@ Die weiterführenden technischen Anleitungen sind überwiegend englisch.
 | [Client-Laufzeit](docs/client-runtime.md) | Linux-Client und Inbetriebnahmetests |
 | [Desktop-Lokalisierung](docs/desktop-i18n.md) | Sprachwahl und Abnahmetests |
 | [Zeitkonten](docs/ledger.md) / [Protokoll](docs/wire.md) | Kontomodell und Nachrichten |
-| [Entwurf](DESIGN.md) / [ADRs](docs/adr/) | Technische Spezifikation und Architekturentscheidungen |
-
-Historische ADRs und frühe Mess-/Testnotizen sind keine aktuellen
-Installationsanleitungen. Der [aktuelle Entwurf](DESIGN.md) beschreibt den Stand.
+| [Entwurf](DESIGN.md) | Technische Spezifikation und Architekturentscheidungen |
 
 ## Für Entwickler
 

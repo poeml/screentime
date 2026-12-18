@@ -13,6 +13,8 @@ the enforcing client requests a lock. A refusal with a still-valid remainder
 may merely refuse renewal. Lock requests are not proof of tamper-proof enforcement.
 .PP
 The client decides nothing about how much time exists or how long a grant is.
+Scheduled downtime can shorten both paid and free grants. When notified in
+time, the client warns five minutes and one minute before downtime.
 .SH OPTIONS
 .TP
 .BI \-\-config " file"

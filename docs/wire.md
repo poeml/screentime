@@ -1,6 +1,6 @@
 # MQTT protocol v1 and trusted web RPC
 
-Baseline 0.7.2-13. Contract: wire.py, server.py, client.py, client_runtime.py,
+Contract: wire.py, server.py, client.py, client_runtime.py,
 protocol.py, accounts.py and web_rpc.py in src/screentime. Version is still
 1; optional fields and additional types were introduced incrementally.
 Upgrade the authority first, then web and clients. Old clients do not
@@ -21,8 +21,8 @@ screentime/web/v1/reply/<hex32>        authority -> Django service
 Mutual TLS and broker ACLs bind a certificate principal to its exact
 device/child pair. Devices cannot read siblings or write commands, retained
 state or web RPC. The parent browser communicates only via HTTPS with Django.
-The old Home Assistant ACL/command surface is compatibility, not the current
-frontend. No MQTT secret is sent to the browser.
+The transport uses MQTT 5 with QoS 1 for device traffic. Duplicate delivery is possible.
+No MQTT secret is sent to the browser.
 
 ## Envelope and timing
 
@@ -72,7 +72,12 @@ continued, lock. A lock with an existing valid remainder and reason time_up
 can mean no further renewal; it does not mint time or necessarily end the
 remaining grant early. An unconditional lock has null lease and zero duration.
 Unsolicited lock is used by legacy revoke. Denial reasons: no_credit, time_up,
-paused, pending, not_authorised, no_grant.
+paused, pending, not_authorised, no_grant, downtime.
+
+A grant capped by the next daily downtime can carry reason=downtime before
+the actual cutoff. The client uses this for warnings. At the cutoff, a lock
+with this reason distinguishes downtime from an empty balance. An access
+check during downtime also reports this reason.
 
 durable_usage=true negotiates a metered lease on new grants; metered=true
 confirms support. usage/final is persisted before send and retried until
@@ -117,12 +122,28 @@ with message expiry and a bounded request timeout (default 5 s).
 
 | Method | Fields beyond v, method, child |
 | --- | --- |
-| snapshot | none |
+| snapshot | none, returns up to 10 history entries |
+| history_snapshot | offset (integer 0–1000000), returns up to 20 entries |
+| daily_refill | operation, minutes (integer 0–1440, zero disables) |
+| downtime_config | operation, enabled (boolean), start, end |
+| downtime | operation, start, end (compatible form, both null to disable) |
 | ensure | name |
 | register_device | device, name, principal |
 | revoke_device | device, principal |
 | retire_child | none |
 | adjust | operation (web/ prefix, max 200 chars), action, expected? |
+
+The schedule boundaries are distinct integer minutes since local midnight
+(0–1439). With enabled=false, explicit times save a disabled schedule and
+two nulls preserve previous times. An enabled schedule requires both times.
+For example, 22:00–08:00 is encoded as follows.
+
+```json
+{"v":1,"method":"downtime_config","child":"zf-example","operation":"web/1/1/schedule-uuid","enabled":true,"start":1320,"end":480}
+```
+
+The three daily policy methods require the same web/ operation ID format as adjust.
+Use a fresh operation ID for each distinct change.
 
 adjust accepts signed minutes in multiples of five up to 1440 absolute,
 reset (confirmed expected seconds), pause, resume, unlimited and limited.
@@ -135,7 +156,10 @@ snapshot includes left_seconds, available_seconds, lease_remaining_ms
 (paid only), left_minutes, hours, minutes, seconds, blocked, unlimited,
 live_controls, pending_action, has_open_leases, has_provisional_usage,
 devices (id/name/reserved), entries (seconds/reason/recorded_at; recent
-history). The web browser estimates remaining credit from these relative
+history), history_has_more, daily_refill_minutes, downtime_enabled,
+downtime_start and downtime_end (HH:MM strings), and downtime_active.
+History merges ledger and permission events, newest first. Offset pagination
+can shift when new bookings arrive. The web browser estimates remaining credit from these relative
 durations and stops treating stale data as live.
 
 ## HTTPS enrollment
@@ -159,3 +183,20 @@ Idle negative eligibility checks back off to 30–35 s, while fresh hints
 wake checks. Test mode does not lock. Existing offline grants end locally
 at their deadline. See [client runtime](client-runtime.md) and [ledger](ledger.md)
 for recovery, timing and known enforcement/fencing limitations.
+
+## Browser and portal
+
+The browser uses HTTPS with Django session cookies and CSRF-protected parent
+forms. Paths below are relative to the portal mount, for example /app/.
+GET children/<pk>/state/ returns a family-scoped account fragment. POST
+children/<pk>/adjust/ submits the operation UUID and action. The portal
+maps the family-scoped primary key to the ledger child and constructs the
+RPC operation ID. The browser never supplies a broker principal.
+
+The enhanced form sends X-Zeitfarm-Fragment: 1 and accepts JSON. Inspect
+the ok flag as well as HTTP status. A protected action may return HTTP 423
+with an unlock_url. Complete verification and submit deliberately. HTTP 403
+can indicate rejection by CSRF middleware. When transport fails after a
+write, the result can be unknown. Preserve the operation ID on explicit retry.
+
+Enabling or changing an active schedule while any lease is open returns refused. Disabling it remains possible.

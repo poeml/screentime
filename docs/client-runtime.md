@@ -1,10 +1,9 @@
-# Linux client runtime (current through 0.7.2-13)
+# Linux client runtime
 
 The metering daemon uses a long-lived system D-Bus connection and a
 single Paho network loop. logind signals invalidate the snapshot; a
 10-second reconciliation handles missed signals. Unknown session state
-does not settle a running lease. The old loginctl probe is still available
-but the meter does not call it periodically.
+does not settle a running lease. The optional diagnostic probe is independent of metering.
 
 The main asyncio thread owns the lease state. MQTT replies for earlier
 requests or sessions are ignored. The lease clock still uses CLOCK_BOOTTIME
@@ -19,7 +18,7 @@ it is not proof of tamper-resistant GNOME enforcement.
 ## Upgrade and verification
 
 Install/upgrade screentime-client with its matching screentime dependency.
-Upgrade the authority and web first, including schema 8 / portal 0006.
+Upgrade the authority and web first, including schema 11 / portal migration 0010.
 The client package attempts to restart running instances; verify the actual
 instance and logs. Existing TOML and certificates remain; no re-pairing
 is needed merely for a package upgrade.
@@ -36,7 +35,7 @@ first-grant grace, pause and multi-device semantics still require practical
 enforcement testing. A transient notification unit may be denied by local
 system-manager policy; do not weaken the daemon sandbox to work around it.
 
-## Desktop warning presentation (0.6.0-2)
+## Desktop warning presentation
 
 Normal status and earlier warnings use ordinary notifications. The final
 minute and the final pre-deadline warning can be critical, with save-work
@@ -47,7 +46,7 @@ the desktop. The notification is not a live countdown or enforcement;
 it may outlast the remaining time or a subsequent grant. Test via
 `screentime-client --config PATH --notify-critical-test` without metering.
 
-## Credit push (0.6.1)
+## Credit push
 
 The web authority sends a non-retained credit/changed hint on the existing
 per-device down topic after committing a new credit or a resume operation.
@@ -62,9 +61,9 @@ screen is not unlocked automatically. The notification may be suppressed by
 the desktop or not delivered when no user bus exists. Direct CLI ledger
 credits are not included in this push path.
 
-## Returning outstanding grants (0.7.0)
+## Returning outstanding grants
 
-Schema 5 adds a durable live-adjustment barrier. After the parent's request
+The server persists a live-adjustment barrier. After the parent's request
 commits, the server sends lease/return for each outstanding reservation.
 A client invalidates the old lease and any pending reply before acknowledging
 lease/returned. For suspension or reset, the real-enforcement client waits
@@ -87,9 +86,9 @@ means the authority refuses new grants. Existing offline grants and the
 preexisting relative-deadline protocol are not proof of instant remote lock.
 Direct ledger administration and legacy privileged MQTT revoke semantics are
 not the new web control workflow; avoid concurrent administrative changes
-while a live adjustment is pending. Back up the ledger before migrations (current schema 8). Server startup migrates automatically; downgrade is not automatic.
+while a live adjustment is pending. Back up the ledger before migrations (current schema 11). Server startup migrates automatically; downgrade is not automatic.
 
-## Entry notifications (0.7.0-2)
+## Entry notifications
 
 When a chargeable graphical session begins (including an observed unlock),
 show the remaining account credit reported by its first accepted lease.
@@ -115,7 +114,7 @@ not cache an administrator password or silently bypass offline accounting.
 No local override is implemented yet.
 
 
-## Durable usage accounting (0.7.1)
+## Durable usage accounting
 
 The client and server negotiate durable_usage for **new** reservations.
 The client records the first accepted reply and later renewals immediately,
@@ -159,9 +158,7 @@ balance; the correction appears on reconnect. A capped parent debit is not
 retroactively expanded by a later correction; explicit reset does cancel
 old refunds. Existing dry-run and GNOME lock limitations remain.
 
-Upgrade server and web first (back up SQLite before migrations; current
-schema 8 includes the schema 6 durable accounting migration), then clients. Legacy clients continue the old settlement
-path; existing legacy grants retain their old semantics until closed.
+Keep the usage journal across updates. See [upgrade and backup](ledger.md#backup-and-upgrade).
 
 
 ## Identifying clients in the journal
@@ -182,7 +179,7 @@ process, not the child's session leader. Lock requests log their reason;
 a successful logind request is not proof of a physical screen lock.
 
 
-## Denial latch and eligibility check (0.7.2)
+## Denial latch and eligibility check
 
 Real enforcement limits the first unanswered grant attempt to three seconds
 (dry-run retains its diagnostic 30-second wait). The admission interval is
@@ -219,9 +216,9 @@ testing; the existing TerminateSession fallback can lose unsaved work.
 
 ## Current modes and retirement
 
-The setup activation mode and CLI --enforce are described in [graphical setup](graphical-setup.md). Unlimited usage uses bounded free leases; the client suppresses paid-time countdown notices. Child retirement removes authority bindings and permanently refuses new grants. Existing offline grants may survive until their deadline. See [ledger schema 8](ledger.md) and [wire](wire.md) for the current model. Upgrade authority and portal before clients; the old migration notes above describe individual historical steps.
+The setup activation mode and CLI --enforce are described in [graphical setup](graphical-setup.md). Unlimited usage uses bounded free leases; the client suppresses paid-time countdown notices. Child retirement removes authority bindings and permanently refuses new grants. Existing offline grants may survive until their deadline. See [ledger schema 11](ledger.md) and [wire](wire.md) for the current model.
 
-## Passive locale discovery (0.7.2-20)
+## Passive locale discovery
 
 The client loads a private per-login language cache on service startup.
 The logind monitor identifies a graphical desktop independently of chargeable
@@ -233,3 +230,11 @@ without PAM, machine transport, or user-manager activation. Language lookup
 success and failures are logged. Metering, lease handling and lock deadlines
 remain independent of language discovery. See [desktop localization](desktop-i18n.md)
 for real-host regression checks.
+
+## Scheduled downtime
+
+The server limits both paid and free leases. When a reply identifies downtime
+as the expiry reason, the client can warn at five minutes and one minute
+remaining. A short session, late connection or missed notification can skip
+a warning. At the deadline the enforcing client requests a lock. Ending the
+schedule restores eligibility subject to pause, credit and device access.
