@@ -25,6 +25,8 @@ implementation of an interface rather than the only way to run the code.
 from __future__ import annotations
 
 import logging
+import sqlite3
+from datetime import datetime, timedelta
 from time import perf_counter
 from threading import RLock
 from typing import Any, Protocol
@@ -65,6 +67,7 @@ class Server:
         self.web_commands = web_commands
         self._lock = RLock()
         self.metrics = metrics
+        self._next_purge = 0.0
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -107,6 +110,15 @@ class Server:
             for row in self.store._conn.execute(
                     "SELECT child_id FROM live_adjustments WHERE completed_at IS NULL").fetchall():
                 self._advance_adjustment(row["child_id"])
+            now = self.clock.boottime()
+            if now >= self._next_purge:
+                try:
+                    self.store.purge_usage(self.clock.realtime())
+                except (sqlite3.Error, StoreError, ValueError):
+                    log.exception("Usage retention failed, retrying in five minutes")
+                    self._next_purge = now + 300
+                else:
+                    self._next_purge = now + 3600
         self._measured("sweep", work)
 
     # -- dispatch ----------------------------------------------------------
@@ -304,6 +316,22 @@ class Server:
         try:
             used = wire.whole_seconds(message.get("used_s"), "used_s")
             result = self.store.final_usage(child, device, lease_id, used, self.clock.realtime())
+        except NotFound:
+            # A device may have been offline beyond the correction window.
+            # Only retire a report for this sender's expired, timestamped ID.
+            prefix = f"{child}@{device}/"
+            if not lease_id.startswith(prefix):
+                return
+            try:
+                opened = datetime.fromisoformat(lease_id[len(prefix):].split("~")[0])
+                if opened > datetime.fromisoformat(self.clock.realtime()) - timedelta(days=14):
+                    return
+            except (TypeError, ValueError):
+                return
+            self.broker.publish(wire.topic_down(child, device), wire.encode(
+                wire.message(wire.USAGE_ACK, message["id"], lease=lease_id,
+                             used_s=used, expired=True)), retain=False)
+            return
         except (wire.WireError, StoreError) as exc:
             log.warning("final usage rejected for %s/%s: %s", child, device, exc)
             return

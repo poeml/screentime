@@ -1,6 +1,6 @@
 # The time account and persisted data
 
-Current implementation: Store schema **11**.
+Current implementation: Store schema **12**.
 Source of truth: [store.py](../src/screentime/store.py), accounts.py,
 protocol.py, usage_journal.py and their regression tests. The Django
 database does not contain a second credit balance.
@@ -24,6 +24,7 @@ in store.py for exact SQL and constraints.
 | 9 | daily_refill (child_id, target_seconds, timezone, last_day) |
 | 10 | downtime (child_id, start_minute, end_minute, timezone) |
 | 11 | downtime.enabled, existing schedules remain enabled |
+| 12 | leases.settled_at, usage_carry, spent_requests, ledger_lease index |
 
 | Table | Persisted fields and purpose |
 | --- | --- |
@@ -31,7 +32,7 @@ in store.py for exact SQL and constraints.
 | devices | device_id PK, display_name |
 | device_children | composite PK (device_id, child_id), authorization |
 | ledger | entry_id PK, child_id, signed nonzero integer seconds, reason, recorded_at, optional lease_id; update/delete prohibited by triggers |
-| leases | lease_id PK, child_id, device_id, session, reserved_seconds, deadline_boottime, state (open/settled), opened_at, settled_seconds, chunk_seconds, opened_boottime, free_usage |
+| leases | lease_id PK, child_id, device_id, session, reserved_seconds, deadline_boottime, state (open/settled), opened_at, settled_seconds, chunk_seconds, opened_boottime, free_usage, settled_at |
 | commands | operation_id PK, serialized argument fingerprint and result |
 | policy | child_id PK, chunk_seconds |
 | live_adjustments | operation_id PK, child_id, action, requested_at, completed_at, applied_seconds |
@@ -45,8 +46,8 @@ same balance. Session labels are not a cryptographic fencing token.
 ## Balance and displayed remainder
 
 ```
-credited  = sum(positive ledger seconds without lease_id)
-spent     = sum(-seconds where seconds < 0 OR lease_id IS NOT NULL)
+credited  = max(carry, 0) + sum(positive ledger seconds without lease_id)
+spent     = max(-carry, 0) + sum(-seconds where seconds < 0 OR lease_id IS NOT NULL)
 balance   = credited - spent
 reserved  = sum(reserved_seconds of open paid leases)
 available = balance - reserved
@@ -58,7 +59,28 @@ Negative parent adjustments also contribute to spent. Free leases reserve
 permission but do not reserve paid credit. Store.left truncates to integer
 seconds; the parent snapshot clamps negative displayed time to zero.
 The browser extrapolates only from server-provided paid lease durations.
-Ledger and commands are not pruned automatically.
+
+## Usage retention
+
+The first server sweep and subsequent hourly sweeps compact settled leases
+14 days after settlement or final reconciliation, using the server wall clock.
+Check clock synchronisation before upgrading. Schema 12 backfills settlement
+from the latest linked booking or, without a booking, opening time.
+The first sweep can permanently remove old history. Back up before upgrading.
+Older binaries refuse schema 12.
+
+A single transaction folds expired charges, refunds and daily refills into
+one signed carry per child, removing the details, meters, settled grants and
+their command payloads. Manual parent bookings and settings are separate.
+After compaction, credited and spent are accounting components, not lifetime
+statistics. The current balance and open reservations remain unchanged.
+A digest of each grant request ID remains for replay protection.
+
+After removal a provisional charge is final. A late report for an expired
+timestamped grant receives USAGE_ACK with expired=true to clear the device
+outbox without changing credit. Database deletion does not expire backups,
+Apache logs, system journals or offline client queues. Reapply retention
+after a restore before enabling access.
 
 ## Grants, renewal, expiry
 
@@ -117,7 +139,7 @@ Unlimited is a boolean, never a negative balance or infinite lease.
 Each lease's free_usage flag fixes its accounting class. Pause takes
 priority. Retirement is permanent (blocked and not eligible for unlimited),
 removes all device bindings, refuses new grants and new registration,
-and preserves history. Existing permissions end through return or expiry.
+and leaves usage subject to normal retention. Existing permissions end through return or expiry.
 The portal's retiring flag keeps incomplete revocations retryable.
 
 ## Daily rules
@@ -167,5 +189,6 @@ PostgreSQL identity database, CA/ACL material and protected configuration.
 Keep them access restricted. Test restoration with no outstanding grants
 or a documented conservative recovery procedure; never run two authorities.
 Server startup migrates automatically; the web package attempts migrations
-as screentimeapp. Downgrades after schema 11 / portal 0010 are not automatic.
+as screentimeapp. Downgrades after schema 12 / portal 0010 are not automatic.
 See [setup](setup.md) and [web deployment](../web/deployment.md).
+

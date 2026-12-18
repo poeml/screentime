@@ -115,10 +115,14 @@ def test_schema_10_migration_preserves_active_schedule(tmp_path):
         store.migrate()
         store.add_child("child", "ada", "Ada")
         store.set_downtime("schedule", "ada", 1323, 480)
+        store._conn.execute("DROP TABLE usage_carry")
+        store._conn.execute("DROP TABLE spent_requests")
+        store._conn.execute("DROP INDEX ledger_lease")
+        store._conn.execute("ALTER TABLE leases DROP COLUMN settled_at")
         store._conn.execute("ALTER TABLE downtime DROP COLUMN enabled")
         store._conn.execute("PRAGMA user_version=10")
     with Store(path) as store:
-        assert store.migrate() == 11
+        assert store.migrate() == 12
         assert tuple(store.downtime_settings("ada")) == (1323, 480, "Europe/Berlin", 1)
         store.set_downtime("off", "ada", None, None)
     with Store(path) as store:

@@ -1,6 +1,6 @@
 """``screentime.store`` – the time account.
 
-DESIGN §4 and §5: screen time is an append-only ledger plus short-lived leases
+DESIGN §4 and §5: screen time is a rolling ledger plus short-lived leases
 that reserve seconds before they are spent.  This module is the whole of that
 bookkeeping and nothing else.  It has no MQTT, no logind, no clock of its own:
 time and identity arrive as arguments, which is what makes it testable.
@@ -10,7 +10,7 @@ Three rules shape everything here.
 *Seconds are integers.*  No float ever reaches the database.  A budget that
 drifts by rounding is a budget that gets argued about.
 
-*The balance is derived, never stored.*  ``available = sum(ledger) -
+*The balance is derived, never stored.*  ``available = usage carry + sum(ledger) -
 sum(open reservations)``.  A stored balance would be a second source of truth
 for the same number, and the two would eventually disagree.
 
@@ -36,11 +36,12 @@ from __future__ import annotations
 import json
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
+from hashlib import sha256
 from zoneinfo import ZoneInfo
 from typing import Any, Callable, Iterable
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 # Lease states.  A lease is ``open`` while its seconds are reserved, and
 # ``settled`` once the consumed amount has been booked.  There is no
@@ -189,6 +190,17 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE downtime ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1
         CHECK (enabled IN (0, 1));
+    """,
+    # 12: old zero-cost grants have no ledger timestamps.
+    """
+    ALTER TABLE leases ADD COLUMN settled_at TEXT;
+    CREATE INDEX ledger_lease ON ledger(lease_id);
+    UPDATE leases SET settled_at=COALESCE(
+        (SELECT recorded_at FROM ledger WHERE ledger.lease_id=leases.lease_id
+         ORDER BY julianday(recorded_at) DESC LIMIT 1), opened_at)
+        WHERE state='settled';
+    CREATE TABLE usage_carry(child_id TEXT PRIMARY KEY REFERENCES children, seconds INTEGER NOT NULL);
+    CREATE TABLE spent_requests(digest BLOB PRIMARY KEY) WITHOUT ROWID;
     """
 ]
 
@@ -473,6 +485,61 @@ class Store:
             body,
         )
 
+    def purge_usage(self, now: str) -> int:
+        """Expire settled usage atomically. Keep manual parent transactions."""
+        instant = datetime.fromisoformat(now)
+        if instant.utcoffset() is None:
+            raise StoreError("Retention requires a timezone")
+        cutoff = (instant - timedelta(days=14)).isoformat()
+        db = self._conn
+        self._begin()
+        try:
+            db.execute("CREATE TEMP TABLE expired(id TEXT PRIMARY KEY)")
+            db.execute("""
+                INSERT INTO expired SELECT lease_id FROM leases
+                WHERE state='settled' AND julianday(settled_at) <= julianday(?)
+            """, (cutoff,))
+            count = db.execute("SELECT COUNT(*) FROM expired").fetchone()[0]
+            db.execute("""CREATE TEMP TABLE obsolete AS
+                SELECT entry_id, child_id, seconds FROM ledger
+                WHERE lease_id IN expired OR
+                  (lease_id IS NULL AND entry_id LIKE 'daily-refill/%'
+                   AND reason='daily refill' AND julianday(recorded_at)<=julianday(?))
+            """, (cutoff,))
+            if count or db.execute("SELECT 1 FROM obsolete LIMIT 1").fetchone():
+                if self.booking_problems():
+                    raise StoreError("Refusing to compact inconsistent usage")
+                db.execute("""
+                    INSERT INTO usage_carry(child_id, seconds)
+                    SELECT child_id, SUM(seconds) FROM obsolete GROUP BY child_id
+                    ON CONFLICT(child_id) DO UPDATE SET seconds=seconds+excluded.seconds
+                """)
+                # Only a digest of grant request IDs survives to reject replays.
+                grants = db.execute("""
+                    SELECT operation_id FROM commands
+                    WHERE json_extract(result,'$.lease_id') IN expired
+                      AND json_type(fingerprint,'$.device') IS NOT NULL
+                      AND json_type(fingerprint,'$.seconds') IS NOT NULL
+                """).fetchall()
+                db.executemany("INSERT OR IGNORE INTO spent_requests VALUES (?)",
+                               [(sha256(r[0].encode()).digest(),) for r in grants])
+                db.execute("DELETE FROM commands WHERE json_extract(result,'$.lease_id') IN expired")
+                db.execute("DELETE FROM metered_leases WHERE lease_id IN expired")
+                # SQLite DDL is transactional. Other writers never see the gap.
+                trigger = db.execute("SELECT sql FROM sqlite_master WHERE type='trigger' "
+                                     "AND name='ledger_no_delete'").fetchone()[0]
+                db.execute("DROP TRIGGER ledger_no_delete")
+                db.execute("DELETE FROM ledger WHERE entry_id IN (SELECT entry_id FROM obsolete)")
+                db.execute(trigger)
+                db.execute("DELETE FROM leases WHERE lease_id IN expired")
+            db.execute("DROP TABLE obsolete")
+            db.execute("DROP TABLE expired")
+            db.execute("COMMIT")
+            return count
+        except BaseException:
+            db.execute("ROLLBACK")
+            raise
+
     def balance(self, child_id: str) -> Balance:
         row = self._conn.execute(
             "SELECT COALESCE(SUM(CASE WHEN seconds > 0 AND lease_id IS NULL THEN seconds END), 0),"
@@ -482,6 +549,11 @@ class Store:
         ).fetchone()
         credited = int(row[0])
         spent = int(row[1])
+        carry = self._conn.execute("SELECT seconds FROM usage_carry WHERE child_id=?",
+                                   (child_id,)).fetchone()
+        if carry:
+            credited += max(0, carry[0])
+            spent += max(0, -carry[0])
         row = self._conn.execute(
             "SELECT COALESCE(SUM(reserved_seconds), 0) FROM leases "
             "WHERE child_id = ? AND state = ? AND free_usage = 0",
@@ -664,6 +736,9 @@ class Store:
 
         def body() -> dict[str, Any]:
             self._require_child(child_id)
+            if self._conn.execute("SELECT 1 FROM spent_requests WHERE digest=?",
+                                  (sha256(operation_id.encode()).digest(),)).fetchone():
+                raise LeaseConflict("Expired grant request")
             row = self._conn.execute(
                 "SELECT 1 FROM device_children WHERE device_id = ? AND child_id = ?",
                 (device_id, child_id),
@@ -813,8 +888,8 @@ class Store:
                     recorded_at, lease_id,
                 )
             self._conn.execute(
-                "UPDATE leases SET state = ?, settled_seconds = ? WHERE lease_id = ?",
-                (LEASE_SETTLED, used, lease_id),
+                "UPDATE leases SET state = ?, settled_seconds = ?, settled_at = ? WHERE lease_id = ?",
+                (LEASE_SETTLED, used, recorded_at, lease_id),
             )
             return {"lease_id": lease_id, "used_seconds": used}
 
@@ -841,8 +916,8 @@ class Store:
                     f"lease {lease_id} (unclear)", recorded_at, lease_id,
                 )
             self._conn.execute(
-                "UPDATE leases SET state = ?, settled_seconds = ? WHERE lease_id = ?",
-                (LEASE_SETTLED, used, lease_id),
+                "UPDATE leases SET state = ?, settled_seconds = ?, settled_at = ? WHERE lease_id = ?",
+                (LEASE_SETTLED, used, recorded_at, lease_id),
             )
             return {"lease_id": lease_id, "used_seconds": used}
 
@@ -895,8 +970,8 @@ class Store:
                     self._append_ledger(lease_id + "/metered-spent", child_id, -used,
                                         f"lease {lease_id}", recorded_at, lease_id)
                 self._conn.execute(
-                    "UPDATE leases SET state = ?, settled_seconds = ? WHERE lease_id = ?",
-                    (LEASE_SETTLED, used, lease_id))
+                    "UPDATE leases SET state = ?, settled_seconds = ?, settled_at = ? WHERE lease_id = ?",
+                    (LEASE_SETTLED, used, recorded_at, lease_id))
             elif row["refund_allowed"]:
                 # Only timeout/unclear charges are provisional, not a
                 # normal settlement from an earlier protocol operation.
@@ -911,6 +986,8 @@ class Store:
                         self._conn.execute(
                             "UPDATE leases SET settled_seconds = ? WHERE lease_id = ?",
                             (lease.settled_seconds - refund, lease_id))
+            self._conn.execute("UPDATE leases SET settled_at=? WHERE lease_id=?",
+                               (recorded_at, lease_id))
             self._conn.execute("UPDATE metered_leases SET final_used = ? WHERE lease_id = ?",
                                (used, lease_id))
             return {"lease_id": lease_id, "used_seconds": used, "refund_seconds": refund}
