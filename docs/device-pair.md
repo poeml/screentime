@@ -1,6 +1,6 @@
 # Device-initiated pairing (experimental)
 
-Install matching authority/web/client packages (ledger schema 11, portal migration 0010).
+Install matching authority/web/client packages (ledger schema 12, portal migration 0010).
 Set DEVICE_PAIRING = "1" in /etc/screentime-web/settings.toml and reload
 the web application. The feature is off by default; existing long-code
 pairing is unaffected.

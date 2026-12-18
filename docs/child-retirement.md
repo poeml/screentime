@@ -12,4 +12,4 @@ This is retirement, not personal data erasure: the ledger and portal
 tombstones remain for integrity and prevention of accidental reenrollment.
 Linux accounts and local client files are not changed; remove obsolete
 local pairings using Zeitfarm Setup. Back up the ledger and portal database
-before upgrading to ledger schema 11 and portal migration 0010.
+before upgrading to ledger schema 12 and portal migration 0010.

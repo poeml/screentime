@@ -63,7 +63,7 @@ The browser extrapolates only from server-provided paid lease durations.
 ## Usage retention
 
 The first server sweep and subsequent hourly sweeps compact settled leases
-14 days after settlement or final reconciliation, using the server wall clock.
+30 days after settlement or final reconciliation, using the server wall clock.
 Check clock synchronisation before upgrading. Schema 12 backfills settlement
 from the latest linked booking or, without a booking, opening time.
 The first sweep can permanently remove old history. Back up before upgrading.

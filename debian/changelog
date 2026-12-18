@@ -1,3 +1,12 @@
+screentime (0.7.2-23) unstable; urgency=medium
+
+  * Migrate the server ledger to schema 12. Compact settled usage and
+    daily refills after 30 days, preserving the balance and open grants.
+  * Expire late corrections once the original record is gone. Protect
+    against replay of expired grant requests. Update tests and docs.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Sat, 19 Dec 2026 00:05:00 +0100
+
 screentime (0.7.2-22) unstable; urgency=medium
 
   * Add optional per-child daily minimum balance and recurring downtime.

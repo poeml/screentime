@@ -24,7 +24,7 @@ These guides describe the code in this checkout. For deployed systems compare th
 ## Implementation and development
 
 - [Current design (German)](../DESIGN.md)
-- [Ledger schema 11 and accounting](ledger.md)
+- [Ledger schema 12 and accounting](ledger.md)
 - [MQTT v1 device protocol and trusted web RPC](wire.md)
 - [Client runtime](client-runtime.md), [desktop localization](desktop-i18n.md)
 - [Probe service](service.md), [record schema](probe-format.md)

@@ -41,6 +41,7 @@ from hashlib import sha256
 from zoneinfo import ZoneInfo
 from typing import Any, Callable, Iterable
 
+USAGE_RETENTION = timedelta(days=30)
 SCHEMA_VERSION = 12
 
 # Lease states.  A lease is ``open`` while its seconds are reserved, and
@@ -490,7 +491,7 @@ class Store:
         instant = datetime.fromisoformat(now)
         if instant.utcoffset() is None:
             raise StoreError("Retention requires a timezone")
-        cutoff = (instant - timedelta(days=14)).isoformat()
+        cutoff = (instant - USAGE_RETENTION).isoformat()
         db = self._conn
         self._begin()
         try:

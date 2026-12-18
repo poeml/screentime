@@ -18,7 +18,7 @@ it is not proof of tamper-resistant GNOME enforcement.
 ## Upgrade and verification
 
 Install/upgrade screentime-client with its matching screentime dependency.
-Upgrade the authority and web first, including schema 11 / portal migration 0010.
+Upgrade the authority and web first, including schema 12 / portal migration 0010.
 The client package attempts to restart running instances; verify the actual
 instance and logs. Existing TOML and certificates remain; no re-pairing
 is needed merely for a package upgrade.
@@ -86,7 +86,7 @@ means the authority refuses new grants. Existing offline grants and the
 preexisting relative-deadline protocol are not proof of instant remote lock.
 Direct ledger administration and legacy privileged MQTT revoke semantics are
 not the new web control workflow; avoid concurrent administrative changes
-while a live adjustment is pending. Back up the ledger before migrations (current schema 11). Server startup migrates automatically; downgrade is not automatic.
+while a live adjustment is pending. Back up the ledger before migrations (current schema 12). Server startup migrates automatically; downgrade is not automatic.
 
 ## Entry notifications
 
@@ -216,7 +216,7 @@ testing; the existing TerminateSession fallback can lose unsaved work.
 
 ## Current modes and retirement
 
-The setup activation mode and CLI --enforce are described in [graphical setup](graphical-setup.md). Unlimited usage uses bounded free leases; the client suppresses paid-time countdown notices. Child retirement removes authority bindings and permanently refuses new grants. Existing offline grants may survive until their deadline. See [ledger schema 11](ledger.md) and [wire](wire.md) for the current model.
+The setup activation mode and CLI --enforce are described in [graphical setup](graphical-setup.md). Unlimited usage uses bounded free leases; the client suppresses paid-time countdown notices. Child retirement removes authority bindings and permanently refuses new grants. Existing offline grants may survive until their deadline. See [ledger schema 12](ledger.md) and [wire](wire.md) for the current model.
 
 ## Passive locale discovery
 

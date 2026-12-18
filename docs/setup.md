@@ -160,7 +160,7 @@ Back up authority SQLite consistently via its backup API, portal PostgreSQL,
 CA/ACL and protected configuration separately. Do not copy a live WAL file
 alone. Upgrade authority first, then web, then clients. Check schema/migration
 status, package versions, journal and Apache logs. Server startup migrates
-to schema 11. Web postinst attempts Django migrations through 0010 and collectstatic
+to schema 12. Web postinst attempts Django migrations through 0010 and collectstatic
 as screentimeapp, with a best-effort Apache reload. Verify success.
 For manually installed Gunicorn restart its unit explicitly.
 

@@ -26,14 +26,14 @@ from __future__ import annotations
 
 import logging
 import sqlite3
-from datetime import datetime, timedelta
+from datetime import datetime
 from time import perf_counter
 from threading import RLock
 from typing import Any, Protocol
 
 from . import wire, web_rpc, accounts
 from .protocol import GRANULARITY_SECONDS, TTL_SECONDS, LeaseKeeper
-from .store import NotAuthorised, NotFound, Store, StoreError
+from .store import USAGE_RETENTION, NotAuthorised, NotFound, Store, StoreError
 
 log = logging.getLogger("screentime.server")
 
@@ -324,7 +324,7 @@ class Server:
                 return
             try:
                 opened = datetime.fromisoformat(lease_id[len(prefix):].split("~")[0])
-                if opened > datetime.fromisoformat(self.clock.realtime()) - timedelta(days=14):
+                if opened > datetime.fromisoformat(self.clock.realtime()) - USAGE_RETENTION:
                     return
             except (TypeError, ValueError):
                 return
