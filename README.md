@@ -63,15 +63,15 @@ live ledger. See the documentation below before enabling enforcement.
 
 ## Status
 
-| Component | State on main |
+| Component | Implementation |
 | --- | --- |
 | Ledger, MQTT transport and leases | Implemented; regression tests exist |
 | Usage settlement and offline operation | Persistent usage reports, suspend-aware accounting and reconciliation implemented |
-| Parent portal | Responsive German/English interface, family and child management, balances and history |
-| Live parent controls | Credit, deduction, reset, pause/resume, unlimited use and lease withdrawal implemented |
+| Parent portal | Responsive German/English interface, family and child management, passkeys, invitations and history |
+| Live parent controls | Credit, deduction, reset, pause/resume, daily refill, downtime, unlimited use and lease withdrawal implemented |
 | Device enrollment | HTTPS classic/QR pairing, inline child creation, scoped credentials, retirement and systemd instances implemented |
 | GNOME desktop client | Event-driven session monitoring, lock requests and denial latch implemented; real-world enforcement validation ongoing |
-| Desktop notifications | Remaining time, urgent warnings, credit and denial messages implemented; German/English localization added on main, validation pending |
+| Desktop notifications | Remaining time, urgent warnings, credit and denial messages implemented; German/English localization |
 | Debian packages | Seven packages, automated test-first OBS publication |
 | Authenticated local parent override and robust enforcement | Further development and testing needed |
 
@@ -92,10 +92,7 @@ family acceptance test.
 | [Client runtime](docs/client-runtime.md) | Linux client and rollout checks |
 | [Desktop localization](docs/desktop-i18n.md) | Language selection and acceptance checks |
 | [Ledger](docs/ledger.md) / [Wire protocol](docs/wire.md) | Account model and messaging |
-| [Design](DESIGN.md) / [ADRs](docs/adr/) | Technical specification and decisions |
-
-Historical ADRs and early probe/test notes are not current installation instructions.
-See the [current design](DESIGN.md) and the documentation index.
+| [Design](DESIGN.md) | Technical specification and decisions |
 
 ## For developers
 

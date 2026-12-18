@@ -1,8 +1,8 @@
 # Zeitfarm – vom ersten Login bis zum Familienalltag
 
-Stand: 0.7.2-17, Dezember 2026. Zeitfarm wird derzeit im Familienalltag erprobt.
+Zeitfarm wird derzeit im Familienalltag erprobt.
 Der erste Familienadministrator benötigt einen bereitgestellten Zugang. Weitere
-Eltern können ab 0.7.2-17 per Einladung ein eigenes Konto erstellen. Für die
+Eltern können per Einladung ein eigenes Konto erstellen. Für die
 Serverinstallation siehe [Einrichtung](setup.md). Eine öffentliche
 Selbstregistrierung gibt es nicht.
 
@@ -22,7 +22,7 @@ verfällt nicht um Mitternacht. Tägliches Auffüllen ist optional.
 ## 2. Zum ersten Mal anmelden
 
 Die Kurzanleitung ist auch ohne Anmeldung im Portal unter **Hilfe** erreichbar
-([zeitfarm.de/app/help/](https://zeitfarm.de/app/help/), ab 0.7.2-14).
+([zeitfarm.de/app/help/](https://zeitfarm.de/app/help/)).
 
 1. Öffne [zeitfarm.de/app/](https://zeitfarm.de/app/) mit deinem Elternzugang.
    Bei einem selbst betriebenen Server verwende dessen HTTPS-Portal.
@@ -66,7 +66,7 @@ Zugangsschlüssel; jede Person, die ihn erhält, kann ihn verwenden.
 5. Starte Zeitfarm über das neue Symbol. Melde dich dort gegebenenfalls erneut an.
 
 Das vorhandene Manifest ermöglicht eine eigenständige Web-App ohne
-Browser-Adressleiste. Seit 0.7.2-14 gibt es eine feste mobile Navigation und eine Offline-Hinweisseite.
+Browser-Adressleiste. Die App bietet eine feste mobile Navigation und eine Offline-Hinweisseite.
 Der Service Worker speichert keine persönlichen Daten; Offline-Buchungen
 und Push-Benachrichtigungen an Eltern gibt es noch nicht. Die Desktopmeldungen beim Kind sind
 davon unabhängig.
@@ -78,8 +78,8 @@ Halte auf dem Home-Bildschirm das Zeitfarm-Symbol gedrückt. Falls iOS für
 prüfe den Schutz durch Schließen, erneutes Öffnen und Aufruf derselben
 Portaladresse in Safari. Apple beschreibt die Funktion für Apps allgemein;
 Home-Screen-Web-Apps unterstützen sie nicht auf allen Versionen. Wenn
-die Option fehlt, verwende den optionalen Zeitfarm-App-Schutz (ab 0.7.2-16)
-und den Passkey-Login (ab 0.7.2-15). Ein App-Symbol allein ist keine Sperre.
+die Option fehlt, verwende den optionalen Zeitfarm-App-Schutz
+und den Passkey-Login. Ein App-Symbol allein ist keine Sperre.
 
 Verwende dann ein gesperrtes Elterntelefon mit eigenem, dem Kind unbekanntem
 Gerätecode. Lass Kinder nicht mit einem bereits entsperrten Elterntelefon
@@ -101,7 +101,7 @@ hinzufügen“ bzw. „App installieren“, wenn angeboten, und öffne das Symbo
 Die Bezeichnungen und der App-Schutz hängen von Browser und Gerät ab.
 Verwende die Gerätesperre und melde dich auf gemeinsam genutzten Geräten ab.
 
-### Mit Passkey anmelden (ab 0.7.2-15)
+### Mit Passkey anmelden
 
 Melde dich zunächst mit deinem Passwort an. Unter **Einstellungen →
 Anmeldung & Sicherheit** kannst du einen Passkey anlegen. Vergib einen Namen,
@@ -123,8 +123,7 @@ Auf einem Debian-13-Rechner mit bereits eingerichteter Paketquelle:
 Ohne grafisches Setup genügt `sudo apt install screentime-client`.
 Die GNOME-Erweiterung wird bei normaler APT-Installation empfohlen und
 mitinstalliert. Falls die Paketquelle noch fehlt, siehe
-[APT-Einrichtung](setup.md#1-package-repository). Verwende Version 0.7.2-13
-oder neuer für die hier gezeigten Aktivierungsmodi und CLI-Optionen.
+[APT-Einrichtung](setup.md#1-package-repository). Verwende auf Server und Clients zueinander passende Paketstände.
 
 ## 5. Koppeln mit dem Setup-Tool (empfohlen)
 
@@ -219,17 +218,17 @@ bleiben relevante Testfälle.
 | Heute keine Nutzung | **Nutzung sperren** und bestätigen; Guthaben bleibt erhalten. |
 | Nutzung wieder erlauben | **Nutzung erlauben**. Eine Zeitgutschrift hebt die Pause nicht auf. |
 | Guthaben auf null setzen | Reset bestätigen. Die Historie bleibt. |
-| Unbegrenzte Nutzung | **Unbegrenzte Bildschirmzeit erlauben**; vorhandenes Guthaben bleibt gespeichert. Pause hat weiterhin Vorrang. |
+| Unbegrenzte Nutzung | **Unbegrenzte Bildschirmzeit erlauben**; vorhandenes Guthaben bleibt gespeichert. Pause und Auszeit haben Vorrang. |
 | Wieder mit Guthaben begrenzen | **Zeitbegrenzung wieder aktivieren**. Ausstehende Freigaben müssen erst enden. |
 | Verbrauch/Buchungen ansehen | Verlauf bzw. Link zum Verlauf des Kindes. |
 | Weitere Rechner | Dasselbe Kind koppeln; kein zweites Zeitkonto anlegen. |
 
 Bei paralleler Benutzung verschiedener Rechner wird die Zeit der beiden
-Sitzungen aus demselben Konto bezahlt. Ein Gerät mit offener Freigabe ist
+Sitzungen getrennt aus demselben Konto bezahlt. Zehn Minuten gleichzeitig an zwei Rechnern kosten zusammen zwanzig Minuten. Ein Gerät mit offener Freigabe ist
 nicht unbedingt online. Bei Verbindungsverlust kann bereits erteilte Zeit
 bis zur bestehenden Deadline genutzt werden; keine neue Freigabe ohne
 Server. Eine Änderung kann deshalb als ausstehend angezeigt werden.
-Bei Standard-Leases von 15 Minuten sind nach einer Verlängerung bis zu
+Bei Standardfreigaben von 15 Minuten sind nach einer Verlängerung bis zu
 20 Minuten Restfreigabe möglich, begrenzt durch Guthaben und tatsächliche
 Freigabe. Unbegrenzte Nutzung ist ebenfalls nur in kurzen Blöcken
 freigegeben. Keine nachträgliche Offline-Buchung im Browser.
@@ -240,6 +239,39 @@ Nach einem Offline-Verbrauch kann der Server zunächst konservativ abbuchen
 und später nicht verbrauchte Zeit korrigieren. Bei fehlender Buchungsbestätigung
 denselben Vorgang erneut versuchen oder den Kontostand prüfen, nicht
 blind eine zweite Gutschrift erzeugen.
+
+### Tägliches Auffüllen
+
+In der Kontoübersicht kann pro Kind unter „Tägliches Auffüllen“ ein Mindestguthaben in Minuten eingestellt werden. 0 deaktiviert die Funktion. Der Server füllt einmal pro Kalendertag (Zeitzone Europe/Berlin) auf mindestens diesen Wert auf; höheres Guthaben bleibt erhalten. Bei einem Ziel von 60 Minuten werden aus 15 Minuten 60, 80 Minuten bleiben unverändert. Nach der heutigen Prüfung wirkt eine Zieländerung erst am nächsten Kalendertag. Bei einem Ausfall werden verpasste Tage nicht aufsummiert. Bei erstmaliger Aktivierung erfolgt die erste Auffüllung bei der nächsten serverseitigen Verarbeitung, sofern an diesem Tag noch keine Auffüllung erfolgt ist.
+
+### Tägliche Auszeit und Verlauf
+
+Wähle die Minuten in Fünf-Minuten-Schritten. Bereits gespeicherte abweichende Minuten bleiben auswählbar.
+
+In der Kontoübersicht kann pro Kind die tägliche Auszeit aktiviert und ein
+Beginn sowie ein Ende gewählt werden (Europe/Berlin), z. B. 22:00–08:00 Uhr.
+Die Auszeit gilt auch bei unbegrenzter Nutzung und verbraucht kein Guthaben.
+Kennt der Client die Frist rechtzeitig, warnt er fünf Minuten und eine Minute vor Beginn. Im Sperrmodus fordert er bei Beginn die Bildschirmsperre an.
+Nach Ende gelten wieder die normalen Regeln des Zeitkontos. Beim Deaktivieren
+bleiben die eingestellten Uhrzeiten erhalten. Änderungen während der Nutzung
+sind möglich, wenn alle laufenden Freigaben spätestens mit Beginn der neuen
+Auszeit enden. Andernfalls die Nutzung pausieren, das Ende der Freigaben
+abwarten und erneut speichern. Server und Clients gemeinsam aktualisieren; danach einmal ab-
+und wieder anmelden, damit die GNOME-Erweiterung neu geladen wird.
+
+Der ausführliche Verlauf pro Kind zeigt 20 Ereignisse pro Seite. Ältere und
+neuere Einträge sind über die Blätternavigation erreichbar. Die gemeinsame
+Übersicht zeigt weiterhin 10 Ereignisse je Kind.
+
+Die Übersicht zeigt die Rechner mit einer gültigen Zeitfreigabe (auch bei
+unbegrenzter Nutzung). Die Anzeige wird mit dem Kontostand aktualisiert und
+bei fehlender Aktualisierung oder abgelaufenen Freigaben ausgeblendet. Eine
+Freigabe ist kein sicherer Nachweis tatsächlicher Nutzung, besonders offline.
+Parallele Freigaben werden weiterhin separat abgerechnet.
+
+Kann eine Browserseite nicht mehr überprüft werden, Zeitfarm über den
+angezeigten Link erneut öffnen. Die abgelehnte Anfrage wird nicht automatisch
+wiederholt.
 
 ## 9. Kopplung oder Kind entfernen
 
@@ -274,7 +306,7 @@ Bei fehlender GNOME-Anzeige siehe [GNOME-Integration](gnome-lock-display.md).
 
 [Dokumentationsübersicht](README.md)
 
-### Optionaler App-Schutz (ab 0.7.2-16)
+### Optionaler App-Schutz
 
 Unter Einstellungen → Anmeldung & Sicherheit kannst du zusätzlich eine
 Passkey-Bestätigung für die aktuelle Anmeldung verlangen. Standardmäßig
@@ -287,7 +319,7 @@ werden. Beim Abmelden endet die geschützte Sitzung. Andere Anmeldungen
 bleiben unverändert. Kein Ersatz für die Gerätesperre.
 
 
-### Hilfe bei Kopplungsproblemen (ab 0.7.2-18)
+### Hilfe bei Kopplungsproblemen
 
 Die Geräteverwaltung bietet den sechsstelligen Vergleichscode direkt an.
 Lange manuelle Kopplungscodes bleiben als gesonderte Alternative erhalten.
@@ -299,7 +331,7 @@ Bestätigung sichern und den alten Dienst stoppen, ohne Zeitguthaben oder
 Linux-Konten zu löschen. Erst danach die neue Kopplung aktivieren.
 
 
-### Elternrollen und Buchungsverlauf (0.7.2-21)
+### Elternrollen und Buchungsverlauf
 
 Unter **Meine Familie** können Familienadministratoren die Rolle eines
 Mitglieds nachträglich ändern. Dazu ist das eigene aktuelle Passwort nötig.
@@ -316,35 +348,3 @@ Namensänderung oder Austritt aus der Familie. Nur durch die Zeitautorität
 bestätigte Einträge werden angezeigt. Alte Buchungen ohne gespeicherten
 Namen und automatische Nutzungsbuchungen erhalten keine nachträglich
 geratene Zuordnung.
-
-
-### Tägliches Auffüllen
-
-In der Kontoübersicht kann pro Kind unter „Tägliches Auffüllen“ ein Mindestguthaben in Minuten eingestellt werden. 0 deaktiviert die Funktion. Der Server füllt einmal pro Kalendertag (Zeitzone Europe/Berlin) auf mindestens diesen Wert auf; höheres Guthaben bleibt erhalten. Bei einem Ausfall werden verpasste Tage nicht aufsummiert. Bei erstmaliger Aktivierung erfolgt die erste Auffüllung bei der nächsten serverseitigen Verarbeitung, sofern an diesem Tag noch keine Auffüllung erfolgt ist.
-
-### Tägliche Auszeit und Verlauf
-
-In der Kontoübersicht kann pro Kind die tägliche Auszeit aktiviert und ein
-Beginn sowie ein Ende gewählt werden (Europe/Berlin), z. B. 22:00–08:00 Uhr.
-Die Auszeit gilt auch bei unbegrenzter Nutzung und verbraucht kein Guthaben.
-Der Client warnt fünf und eine Minute vor Beginn und sperrt bei Beginn.
-Nach Ende gelten wieder die normalen Regeln des Zeitkontos. Beim Deaktivieren
-bleiben die eingestellten Uhrzeiten erhalten. Änderungen während der Nutzung
-sind möglich, wenn alle laufenden Freigaben spätestens mit Beginn der neuen
-Auszeit enden. Andernfalls die Nutzung pausieren, das Ende der Freigaben
-abwarten und erneut speichern. Server und Clients gemeinsam aktualisieren; danach einmal ab-
-und wieder anmelden, damit die GNOME-Erweiterung neu geladen wird.
-
-Der ausführliche Verlauf pro Kind zeigt 20 Ereignisse pro Seite. Ältere und
-neuere Einträge sind über die Blätternavigation erreichbar. Die gemeinsame
-Übersicht zeigt weiterhin 10 Ereignisse je Kind.
-
-Die Übersicht zeigt die Rechner mit einer gültigen Zeitfreigabe (auch bei
-unbegrenzter Nutzung). Die Anzeige wird mit dem Kontostand aktualisiert und
-bei fehlender Aktualisierung oder abgelaufenen Freigaben ausgeblendet. Eine
-Freigabe ist kein sicherer Nachweis tatsächlicher Nutzung, besonders offline.
-Parallele Freigaben werden weiterhin separat abgerechnet.
-
-Kann eine Browserseite nicht mehr überprüft werden, Zeitfarm über den
-angezeigten Link erneut öffnen. Die abgelehnte Anfrage wird nicht automatisch
-wiederholt.

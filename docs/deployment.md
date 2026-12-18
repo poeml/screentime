@@ -1,7 +1,6 @@
 # Deployment architecture
 
-Current parent frontend is the Django HTTPS portal, not Home Assistant.
-Keep hosted and self-hosted installations possible. For the setup commands
+The Django HTTPS portal supports hosted and self-hosted operation. For setup
 see [setup.md](setup.md) and [web deployment](../web/deployment.md).
 
 | Role | Package/component | Responsibility |
@@ -42,5 +41,3 @@ PostgreSQL concurrency tests, GNOME enforcement tests and privacy review
 before wider rollout. No automatic public registration or full data-erasure
 workflow is implemented. No claim of production-grade isolation merely
 because unit tests pass.
-
-Historical broker-first/HA proposal: [original deployment document](https://github.com/poeml/screentime/blob/39435601de345426b9759b4db1e65471628ea8b4/docs/deployment.md).

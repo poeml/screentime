@@ -1,6 +1,6 @@
 # Installation and self-hosted setup
 
-Current baseline 0.7.2-13. Hosted-service parents need only section 1 and
+Hosted-service parents need only section 1 and
 the [user guide](user-guide.md) (German [here](user-guide.de.md)).
 The remaining sections are for operators of a self-hosted test service.
 Do not apply fresh-install commands to a configured production machine.
@@ -103,8 +103,7 @@ sudo journalctl -u screentime-server -n 30
 sudo screentime-admin --help
 ```
 
-The authority creates and migrates the ledger automatically. Schema 8 has
-nine tables described in [ledger.md](ledger.md). The default path is
+The authority creates and migrates the ledger automatically. Schema 11 is described in [ledger.md](ledger.md). The default path is
 /var/lib/screentime/ledger.db (systemd may place the data below
 /var/lib/private/); do not manually create a permissive state directory.
 
@@ -116,7 +115,7 @@ SQLite DB with the web process. Provision a separate web-service certificate
 with CN zeitfarm-web-authority via the operator's CA procedure (the broker
 script reserves this identity; do not try its ordinary client command).
 Prefer generating its private key on the web host. See the credential
-procedure and ACL boundaries in [ADR 0009](adr/0009-web-authority.md);
+procedure and ACL boundaries in [Web authority access](#web-authority-access);
 the current broker generator already includes those ACL blocks.
 
 For managed devices the signer requires the local broker/CA on the same
@@ -129,13 +128,13 @@ sudo systemctl enable --now screentime-pair-sign.socket
 
 Set PAIR_SOCKET="/run/screentime-pair-sign.sock" and DEVICE_PAIRING="1"
 in the protected web configuration and reload after checking. See
-[device pairing](device-pair.md), [ADR 0010](adr/0010-device-enrollment.md).
+[device pairing](device-pair.md).
 No CA key or broker-admin password is needed in Django.
 
 Create an ordinary parent user in Django admin (not a staff/superuser
 account for daily use). That parent can create the first family and children
-through My family. For another parent, the operator creates a user and
-ParentMembership for the correct family. The ledger mapping is provisioned
+through My family. Family administrators invite additional parents through My family.
+Each recipient uses an individual account. The ledger mapping is provisioned
 at zero by the authority. Never copy demo credits or bind an unverified
 legacy child ID to a family.
 
@@ -161,7 +160,7 @@ Back up authority SQLite consistently via its backup API, portal PostgreSQL,
 CA/ACL and protected configuration separately. Do not copy a live WAL file
 alone. Upgrade authority first, then web, then clients. Check schema/migration
 status, package versions, journal and Apache logs. Server startup migrates
-to schema 8; web postinst attempts Django migration 0006 and collectstatic
+to schema 11. Web postinst attempts Django migrations through 0010 and collectstatic
 as screentimeapp, with a best-effort Apache reload. Verify success.
 For manually installed Gunicorn restart its unit explicitly.
 
@@ -179,9 +178,29 @@ incorrect hostname, certificate or ACL; a successful MQTT connection is
 not proof that grants are authorized. Do not weaken TLS or grant wildcard
 device ACLs to fix this. A functioning countdown with no screen lock usually
 means enforce=false / test mode. Check actual GUI enforcement before relying
-on it. For historic manual enrollment, consult the source of
-screentime-admin and broker-setup, not the default modern workflow.
+on it.
 
-The [original setup checklist](https://github.com/poeml/screentime/blob/39435601de345426b9759b4db1e65471628ea8b4/docs/setup.md) is archived in Git
-history; its Home Assistant and manual-certificate walkthrough is not the
-current parent setup.
+## Web authority access
+
+Issue a dedicated client certificate with CN `zeitfarm-web-authority`.
+Generate the key on the portal host and sign its CSR with the broker CA.
+Keep the signing key on the signer host. Verify these rules in the generated
+ACL. The first pair belongs under the server principal.
+
+```
+topic read screentime/web/v1/request/+
+topic write screentime/web/v1/reply/+
+
+user zeitfarm-web-authority
+topic write screentime/web/v1/request/+
+topic read screentime/web/v1/reply/+
+```
+
+Only the portal and authority need these rights. Protect the portal private
+key and configure MQTT_HOST, MQTT_PORT, MQTT_CA, MQTT_CERT and MQTT_KEY as
+shown in [web deployment](../web/deployment.md). Leave LEDGER unset in MQTT
+mode. Test an authorized account before opening the portal to users.
+
+```sh
+sudo runuser -u screentimeapp -- screentime-web check_authority TEST_CHILD_ID
+```

@@ -13,12 +13,10 @@ retirement, plus legacy privileged MQTT policy/command messages.
 Time is stored as an append-only ledger plus leases. Paid leases reserve
 seconds before spending them; free leases preserve paid credit. The balance
 is derived. Durable final reports can correct conservative expiry charges.
-Schema 8 includes pending withdrawals, meter state, unlimited use and retired
-accounts. See the installed ledger and wire documentation.
-.PP
-The server never trusts a client with a number: the length of a grant is the
-parents' policy, kept in the database, and a request that arrives without a
-lease is answered with the policy's length (see ADR 0005).
+Schema 11 stores daily refill targets and recurring downtime per child.
+The server limits grants by policy, available credit for paid use, and
+the next downtime boundary. Downtime also applies to unlimited use.
+See the installed ledger and wire documentation.
 .SH OPTIONS
 .TP
 .BI \-\-config " file"

@@ -1,6 +1,6 @@
 # Access-restricted HTTPS portal on Debian
 
-Current baseline 0.7.2-13. The packaged Apache and optional Gunicorn examples
+The packaged Apache and optional Gunicorn examples
 are operator-configured. Choose a live MQTT authority or a disposable local
 demo; do not expose the demo or an unreviewed deployment publicly. A root
 mount or /app/ prefix is supported. See [portal mount](../docs/portal-mount.md).
@@ -73,7 +73,7 @@ runuser -u screentimeapp -- screentime-web collectstatic --noinput
 Only for an isolated local demo, run seed_demo once; never seed the live
 authority. On upgrades postinst attempts migrate and collectstatic as
 screentimeapp and reloads a running Apache (best effort). Verify migration
-0006 and static collection; run the commands manually if needed. Do not
+0010 and static collection; run the commands manually if needed. Do not
 repeat createsuperuser or seed_demo. The collected
 static assets (not the database or credentials) must be readable by Apache.
 
@@ -130,10 +130,10 @@ log for startup or application errors; do not paste secret values.
 
 ## Optional Gunicorn / reverse proxy deployment
 
-The 0.5.2 example unit and reverse-proxy fragment are still shipped. Install
+The optional deployment includes an example unit and reverse-proxy fragment. Install
 gunicorn only if using that topology. Its EnvironmentFile
 /etc/screentime-web/preview.env must be configured using preview.env.example;
-set SCREENTIME_WEB_TRUST_PROXY=1 explicitly (new since 0.5.3).
+set SCREENTIME_WEB_TRUST_PROXY=1 explicitly.
 Environment variables override TOML. For this variant keep Gunicorn on
 127.0.0.1:8765, accessible only to trusted local processes, and have Apache
 overwrite X-Forwarded-Proto. Use apache-vhost.conf.example inside the

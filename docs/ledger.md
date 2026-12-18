@@ -1,6 +1,6 @@
 # The time account and persisted data
 
-Current implementation: Store schema **8** (0.7.2-12 and later).
+Current implementation: Store schema **11**.
 Source of truth: [store.py](../src/screentime/store.py), accounts.py,
 protocol.py, usage_journal.py and their regression tests. The Django
 database does not contain a second credit balance.
@@ -21,6 +21,9 @@ in store.py for exact SQL and constraints.
 | 6 | metered_leases, durable final usage and refund eligibility |
 | 7 | children.unlimited, leases.free_usage |
 | 8 | children.retired, permanent authority refusal |
+| 9 | daily_refill (child_id, target_seconds, timezone, last_day) |
+| 10 | downtime (child_id, start_minute, end_minute, timezone) |
+| 11 | downtime.enabled, existing schedules remain enabled |
 
 | Table | Persisted fields and purpose |
 | --- | --- |
@@ -70,7 +73,7 @@ Free grants cap the block at 300 seconds, plus the same renewal overlap.
 CLOCK_BOOTTIME includes suspend and bounds offline authorization.
 CLOCK_MONOTONIC measures awake usage in the durable client meter.
 A lease deadline and its original start are on the authority's boot clock;
-ISO timestamps are for history. A server process restart on the same boot
+Wall time drives history and calendar rules. A server process restart on the same boot
 sweeps lapsed leases and keeps valid ones. A full host reboot or restoration
 from another boot is not protected by a complete server boot-ID/fencing
 protocol. Do not restore live leases as though the clocks were comparable.
@@ -117,7 +120,21 @@ removes all device bindings, refuses new grants and new registration,
 and preserves history. Existing permissions end through return or expiry.
 The portal's retiring flag keeps incomplete revocations retryable.
 
-## Web identity database (migration 0006)
+## Daily rules
+
+The authority checks refills on sweeps and during grant processing. It skips
+retired children and defers while a live adjustment is pending. For a new
+local day it credits max(0, target_seconds − left), including unspent paid
+reservations in left. It records the day even if no credit is due. Changing
+or disabling the target retains last_day. Missed days never accumulate.
+
+Downtime uses a recurring half-open interval in the configured time zone
+(portal default Europe/Berlin). An end earlier than the start crosses midnight.
+Skipped clock times move to the first valid minute. Repeated times use the
+earliest start and latest end. The authority limits grants and renewals to
+the next start, including free leases. Disabling preserves saved times.
+
+## Web identity database (through migration 0010)
 
 Django/PostgreSQL in deployment, SQLite for isolated tests. See
 [models.py](../web/portal/models.py) and portal/migrations.
@@ -130,6 +147,10 @@ Django/PostgreSQL in deployment, SQLite for isolated tests. See
 | Device | family, name, unique public_id, retired; derived zf-dev- identity |
 | DeviceAccess | device/child unique pair, credential UUID (zf-pair- principal), code_hash, expires_at, csr_hash, issued_at, revoked, revocation_confirmed |
 | PairRequest | public_id, token_hash, csr_hash, hostname, login, six-digit code, expires_at, last_poll, access, credential, rejected |
+| ParentSecurity, ParentPasskey, PasskeyChallenge | session revocation and WebAuthn |
+| ParentAppGuard | session-scoped protection and confirmation of unlimited use |
+| ParentInvitation | invitation lifecycle and membership permissions |
+| BookingActor | captured parent name for portal operations |
 | PairRate | hashed rate-limit key, window, count |
 
 Django users and sessions are separate from device credentials. The web
@@ -146,5 +167,5 @@ PostgreSQL identity database, CA/ACL material and protected configuration.
 Keep them access restricted. Test restoration with no outstanding grants
 or a documented conservative recovery procedure; never run two authorities.
 Server startup migrates automatically; the web package attempts migrations
-as screentimeapp. Downgrades after schema 8 / portal 0006 are not automatic.
+as screentimeapp. Downgrades after schema 11 / portal 0010 are not automatic.
 See [setup](setup.md) and [web deployment](../web/deployment.md).

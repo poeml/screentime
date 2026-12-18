@@ -68,10 +68,10 @@ override_dh_auto_install:
 	# The whole docs tree goes in, so the index in docs/README.md has no dead
 	# links and no document refers to a file that is not there.
 	install -D -m 644 README.md debian/screentime/usr/share/doc/screentime/README.md
+	install -m 644 README.de.md debian/screentime/usr/share/doc/screentime/README.de.md
 	install -m 644 DESIGN.md debian/screentime/usr/share/doc/screentime/DESIGN.md
-	install -d debian/screentime/usr/share/doc/screentime/docs/adr
+	install -d debian/screentime/usr/share/doc/screentime/docs
 	install -m 644 docs/*.md debian/screentime/usr/share/doc/screentime/docs/
-	install -m 644 docs/adr/*.md debian/screentime/usr/share/doc/screentime/docs/adr/
 
 	# Web preview is opt-in. Install only source/templates/assets, never a
 	# developer's local settings, virtualenv or database.

@@ -1,8 +1,8 @@
 # Getting started with Zeitfarm
 
-Baseline: 0.7.2-13, December 2026. [Ausführliche deutsche Anleitung](user-guide.de.md).
+[Ausführliche deutsche Anleitung](user-guide.de.md).
 This is a family-testing release, not a certified tamper-proof parental
-control system. You need an existing parent login provided by the operator
+control system. You need a parent login from the operator or a family invitation
 (no public self-registration), an ordinary non-admin account for each
 child on Debian 13/GNOME 48, and independent administrator access.
 
@@ -15,7 +15,7 @@ Add a child now or during device pairing. Each account starts at zero.
 On iPhone/iPad, open the portal in Safari, use Share (possibly under the
 menu), Add to Home Screen, Open as Web App if offered, and Add. Open the
 new icon and sign in again if required. On Android/Chrome, use Add to Home
-screen or Install app if offered. The manifest provides standalone display; 0.7.2-14 adds mobile tabs, PNG
+screen or Install app if offered. The manifest provides standalone display with mobile tabs, PNG
 icons and a network-only worker with a public offline notice. No account data
 are cached, and offline bookings and parent push are absent. The Help page
 is also available before sign-in at https://zeitfarm.de/app/help/.
@@ -23,7 +23,7 @@ is also available before sign-in at https://zeitfarm.de/app/help/.
 For Face ID, long-press the installed icon and check whether iOS actually
 offers Require Face ID for that web app. If offered, enable and test it,
 including access through Safari. Apple documents locking apps generally,
-not universal PWA support. If absent, Zeitfarm has no biometric app gate. From 0.7.2-15, use Settings → Sign-in &
+not universal PWA support. For session protection, use Settings → Sign-in &
 security to create a passkey after confirming your password. Sign in with it
 next time; your device verifies you. Sign-ins last 12 hours or 30 days by
 explicit choice. Remove a lost passkey and sign out on all devices separately. Use a protected parent phone with a private device
@@ -78,8 +78,7 @@ In the overview combine +/- five, fifteen or thirty minutes and Book;
 Discard clears an unbooked draft. Reset requires confirmation and leaves
 history. Suspend usage preserves credit; adding credit does not resume a
 pause. Unlimited preserves paid credit, and suspension still wins. Use the
-same child for every computer: simultaneous sessions consume the shared
-budget. There is no nightly reset; automatic daily refill is optional.
+same child for every computer: ten minutes of paid use on two computers at once cost twenty minutes in total. There is no nightly reset; automatic daily refill is optional.
 
 Changes that withdraw existing grants may be pending until devices return
 them or their deadlines expire. Offline devices cannot obtain new grants.
@@ -99,7 +98,7 @@ For diagnostics use the status overview and
 keys or pairing codes. See [graphical setup](graphical-setup.md) and
 [GNOME display](gnome-lock-display.md) for troubleshooting.
 
-### Optional app protection (0.7.2-16)
+### Optional app protection
 
 Settings / Sign-in & security enables an additional passkey gate for this
 session only, off by default. Choose a 1/5/15/30-minute absolute verification
@@ -109,7 +108,7 @@ confirm unlimited usage for the specific child and repeat the action. Sign-out
 ends the protected session. Other sessions are unchanged; this is not an OS
 app lock.
 
-### Inviting another parent (0.7.2-17)
+### Inviting another parent
 
 Open My family / Invite another person. Confirm your password and share the
 single-use 24-hour link privately. The recipient checks the invitation and
@@ -122,7 +121,7 @@ intact. The last active administrator cannot be removed through the portal.
 The first family administrator still needs operator provisioning; no public signup.
 
 
-### Parent roles and booking attribution (0.7.2-21)
+### Parent roles and booking attribution
 
 Family administrators can change a member's role in My family, confirming
 their own current password. At least one active administrator must remain.
@@ -142,14 +141,17 @@ Upgrade the authority and web package together; the portal migration
 
 ### Daily refill
 
-In each child’s account overview, open Daily refill and enter a minimum balance in minutes. Enter 0 to disable it. The server tops up to this minimum once per calendar day (Europe/Berlin); higher balances are preserved. Missed days do not accumulate. When first enabled, the next server processing pass applies the refill if the day has not already been processed.
+In each child’s account overview, open Daily refill and enter a minimum balance in minutes. Enter 0 to disable it. The server tops up to this minimum once per calendar day (Europe/Berlin); higher balances are preserved. For a 60-minute target, 15 minutes become 60 and 80 remain 80. Changing the target after today’s check takes effect on the next local day. Missed days do not accumulate. When first enabled, the next server processing pass applies the refill if the day has not already been processed.
 
 ### Daily downtime and history
 
+Choose minutes in five-minute steps. Existing off-grid minutes remain selectable.
+
 In the child’s account overview, enable Daily downtime and choose the start
 and end (Europe/Berlin), for example 22:00–08:00. Downtime takes precedence
-over unlimited use and does not consume credit. The client warns five and
-one minute before the start and locks at the start; after the end the child
+over unlimited use and does not consume credit. When the deadline is known in time, the client warns five minutes and one
+minute beforehand. In enforcement mode it requests a lock at the start.
+After the end the child
 can use the computer again subject to the normal account rules. Disabling
 downtime preserves the configured times. Changes can be saved during use
 if every existing permission ends before or at the next downtime start.
