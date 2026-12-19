@@ -170,6 +170,13 @@ class Server:
             log.warning("bad session id from %s: %r", device_id, session)
             return
 
+        if kind == wire.HELLO_ABANDON:
+            self._abandon_hello(child_id, device_id, message)
+            return
+        if kind == wire.HELLO and self.store.request_spent(message["id"]):
+            # Reject delayed QoS delivery even when another lease now exists.
+            self._publish_lock(child_id, device_id, message["id"])
+            return
         if kind == wire.ACCESS_CHECK:
             self._access_check(child_id, device_id, message["id"])
             return
@@ -264,6 +271,27 @@ class Server:
         self.broker.publish(wire.topic_down(child_id, device_id), wire.encode(reply))
         self._publish_state(child_id)
 
+    def _abandon_hello(self, child, device, message):
+        operation = message.get("hello")
+        if not isinstance(operation, str) or message["id"] != operation + "/abandon":
+            return
+        try:
+            lease = self.store.abandon_hello(child, device, operation)
+            if lease is not None:
+                # Reuse the normal final-usage path, including the limits on
+                # late refunds, reset and duplicate final reports. The request
+                # tombstone was committed first; retry is safe after a crash.
+                self.store.final_usage(child, device, lease, 0, self.clock.realtime())
+                log.info("closed unconfirmed grant for %s/%s", child, device)
+        except StoreError as exc:
+            log.warning("abandoned HELLO rejected for %s/%s: %s", child, device, exc)
+            return
+        self.broker.publish(wire.topic_down(child, device), wire.encode(
+            wire.message(wire.HELLO_ABANDON_ACK, message["id"], hello=operation)), retain=False)
+        self._publish_state(child)
+        if self.store.pending_adjustment(child):
+            self._advance_adjustment(child)
+
     def _access_reason(self, child_id, device_id):
         """Read-only preflight: no reserve, renew or release.
         
@@ -289,6 +317,15 @@ class Server:
 
     def _access_check(self, child, device, operation):
         reason = self._access_reason(child, device)
+        if reason == wire.NO_GRANT:
+            now = self.clock.boottime()
+            horizon = self.store.downtime_remaining(child, self.clock.realtime())
+            if any(lease.device_id == device and lease.remaining(now) > 0
+                   and (horizon is None or lease.remaining(now) <= horizon + 1)
+                   for lease in self.store.open_leases(child)):
+                # Eligibility is only a hint: a HELLO must still pass the real
+                # session and policy checks before a usable grant comes back.
+                reason = None
         self.broker.publish(wire.topic_down(child, device), wire.encode(
             wire.message(wire.ACCESS_STATUS, operation, possible=reason is None,
                          reason=reason)), retain=False)

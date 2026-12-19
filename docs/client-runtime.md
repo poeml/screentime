@@ -131,7 +131,18 @@ sent before asking for a fresh grant. A normal screen lock, user switch or
 shutdown also closes the metering interval. No sleep delay inhibitor is
 required for correctness. If offline, the report survives reboot and is
 retried every two seconds when the daemon can run. A new lease is withheld
-until the previous report is acknowledged. The three-second initial admission grace in real enforcement and the
+until the previous report is acknowledged. The client also records every
+initial HELLO in the durable outbox before publishing. When no matching grant
+is accepted before timeout, lock or session end, the pending request survives
+restart. The client keeps the denial in effect and sends `hello/abandon`
+until the updated authority acknowledges it, even while the screen is locked.
+If that request created a new metered reservation, the authority closes it
+with zero authorised consumption (including normal late refund rules); if it
+only recovered an older lease, the older lease is not refunded. Accepting a
+grant removes the pending request atomically with its usage checkpoint, so
+an ordinary crash after acceptance still uses conservative usage recovery.
+The authority must be upgraded first, as older versions cannot acknowledge
+abandoned admissions. The three-second initial admission grace in real enforcement and the
 three-second live debit/mode handoff are not new grants.
 
 The authority still conservatively charges an expired unreturned grant in
@@ -194,6 +205,8 @@ While denied, the client asks access/check, including while locked.
 Idle negative replies back off to 30–35 seconds; active/rechecking requests
 use the 5-second baseline. The server answers access/status on the
 existing device down topic. This is read-only and creates no reservation.
+A valid existing reservation for the same device may also be a positive
+recovery hint, even if all remaining credit is currently reserved.
 A correlated, fresh positive reply allows one short attempt at HELLO; only
 an actual lease enables continued use. Credit pushes wake the eligibility
 check, not the desktop. Old/stale replies and failed network checks do not

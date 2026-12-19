@@ -86,6 +86,29 @@ class ServerTest(unittest.TestCase):
         denied = self.request(op="hello-after-zero")
         self.assertEqual(denied["reason"], wire.NO_CREDIT)
 
+    def test_access_check_can_hint_recovery_of_open_lease_without_renewing(self):
+        first = self.request(op="laptop/hello/first", durable_usage=True)
+        self.clock.advance(700)
+        before = self.store.balance("ada")
+        answer = self.request(kind=wire.ACCESS_CHECK, op="check-recovery")
+        self.assertTrue(answer["possible"])
+        self.assertEqual(self.store.balance("ada"), before)
+        self.assertEqual(self.store.lease(first["lease"]).reserved_seconds, 900)
+        self.store.set_blocked("block-after-grant", "ada", True)
+        answer = self.request(kind=wire.ACCESS_CHECK, op="check-blocked")
+        self.assertFalse(answer["possible"])
+        self.assertEqual(answer["reason"], wire.PAUSED)
+
+    def test_abandon_cannot_retire_a_grant_from_another_child(self):
+        operation = "laptop/hello/first"
+        first = self.request(op=operation, durable_usage=True)
+        self.store.add_child("other-child", "bob", "Bob")
+        self.store.authorise("other-pair", "laptop", "bob")
+        self.server.on_message(*up(child="bob", message={"type": wire.HELLO_ABANDON,
+            "id": operation + "/abandon", "hello": operation}))
+        self.assertEqual(self.store.lease(first["lease"]).state, "open")
+        self.assertFalse(self.store.request_spent(operation))
+
     def test_a_reused_operation_id_does_not_escape_the_message_handler(self):
         # A restarted client used to re-send <device>/hello/1 with a new
         # session against a stored id.  The store rightly refused it -- and the

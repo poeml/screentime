@@ -737,8 +737,7 @@ class Store:
 
         def body() -> dict[str, Any]:
             self._require_child(child_id)
-            if self._conn.execute("SELECT 1 FROM spent_requests WHERE digest=?",
-                                  (sha256(operation_id.encode()).digest(),)).fetchone():
+            if self.request_spent(operation_id):
                 raise LeaseConflict("Expired grant request")
             row = self._conn.execute(
                 "SELECT 1 FROM device_children WHERE device_id = ? AND child_id = ?",
@@ -923,6 +922,44 @@ class Store:
             return {"lease_id": lease_id, "used_seconds": used}
 
         return self._mutate(operation_id, {"lease": lease_id, "unclear": True}, body)
+
+    def request_spent(self, operation_id: str) -> bool:
+        return self._conn.execute("SELECT 1 FROM spent_requests WHERE digest=?",
+                                  (sha256(operation_id.encode()).digest(),)).fetchone() is not None
+
+    def abandon_hello(self, child_id, device_id, operation_id):
+        """Retire a never-applied HELLO, finding only a grant it created.
+
+        The root-owned meter persists the request before publishing it and
+        deletes it atomically when it accepts the grant. It may abandon only
+        that request, never a recovered or already-finalized older lease.
+        The digest prevents late or repeated HELLOs from resurrecting it.
+        """
+        if not operation_id.startswith(device_id + "/hello/"):
+            raise NotAuthorised("Not a HELLO from this device")
+        self._begin()
+        try:
+            result = None
+            row = self._conn.execute("SELECT fingerprint, result FROM commands WHERE operation_id=?",
+                                     (operation_id,)).fetchone()
+            if row is not None:
+                args = json.loads(row["fingerprint"])
+                if (args.get("child"), args.get("device"), args.get("metered")) != (child_id, device_id, True):
+                    raise NotAuthorised("HELLO belongs elsewhere or is not metered")
+                lease = self.lease(json.loads(row["result"])["lease_id"])
+                if (lease.child_id, lease.device_id) != (child_id, device_id):
+                    raise NotAuthorised("Lease belongs elsewhere")
+                meter = self._conn.execute("SELECT final_used FROM metered_leases WHERE lease_id=?",
+                                           (lease.lease_id,)).fetchone()
+                if meter is not None and meter["final_used"] is None:
+                    result = lease.lease_id
+            self._conn.execute("INSERT OR IGNORE INTO spent_requests VALUES (?)",
+                               (sha256(operation_id.encode()).digest(),))
+            self._conn.execute("COMMIT")
+            return result
+        except BaseException:
+            self._conn.execute("ROLLBACK")
+            raise
 
     def is_metered(self, lease_id):
         return self._conn.execute(
