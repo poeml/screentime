@@ -1,3 +1,14 @@
+screentime (0.7.2-24) unstable; urgency=medium
+
+  * Recover from lost grant replies after suspend/resume and MQTT reconnect.
+    Reconcile never-applied HELLOs without charging the locked interval;
+    persist admission requests and reject replay after retirement.
+  * Preserve conservative accounting for accepted grants and unknown
+    consumption. Allow read-only eligibility checks to hint at recovery.
+  * Add regression tests and document the server-first upgrade order.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Sat, 19 Dec 2026 17:03:02 +0100
+
 screentime (0.7.2-23) unstable; urgency=medium
 
   * Migrate the server ledger to schema 12. Compact settled usage and

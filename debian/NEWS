@@ -1,3 +1,14 @@
+screentime (0.7.2-24) unstable; urgency=medium
+
+  Upgrade the server/authority before installing the updated clients.
+
+  The new client persists unanswered grant requests and reconciles them
+  after reconnect or restart. Old servers cannot acknowledge this recovery
+  protocol. Keep existing client usage journals and paired configurations.
+  This release adds no server migration beyond schema 12 (see 0.7.2-23).
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Sat, 19 Dec 2026 17:03:02 +0100
+
 screentime (0.7.2-23) unstable; urgency=medium
 
   Back up the server database before installation.
