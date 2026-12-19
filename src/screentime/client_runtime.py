@@ -76,6 +76,7 @@ class Meter:
         self.journal = journal
         self.last_clock = (clock.boottime(), clock.monotonic())
         self.usage_retry_at = 0.0
+        self.admission_retry_at = 0.0
         self.usage_wait_since = None
         self.return_client = None
         self.denial_notification = denial_notification or (lambda *args: None)
@@ -91,6 +92,7 @@ class Meter:
     def close(self):
         if self.client is not None:
             client, self.client = self.client, None
+            self.admission_retry_at = 0.0
             if self.journal is not None and client.metered:
                 self.journal.finalize(client)
                 self.usage_retry_at = 0.0
@@ -126,6 +128,29 @@ class Meter:
                 try:
                     self.link.send(wire.topic_up(self.config.child, self.config.device),
                                    wire.encode(message))
+                except OSError:
+                    break
+        return True
+
+    def _flush_admissions(self, force=False):
+        """Reconcile HELLOs which can no longer authorise a local session.
+
+        Keep the barrier until the authority confirms retirement. A retry of
+        HELLO itself could reserve new time while nobody is using the desktop.
+        An active client owns its own in-flight request instead.
+        """
+        if self.journal is None or self.client is not None:
+            return False
+        pending = self.journal.admissions()
+        if not pending:
+            return False
+        now = self.clock.boottime()
+        if force or now >= self.admission_retry_at:
+            self.admission_retry_at = now + 2
+            for operation in pending:
+                message = wire.message(wire.HELLO_ABANDON, operation + "/abandon", hello=operation)
+                try:
+                    self.link.send(wire.topic_up(self.config.child, self.config.device), wire.encode(message))
                 except OSError:
                     break
         return True
@@ -217,6 +242,7 @@ class Meter:
         if self.returning is not None:
             self._return_step(now)
             self._flush_usage()
+            self._flush_admissions()
             return
         if self.handoff_until is not None and now >= self.handoff_until:
             self.handoff_until = None
@@ -241,6 +267,11 @@ class Meter:
         if self.client is not None and self.client.locked:
             self.close()
             self.retry_at = now + RETRY_SECONDS
+        if self._flush_admissions():
+            if (not self.dry_run and self.session is not None and
+                    (self.denied != self.session or now >= self.relock_at)):
+                self._deny(self.session, self.denial_reason or "authorisation unavailable")
+            return
         if self.client is None and not self.dry_run and self.denial_reason is not None:
             self._check_access(now)
             if self.session is None:
@@ -275,6 +306,7 @@ class Meter:
                 durable_usage=self.journal is not None,
                 first_grace_seconds=grace,
                 translations=self.translations,
+                prepare_hello=self.journal.prepare_hello if self.journal is not None else None,
             )
             log.info("watching session %s of %s", sid, self.config.user)
         self.client.tick()
@@ -309,6 +341,17 @@ class Meter:
         if message["type"] == wire.ACCESS_STATUS:
             self._access_status(message)
             return
+        if message["type"] == wire.HELLO_ABANDON_ACK:
+            operation = message.get("hello")
+            if (self.journal is not None and isinstance(operation, str)
+                    and message["id"] == operation + "/abandon"
+                    and operation in self.journal.admissions()):
+                self.journal.acknowledge_admission(operation)
+                log.info("unanswered authorisation request reconciled")
+                self.access_next_at = 0.0
+                self.retry_at = 0.0
+                self.admission_retry_at = 0.0
+            return
         if message["type"] == wire.USAGE_ACK:
             lease = message.get("lease")
             if (self.journal is not None and isinstance(lease, str)
@@ -326,7 +369,7 @@ class Meter:
         if message["type"] == wire.CREDIT_CHANGED:
             self.credit_changed(message)
             return
-        if self.client is None or message["type"] != wire.LEASE:
+        if self.client is None or self.client.locked or message["type"] != wire.LEASE:
             return
         # A persistent subscription can see late answers from old sessions.
         # Only the current request or an explicit revocation of this lease
@@ -337,7 +380,8 @@ class Meter:
             return
         self.client.on_message(topic, payload)
         if self.journal is not None:
-            self.journal.checkpoint(self.client, force=True)
+            self.journal.checkpoint(self.client, force=True, hello_id=reply_id
+                                    if self.client.running or self.client.locked else None)
         if self.client.running and not self.client.locked:
             self.denied = None
             self.denial_reason = None
@@ -607,7 +651,7 @@ async def run_client(config, clock, broker, dry_run):
             # Idle: no one-second polling. A signal or MQTT answer wakes us.
             # Active/denied: keep the local CLOCK_BOOTTIME deadline precise.
             wait = (1 if meter.session is not None or meter.returning is not None
-                    or journal.pending() or meter.denial_reason is not None else 10)
+                    or journal.pending() or journal.admissions() or meter.denial_reason is not None else 10)
             waiter = asyncio.create_task(wake.wait())
             try:
                 await asyncio.wait((waiter, stopper, watcher), timeout=wait,
@@ -629,6 +673,7 @@ async def run_client(config, clock, broker, dry_run):
         if meter.return_client is not None:
             journal.finalize(meter.return_client)
         meter._flush_usage(force=True)
+        meter._flush_admissions(force=True)
         watcher.cancel()
         stopper.cancel()
         await asyncio.gather(watcher, stopper, return_exceptions=True)

@@ -115,6 +115,7 @@ class Client:
         durable_usage: bool = False,
         first_grace_seconds: float = FIRST_LEASE_GRACE_SECONDS,
         translations=None,
+        prepare_hello: Callable[[str], None] | None = None,
     ) -> None:
         self.translations = translations or NullTranslations()
         self.child_id = child_id
@@ -160,6 +161,7 @@ class Client:
         self.lease_started = 0.0
         self.lease_started_mono = 0.0
         self.durable_usage = durable_usage
+        self.prepare_hello = prepare_hello
         self.first_grace_seconds = first_grace_seconds
         self.metered = False
         self.expiry_reason = "grant expired"
@@ -410,6 +412,11 @@ class Client:
             lease=self.lease_id,
             **({"durable_usage": True} if self.durable_usage else {}),
         )
+        # Persist the admission before publishing: a broker may receive it
+        # even if the reply never reaches this process. No grant is usable
+        # until the runtime checkpoints its matching response.
+        if kind == wire.HELLO and self.prepare_hello is not None:
+            self.prepare_hello(self._pending_id)
         try:
             self.link.send(wire.topic_up(self.child_id, self.device_id), wire.encode(request))
             # Sending works: the next outage starts with a fresh first line.

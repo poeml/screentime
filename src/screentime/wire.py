@@ -54,6 +54,8 @@ USAGE_FINAL = "usage/final"
 USAGE_ACK = "usage/ack"
 ACCESS_CHECK = "access/check"
 ACCESS_STATUS = "access/status"
+HELLO_ABANDON = "hello/abandon"
+HELLO_ABANDON_ACK = "hello/abandon/ack"
 
 #: Server answers a heartbeat.
 LEASE = "lease"
@@ -81,13 +83,13 @@ ACK = "ack"
 #: Everything a client may send.  The server accepts nothing else from a
 #: machine a child can reach: in particular, no message from a client names a
 #: grant length (ADR 0005).
-CLIENT_TYPES = frozenset({HELLO, BEAT, BYE, RETURNED, USAGE_FINAL, ACCESS_CHECK})
+CLIENT_TYPES = frozenset({HELLO, BEAT, BYE, RETURNED, USAGE_FINAL, ACCESS_CHECK, HELLO_ABANDON})
 
 #: Everything a parent may send.
 PARENT_TYPES = frozenset({POLICY_SET, REVOKE, UNBLOCK})
 
 #: Everything the server may send.
-SERVER_TYPES = frozenset({LEASE, STATE, ACK, CREDIT_CHANGED, RETURN_LEASE, CONTROL_DONE, USAGE_ACK, ACCESS_STATUS})
+SERVER_TYPES = frozenset({LEASE, STATE, ACK, CREDIT_CHANGED, RETURN_LEASE, CONTROL_DONE, USAGE_ACK, ACCESS_STATUS, HELLO_ABANDON_ACK})
 
 ALL_TYPES = CLIENT_TYPES | PARENT_TYPES | SERVER_TYPES
 

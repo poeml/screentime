@@ -65,7 +65,7 @@ class UsageTest(unittest.TestCase):
         self.server_clock.advance(seconds)
         self.server.sweep()
 
-    def pump(self, drop_ack=False):
+    def pump(self, drop_ack=False, drop_lease=False, drop_abandon_ack=False):
         for _ in range(50):
             progressed = False
             while self.up_index < len(self.link.sent):
@@ -77,7 +77,10 @@ class UsageTest(unittest.TestCase):
                 topic, payload, _ = self.broker.published[self.down_index]
                 self.down_index += 1
                 if topic == wire.topic_down("ada", "pc"):
-                    if not (drop_ack and wire.decode(payload)["type"] == wire.USAGE_ACK):
+                    kind = wire.decode(payload)["type"]
+                    if not ((drop_ack and kind == wire.USAGE_ACK) or
+                            (drop_lease and kind == wire.LEASE) or
+                            (drop_abandon_ack and kind == wire.HELLO_ABANDON_ACK)):
                         self.m.receive(topic, payload)
                 progressed = True
             if not progressed:
@@ -92,6 +95,117 @@ class UsageTest(unittest.TestCase):
 
     def left(self):
         return self.store.left("ada", self.server_clock.boottime())
+
+    def lost_hello_after_resume(self):
+        """The authority grants on wake; the MQTT reply disappears before lock."""
+        self.advance(120)
+        self.m.observe(True, None)
+        self.m.step()
+        self.pump()
+        self.assertEqual(self.left(), 3480)
+        self.sleep(478)
+        self.m.dry_run = False
+        self.m.observe(True, NS(id="3"))
+        self.m.step()
+        request = self.link.last(wire.HELLO)
+        self.assertEqual(self.journal.admissions(), [request["id"]])
+        self.pump(drop_lease=True)
+        lost = self.store.open_leases("ada")[0].lease_id
+        self.assertNotEqual(lost, self.old)
+        self.advance(4)
+        self.m.step()
+        self.assertIsNone(self.m.client)
+        self.assertTrue(self.denials)
+        self.m.observe(True, None)
+        return request, lost
+
+    def test_resume_lost_grant_recovers_without_reboot_or_false_charge(self):
+        request, lost = self.lost_hello_after_resume()
+        self.link.fail = True
+        self.m.step()
+        self.advance(660)  # eleven minutes blocked; grant still open
+        self.link.fail = False
+        self.m.step()
+        self.pump()
+        self.assertEqual(self.store.lease(lost).settled_seconds, 0)
+        self.assertEqual(self.left(), 3480)
+        self.assertEqual(self.journal.admissions(), [])
+        # The locked client probes eligibility before attempting a new lease.
+        self.m.step()
+        self.pump()
+        self.enter()
+        fresh = self.m.client.lease_id
+        self.assertNotEqual(fresh, lost)
+        self.assertEqual(self.m.client.total_remaining(), 3480)
+        # A delayed/replayed HELLO is retired even with a newer lease open.
+        self.server.on_message(wire.topic_up("ada", "pc"), wire.encode(request))
+        self.pump()
+        self.assertEqual(self.store.open_leases("ada")[0].lease_id, fresh)
+        self.advance(300)
+        self.m.observe(True, None)
+        self.m.step()
+        self.pump()
+        self.assertEqual(self.store.lease(fresh).settled_seconds, 300)
+        self.assertEqual(self.left(), 3180)
+        self.assertEqual(self.store.check_invariants(), [])
+
+    def test_never_applied_admission_survives_restart_expiry_and_lost_ack(self):
+        request, lost = self.lost_hello_after_resume()
+        self.close_journal()  # crash while the HELLO is still unresolved
+        self.sleep(3600)
+        self.assertEqual(self.store.lease(lost).settled_seconds, 900)
+        self.make_meter("boot-b")
+        self.assertEqual(self.journal.admissions(), [request["id"]])
+        self.m.step()
+        self.pump(drop_abandon_ack=True)
+        self.assertEqual(self.store.lease(lost).settled_seconds, 0)
+        self.assertEqual(self.left(), 3480)
+        self.assertEqual(self.journal.admissions(), [request["id"]])
+        self.advance(2)
+        self.m.step()
+        self.pump()
+        self.assertEqual(self.journal.admissions(), [])
+        self.assertEqual(self.left(), 3480)
+        self.enter()
+        self.assertEqual(self.m.client.total_remaining(), 3480)
+        self.assertEqual(self.store.check_invariants(), [])
+
+    def test_abandon_before_hello_delivery_cannot_create_a_late_lease(self):
+        self.m.observe(True, None)
+        self.m.step()
+        self.pump()
+        self.m.dry_run = False
+        self.link.fail = True
+        self.m.observe(True, NS(id="3"))
+        self.m.step()
+        operation = self.journal.admissions()[0]
+        self.advance(4)
+        self.m.step()
+        self.m.observe(True, None)
+        self.link.fail = False
+        self.m.step()
+        self.pump()
+        self.assertEqual(self.journal.admissions(), [])
+        self.server.on_message(wire.topic_up("ada", "pc"), wire.encode(
+            wire.message(wire.HELLO, operation, session="3", lease=None, durable_usage=True)))
+        self.pump()
+        self.assertEqual(self.store.open_leases("ada"), [])
+        self.assertEqual(self.left(), 3600)
+
+    def test_abandoning_a_recovery_hello_cannot_refund_an_older_grant(self):
+        self.advance(120)
+        operation = "pc/hello/recovery"
+        self.server.on_message(wire.topic_up("ada", "pc"), wire.encode(
+            wire.message(wire.HELLO, operation, session="3", lease=None, durable_usage=True)))
+        self.server.on_message(wire.topic_up("ada", "pc"), wire.encode(
+            wire.message(wire.HELLO_ABANDON, operation + "/abandon", hello=operation)))
+        self.assertEqual(self.store.lease(self.old).state, "open")
+        self.assertEqual(self.journal.admissions(), [])
+        self.m.observe(True, None)
+        self.m.step()
+        self.pump()
+        self.assertEqual(self.store.lease(self.old).settled_seconds, 120)
+        self.assertEqual(self.left(), 3480)
 
     def test_suspend_after_renewal_refunds_only_unused_time(self):
         self.advance(600)

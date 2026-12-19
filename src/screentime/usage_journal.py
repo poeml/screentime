@@ -42,6 +42,7 @@ class UsageJournal:
                 reserved INTEGER NOT NULL, mono REAL NOT NULL,
                 boot TEXT NOT NULL, final INTEGER NOT NULL CHECK(final IN (0,1))
             )""")
+            self.db.execute("CREATE TABLE IF NOT EXISTS admissions (operation TEXT PRIMARY KEY)")
             self.db.commit()
             self.recover()
         except BaseException:
@@ -78,8 +79,24 @@ class UsageJournal:
                             format_duration(used))
                 log.debug("recovered lease %s", lease)
 
-    def checkpoint(self, client, *, force=False):
+    def prepare_hello(self, operation):
+        """Record an authorization request before it can reach the server."""
+        with self.db:
+            self.db.execute("INSERT OR IGNORE INTO admissions VALUES (?)", (operation,))
+
+    def admissions(self):
+        return [r[0] for r in self.db.execute("SELECT operation FROM admissions ORDER BY rowid")]
+
+    def acknowledge_admission(self, operation):
+        with self.db:
+            self.db.execute("DELETE FROM admissions WHERE operation=?", (operation,))
+
+    def checkpoint(self, client, *, force=False, hello_id=None):
         if not client.metered or client.lease_id is None:
+            # A confirmed refusal (or legacy non-metered reply) resolves the
+            # request but must not invent a metered usage record.
+            if hello_id is not None:
+                self.acknowledge_admission(hello_id)
             return
         now = self.clock.monotonic()
         if not force and self.last_checkpoint is not None and now - self.last_checkpoint < CHECKPOINT_SECONDS:
@@ -94,6 +111,10 @@ class UsageJournal:
                 reserved=excluded.reserved, mono=excluded.mono, boot=excluded.boot
                 WHERE reports.final=0""",
                 (client.lease_id, client.used_seconds(), int(client.reserved), now, self.boot_id))
+            if hello_id is not None:
+                # Atomically replace the unanswered request with the durable
+                # meter. A crash can never turn an applied grant into a refund.
+                self.db.execute("DELETE FROM admissions WHERE operation=?", (hello_id,))
         self.last_checkpoint = now
 
     def finalize(self, client):

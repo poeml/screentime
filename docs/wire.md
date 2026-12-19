@@ -54,6 +54,7 @@ marked with ?; the code handles legacy variants.
 | usage/final | lease, used_s | irrevocably finalized durable consumption, retry until ACK |
 | lease/returned | operation, lease, used_s | return in response to a withdrawal barrier |
 | access/check | none | read-only eligibility check; never a grant |
+| hello/abandon | hello | retire a never-applied HELLO by its original operation ID |
 
 | Down type | Fields | Meaning |
 | --- | --- | --- |
@@ -63,6 +64,7 @@ marked with ?; the code handles legacy variants.
 | control/done | operation, blocked, left_s | adjustment completed |
 | credit/changed | credited_s, left_s, blocked, resumed, unlimited, mode_changed? | advisory change; wake/recheck only |
 | access/status | possible, reason | correlated read-only eligibility reply |
+| hello/abandon/ack | hello | authority committed retirement and any final usage correction |
 
 The server chooses grant length and amount. granted_s is cumulative
 reservation for the lease, not an extra increment on each reply;
@@ -91,7 +93,22 @@ The barrier refuses new grants until previous permissions settle or expire.
 A metered grant is settled with usage/final rather than trusting a legacy
 return as a final report. Control messages and credit hints are non-retained.
 On reconnect a positive eligibility answer allows a short fresh HELLO
-attempt; an actual grant is still required.
+attempt; an actual grant is still required. A recoverable, unexpired lease on
+this device is a positive hint even if all of the balance is reserved.
+
+The root-owned meter records HELLO before publication. Acceptance replaces
+the pending admission with its usage checkpoint in one durable transaction.
+If the attempt expires or the session ends before acceptance, HELLO/abandon
+(represented as `hello/abandon`, envelope id `<original-id>/abandon`) is retried
+until the corresponding ACK; it never creates another grant. The authority
+matches the original grant operation to the authenticated child/device and
+negotiated meter, retires the original request against replay, and finalizes
+only a newly created, never-applied lease with zero authorised usage. A
+request that merely recovered an older lease cannot refund that lease.
+Expiry corrections and reset protections remain those of usage/final.
+Upgrade the authority before clients: older authorities do not understand
+the reconciliation messages. No additional authority schema migration is
+needed beyond schema 12.
 
 ## Legacy privileged commands and state
 
