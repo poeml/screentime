@@ -1,6 +1,14 @@
 name: macOS installer
 on:
   workflow_dispatch:
+    inputs:
+      build_mac:
+        description: Processor for the install test (both builds produce a universal package)
+        type: choice
+        options:
+          - Intel
+          - Apple Silicon
+        default: Intel
   push:
     branches: ['macos/**']
     paths:
@@ -12,7 +20,8 @@ permissions:
 
 jobs:
   package:
-    runs-on: macos-15
+    # Exercise the native x86_64 runtime by default for older Macs.
+    runs-on: ${{ inputs.build_mac == 'Apple Silicon' && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
