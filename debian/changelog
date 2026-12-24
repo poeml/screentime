@@ -1,3 +1,10 @@
+screentime (0.7.2-25) unstable; urgency=medium
+
+  * Show usable time in the GNOME 48 panel and balance in its menu.
+    Keep login silent and limit active balance snapshots to the user.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Thu, 24 Dec 2026 12:13:34 +0100
+
 screentime (0.7.2-24) unstable; urgency=medium
 
   * Recover from lost grant replies after suspend/resume and MQTT reconnect.

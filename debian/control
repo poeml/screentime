@@ -114,8 +114,8 @@ Package: screentime-gnome
 Architecture: all
 Depends: ${misc:Depends}, screentime-client (= ${binary:Version}), python3-gi, gir1.2-glib-2.0, dbus-daemon
 Enhances: gnome-shell
-Description: Zeitfarm lock screen information for GNOME 48
- Standard visual extension for the native GNOME lock screen on Debian 13.
+Description: Zeitfarm panel and lock screen information for GNOME 48
+ Standard visual extension for the panel and native GNOME lock screen on Debian 13.
  Installed by default with the client, without installing GNOME Shell on
  other desktops. GNOME Shell compatibility is declared in extension metadata.
  Enabled for newly paired accounts unless explicitly declined. It does not
