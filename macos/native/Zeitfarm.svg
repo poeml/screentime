@@ -1,0 +1,23 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+ <defs>
+  <linearGradient id="forest" x1="0" x2=".28" y1="0" y2="1">
+   <stop stop-color="#278771"/><stop offset="1" stop-color="#0a443f"/>
+  </linearGradient>
+  <linearGradient id="bud" x1="0" y1=".9" x2=".8" y2="0">
+   <stop stop-color="#8bd981"/><stop offset="1" stop-color="#e0f6a0"/>
+  </linearGradient>
+  <filter id="shadow" x="-.2" y="-.2" width="1.4" height="1.4">
+   <feGaussianBlur stdDeviation="15"/>
+  </filter>
+  <path id="tile" d="M512 100C695 100 784 89 857 162C930 235 924 321 924 512S930 789 857 862C784 935 695 924 512 924S240 935 167 862C94 789 100 703 100 512S94 235 167 162C240 89 329 100 512 100Z"/>
+ </defs>
+ <use xlink:href="#tile" transform="translate(0 15)" filter="url(#shadow)" fill="#112c26" opacity=".28"/>
+ <use xlink:href="#tile" fill="url(#forest)" stroke="#ffffff" stroke-opacity=".15" stroke-width="6"/>
+ <path fill="url(#bud)" d="M515 366C529 221 623 177 755 187C724 312 649 363 515 366Z"/>
+ <path fill="#9adf8d" d="M487 361C404 356 313 316 283 212C383 205 464 253 487 361Z"/>
+ <circle cx="512" cy="584" r="248" fill="#062820" opacity=".3" filter="url(#shadow)" transform="translate(0 15)"/>
+ <circle cx="512" cy="579" r="245" fill="#fffae9"/>
+ <path d="M512 386v17M512 755v17M319 579h17M688 579h17" stroke="#90b5a1" stroke-width="19" stroke-linecap="round"/>
+ <path d="M512 464V579L637 645" fill="none" stroke="#10544b" stroke-width="39" stroke-linecap="round" stroke-linejoin="round"/>
+ <circle cx="512" cy="579" r="28" fill="#ffb952" stroke="#10544b" stroke-width="12"/>
+</svg>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>Zeitfarm 0.1.8</title>
+  <options customize="never" allow-external-scripts="false" hostArchitectures="x86_64,arm64"/>
+  <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+  <welcome file="Willkommen.html" mime-type="text/html"/>
+  <conclusion file="Abschluss.html" mime-type="text/html"/>
+  <volume-check><allowed-os-versions><os-version min="12.0"/></allowed-os-versions></volume-check>
+  <choices-outline><line choice="zeitfarm"/></choices-outline>
+  <choice id="zeitfarm" title="Zeitfarm" visible="false" selected="true">
+    <pkg-ref id="de.zeitfarm.offline.client"/>
+  </choice>
+  <pkg-ref id="de.zeitfarm.offline.client" version="0.1.8" installKBytes="180000" onConclusion="None">Client.pkg</pkg-ref>
+</installer-gui-script>

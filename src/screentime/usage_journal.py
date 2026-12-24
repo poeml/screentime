@@ -53,13 +53,15 @@ class UsageJournal:
         self.last_checkpoint = None
 
     @classmethod
-    def for_client(cls, config, clock):
-        STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
-        st = STATE_DIR.lstat()
-        if STATE_DIR.is_symlink() or st.st_uid != os.geteuid() or st.st_mode & 0o077:
-            raise PermissionError(f"Unsafe usage state directory: {STATE_DIR}")
+    def for_client(cls, config, clock, *, state_dir=None, boot_id=None):
+        if state_dir is None:
+            state_dir = STATE_DIR
+        state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        st = state_dir.lstat()
+        if state_dir.is_symlink() or st.st_uid != os.geteuid() or st.st_mode & 0o077:
+            raise PermissionError(f"Unsafe usage state directory: {state_dir}")
         key = hashlib.sha256((config.child + "\0" + config.device).encode()).hexdigest()
-        return cls(STATE_DIR / (key + ".db"), clock)
+        return cls(state_dir / (key + ".db"), clock, boot_id=boot_id)
 
     def close(self):
         self.db.close()

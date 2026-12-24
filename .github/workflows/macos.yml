@@ -1,0 +1,53 @@
+name: macOS installer
+on:
+  workflow_dispatch:
+  push:
+    branches: ['macos/**']
+    paths:
+      - 'macos/**'
+      - '.github/workflows/macos.yml'
+      - 'src/screentime/**'
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build and verify universal offline installer
+        run: /bin/sh macos/Paket-erstellen.command
+      - name: Check first install and repeat install on a fresh hosted runner
+        if: runner.environment == 'github-hosted'
+        run: |
+          set -eu
+          for path in /Library/Zeitfarm /var/db/zeitfarm /Applications/Zeitfarm.app; do
+            test ! -e "$path" && test ! -L "$path" || exit 1
+          done
+          for pass in 1 2; do
+            sudo /usr/sbin/installer -verboseR -pkg macos/Zeitfarm-0.1.8-universal.pkg -target / || {
+              sudo tail -100 /var/log/install.log
+              exit 1
+            }
+            test -x /Applications/Zeitfarm.app/Contents/MacOS/Zeitfarm
+            /Library/Zeitfarm/zf.py --help
+            sudo /bin/sh /Library/Zeitfarm/uninstall.sh --check
+            if [ "$pass" = 1 ]; then
+              sudo /bin/chmod -h 700 /Applications/Zeitfarm.app
+            fi
+          done
+      - name: Test the assembled client with its own Python
+        run: |
+          export PATH="/Library/Zeitfarm/python/bin:$PATH"
+          python3 --version
+          /bin/sh macos/tests/run.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Zeitfarm-macOS-0.1.8
+          path: macos/Zeitfarm-0.1.8-universal.pkg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

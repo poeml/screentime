@@ -1,0 +1,30 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -eu
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+cd "$(dirname "$0")"
+/bin/sh ./preinstall "$@"
+. ./runtime.sh
+get_python
+get_paho
+get_menu
+# Even upgrades validate using a fresh, private runtime from this package.
+# The same-volume staging area is not traversable by other users.
+stage=$(mktemp -d /Library/.Zeitfarm.XXXXXXXX)
+tree="$stage/Client"
+mkdir "$tree"
+unpack_python "$tree"
+umask 022
+mkdir "$tree/screentime" "$tree/vendor"
+unzip -q "$temp/$pahofile" -d "$tree/vendor"
+unpack_menu "$tree/screentime/appkit-13.1"
+install -m 644 Client/screentime/*.py "$tree/screentime/"
+install -m 644 Client/LICENSE Client/README.md "$tree/"
+install -m 755 Client/zf.py Client/uninstall.sh "$tree/"
+cp -R "Zeitfarm Hinweise.app" "$tree/screentime/"
+chmod -R a+rX,go-w "$tree/screentime/Zeitfarm Hinweise.app"
+chmod 755 "$tree/screentime/Zeitfarm Hinweise.app/Contents/MacOS/Hinweise"
+chmod -R go-w "$tree"
+chmod 755 "$tree"
+umask 077
+"$tree/python/bin/python3.13" -ISB ./install.py "$tree"

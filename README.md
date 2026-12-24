@@ -14,6 +14,8 @@ and recurring downtime for each child.
 > parental-control product. Screen locking and accounting need further
 > real-world validation.
 
+The [experimental macOS client](macos/README.md) includes one installer for new Macs and updates, with the same account and lease protocol.
+
 ## How it works
 
 - **One account per child**, independent of the computer. Several children

@@ -15,6 +15,8 @@ festlegen.
 > produktionsreifes Kinderschutzsystem. Sperrverhalten und Zeitabrechnung
 > müssen sich in weiteren Praxistests bewähren.
 
+Für den [experimentellen macOS-Client](macos/README.md) gibt es ein gemeinsames Installationspaket für neue Macs und Updates. Zeitkonten und Freigaben werden geräteübergreifend genutzt.
+
 ## So funktioniert es
 
 - **Ein Zeitkonto pro Kind**, unabhängig vom Computer. Mehrere Kinder können

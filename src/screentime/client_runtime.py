@@ -13,14 +13,11 @@ import random
 import secrets
 import signal
 from collections import deque
-from . import notify, wire
-from .i18n import DesktopTranslations, watch_language
+from . import wire
 from gettext import NullTranslations
 from .client import Client, format_duration
 from .mqtt import MqttLink
-from .session_bus import SessionMonitor
 from .usage_journal import UsageJournal, STATE_DIR
-from .lock_display import LockDisplay
 
 log = logging.getLogger("screentime")
 RETRY_SECONDS = 30
@@ -548,6 +545,12 @@ class Meter:
 
 
 async def run_client(config, clock, broker, dry_run):
+    # GUI dependencies belong to the Linux adapter. Meter is shared with macOS.
+    from . import notify
+    from .i18n import DesktopTranslations, watch_language
+    from .session_bus import SessionMonitor
+    from .lock_display import LockDisplay
+
     loop = asyncio.get_running_loop()
     wake = asyncio.Event()
     stopping = asyncio.Event()

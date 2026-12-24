@@ -1,0 +1,19 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -eu
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+die() { echo "Zeitfarm: $*" >&2; exit 1; }
+[ "$#" -ge 3 ] && [ "$3" = / ] && [ "$(id -u)" = 0 ] || die "Nur das laufende System wird unterstützt."
+[ "$(sw_vers -productVersion | cut -d. -f1)" -ge 12 ] || die "Mindestens macOS Monterey erforderlich."
+case "$(uname -m)" in x86_64|arm64) ;; *) die "Unbekannte Rechnerarchitektur." ;; esac
+for f in /Library/Zeitfarm /var/db/zeitfarm; do
+    [ ! -L "$f" ] || die "Unerwarteter Link: $f"
+    [ ! -e "$f" ] || [ -d "$f" ] || die "Fremder Eintrag: $f"
+done
+if [ -d /Library/Zeitfarm ]; then
+    [ -d /var/db/zeitfarm ] || die "Datenordner fehlt. Installation nicht ersetzt."
+else
+    for f in /var/db/zeitfarm /Applications/Zeitfarm.app /Library/LaunchDaemons/de.zeitfarm.client.*.plist; do
+        [ ! -e "$f" ] && [ ! -L "$f" ] || die "Bestehende Daten oder fremder Eintrag: $f"
+    done
+fi
