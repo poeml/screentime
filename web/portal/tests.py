@@ -706,6 +706,37 @@ class DeviceEnrollmentTests(TestCase):
         self.other = ChildAccount.objects.create(family=self.other_family, name="Other", ledger_child_id="other")
         self.client.force_login(self.user)
 
+    def test_rename_device_preserves_pairing(self):
+        from .models import Device, DeviceAccess
+        device = Device.objects.create(family=self.family, name="PC")
+        access = DeviceAccess.objects.create(device=device, child=self.child, code_hash="pending")
+        identifier = device.ledger_id
+        url = reverse("rename_device", args=[device.pk])
+        self.assertEqual(self.client.get(url).status_code, 405)
+        for name in ("  ", "x" * 101):
+            self.client.post(url, {"name": name})
+            device.refresh_from_db()
+            self.assertEqual(device.name, "PC")
+        response = self.client.post(url, {"name": "  Küche & Büro  "})
+        self.assertRedirects(response, reverse("devices"), fetch_redirect_response=False)
+        device.refresh_from_db()
+        self.assertEqual(device.name, "Küche & Büro")
+        self.assertEqual(device.ledger_id, identifier)
+        access.refresh_from_db()
+        self.assertEqual(access.code_hash, "pending")
+        page = self.client.get(reverse("devices"))
+        self.assertContains(page, url)
+        self.assertContains(page, 'value="Küche &amp; Büro"')
+
+    def test_rename_rejects_foreign_and_retired_devices(self):
+        from .models import Device
+        for family, retired in ((self.other_family, False), (self.family, True)):
+            device = Device.objects.create(family=family, name="PC", retired=retired)
+            url = reverse("rename_device", args=[device.pk])
+            self.assertEqual(self.client.post(url, {"name": "New"}).status_code, 404)
+            device.refresh_from_db()
+            self.assertEqual(device.name, "PC")
+
     def test_delete_unclaimed_device_and_reject_cross_family(self):
         from .models import Device, DeviceAccess
         device = Device.objects.create(family=self.family, name="Unused PC")

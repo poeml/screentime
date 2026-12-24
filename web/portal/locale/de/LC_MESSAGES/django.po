@@ -967,3 +967,9 @@ msgstr "Seite %(page)s"
 
 msgid "%(count)s entries per page. Open reservations are not yet bookings."
 msgstr "%(count)s Einträge pro Seite. Offene Reservierungen sind noch keine Buchungen."
+
+msgid "Rename device"
+msgstr "Gerät umbenennen"
+
+msgid "Enter a device name of up to 100 characters."
+msgstr "Bitte einen Gerätenamen mit bis zu 100 Zeichen eingeben."

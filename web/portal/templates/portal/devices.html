@@ -18,6 +18,10 @@
 {% for device in group.devices %}
 <div class="child-setting">
 <h3>{{ device.name }}</h3>
+<details><summary>{% trans "Rename device" %}</summary>
+<form method="post" action="{% url 'rename_device' device.pk %}">{% csrf_token %}
+<label>{% trans "Device name" %}<input name="name" value="{{ device.name }}" maxlength="100" required></label>
+<button>{% trans "Save" %}</button></form></details>
 {% for access in device.accesses.all %}
 <div class="device-access"><strong>{{ access.child.name }}</strong>
 {% if access.revoked %}<small>{% if access.revocation_confirmed %}{% trans "Access revoked" %}{% else %}{% trans "Revocation not confirmed. Retry revocation." %}{% endif %}</small>

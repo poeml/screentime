@@ -41,8 +41,11 @@ def enabled():
             and bool(getattr(settings, "SCREENTIME_PAIR_SOCKET", "")))
 
 
-class DeviceForm(forms.Form):
+class DeviceNameForm(forms.Form):
     name = forms.CharField(max_length=100)
+
+
+class DeviceForm(DeviceNameForm):
     operation = forms.UUIDField()
     children = forms.ModelMultipleChoiceField(queryset=ChildAccount.objects.none())
 
@@ -119,6 +122,20 @@ def create(request, pk):
               set(device.accesses.values_list("child_id", flat=True)) != {c.pk for c in children}):
             messages.error(request, _("This creation request was already used."))
             return redirect("devices")
+    return redirect("devices")
+
+
+@never_cache
+@login_required
+@require_POST
+def rename(request, pk):
+    device = get_object_or_404(Device, pk=pk, family__in=own_families(request.user), retired=False)
+    form = DeviceNameForm(request.POST)
+    if form.is_valid():
+        device.name = form.cleaned_data["name"]
+        device.save(update_fields=["name"])
+    else:
+        messages.error(request, _("Enter a device name of up to 100 characters."))
     return redirect("devices")
 
 
