@@ -973,3 +973,9 @@ msgstr "Gerät umbenennen"
 
 msgid "Enter a device name of up to 100 characters."
 msgstr "Bitte einen Gerätenamen mit bis zu 100 Zeichen eingeben."
+
+msgid "Name for a new device"
+msgstr "Name für ein neues Gerät"
+
+msgid "Existing devices keep their names."
+msgstr "Bestehende Geräte behalten ihren Namen."

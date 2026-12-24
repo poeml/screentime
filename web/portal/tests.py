@@ -910,6 +910,23 @@ class DeviceInitiatedPairingTests(TestCase):
             {"action": "approve", "compare": "yes", "child": self.child.pk, **kwargs},
             secure=True)
 
+    def test_choose_device_name_when_pairing(self):
+        from .models import Device
+        pair = self.start()
+        page = self.client.get(reverse("pair_approve", args=[pair["id"]]), secure=True)
+        self.assertContains(page, 'name="device_name" value="linux-pc"')
+        self.approval(pair["id"], device_name="x" * 101)
+        self.assertFalse(Device.objects.exists())
+        self.approval(pair["id"], device_name="  Küche  ")
+        self.assertEqual(Device.objects.get().name, "Küche")
+
+    def test_pairing_keeps_existing_name(self):
+        from .models import Device
+        device = Device.objects.create(family=self.child.family, name="Büro")
+        self.approval(self.start()["id"], device=device.pk, device_name="ignored")
+        self.assertEqual(Device.objects.get().name, "Büro")
+        self.assertTrue(device.accesses.filter(child=self.child).exists())
+
     def test_feature_gate_and_https(self):
         with self.settings(SCREENTIME_DEVICE_PAIRING=False):
             self.assertEqual(self.api.post(reverse("device_pair_start"), self.data,

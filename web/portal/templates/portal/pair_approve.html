@@ -27,6 +27,9 @@
 <option value="">{% trans "New device" %}</option>
 {% for device in devices %}<option value="{{ device.pk }}">{{ device.family.name }} · {{ device.name }}</option>{% endfor %}
 </select></label>
+<label>{% trans "Name for a new device" %}
+<input name="device_name" value="{{ pair.hostname }}" maxlength="100"></label>
+{% if devices %}<small>{% trans "Existing devices keep their names." %}</small>{% endif %}
 <label class="child-choice"><input type="checkbox" name="compare" value="yes" required>{% trans "I have compared the code and recognise this computer." %}</label>
 <button class="primary" name="action" value="approve">{% trans "Connect computer" %}</button></form>
 {% endif %}

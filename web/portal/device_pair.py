@@ -240,7 +240,12 @@ def approve(request, public_id):
                     device = get_object_or_404(Device.objects.select_for_update().filter(
                         family=child.family, retired=False), pk=int(device_pk))
                 else:
-                    device = Device.objects.create(family=child.family, name=obj.hostname)
+                    name = request.POST.get("device_name", "").strip() or obj.hostname
+                    form = devices.DeviceNameForm({"name": name})
+                    if not form.is_valid():
+                        messages.error(request, _("Enter a device name of up to 100 characters."))
+                        return redirect("pair_approve", public_id=public_id)
+                    device = Device.objects.create(family=child.family, name=form.cleaned_data["name"])
             except (ValueError, TypeError):
                 messages.error(request, _("Invalid selection."))
                 return redirect("pair_approve", public_id=public_id)
