@@ -1,7 +1,7 @@
 {
   "uuid": "zeitfarm@zeitfarm.de",
-  "name": "Zeitfarm lock screen",
-  "description": "Display Zeitfarm information on the native GNOME lock screen",
+  "name": "Zeitfarm",
+  "description": "Display Zeitfarm information in the top bar and on the native GNOME lock screen",
   "shell-version": [
     "48"
   ],

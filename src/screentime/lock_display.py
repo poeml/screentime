@@ -37,15 +37,22 @@ class LockDisplay:
         try:
             uid = pwd.getpwnam(user).pw_uid
             if uid >= 1000:
+                self.uid = uid
                 self.path = self.directory / f"{uid}.json"
         except KeyError:
             pass
 
-    def update(self, reason, eligible=False):
+    def update(self, reason, eligible=False, *, client=None):
         if self.path is None:
             return
         state = display_status(reason, eligible)
         now = time.time()
+        details = {}
+        if state is None and client is not None and not client.locked and client.remaining() > 0:
+            state = "active"
+            details = {"until": now + client.total_remaining(), "unlimited": client.unlimited}
+            if client.expiry_reason == wire.DOWNTIME:
+                details["pause_at"] = now + client.remaining()
         if state is None:
             self.close()
             return
@@ -55,8 +62,13 @@ class LockDisplay:
         try:
             fd, tmp = tempfile.mkstemp(dir=self.directory)
             with os.fdopen(fd, "w") as stream:
-                json.dump({"version": 1, "state": state, "expires": now + 20}, stream)
-                os.fchmod(stream.fileno(), 0o644)
+                json.dump({"version": 1, "state": state, "expires": now + 20, **details}, stream)
+                if details:
+                    stream.flush()
+                    os.fchown(stream.fileno(), self.uid, -1)
+                    os.fchmod(stream.fileno(), 0o400)
+                else:
+                    os.fchmod(stream.fileno(), 0o644)
             os.replace(tmp, self.path)
             self.last, self.written = state, now
         except OSError:

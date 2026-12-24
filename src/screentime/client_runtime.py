@@ -650,7 +650,8 @@ async def run_client(config, clock, broker, dry_run):
             meter.observe(monitor.known, monitor.session)
             meter.step()
             if display is not None:
-                display.update(meter.denial_reason, meter.access_until > clock.boottime())
+                display.update(meter.denial_reason, meter.access_until > clock.boottime(),
+                               client=meter.client)
             # Idle: no one-second polling. A signal or MQTT answer wakes us.
             # Active/denied: keep the local CLOCK_BOOTTIME deadline precise.
             wait = (1 if meter.session is not None or meter.returning is not None

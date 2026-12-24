@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import Clutter from 'gi://Clutter';
+import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
@@ -30,7 +33,7 @@ export default class Zeitfarm extends Extension {
     enable() {
         this._epoch = (this._epoch ?? 0) + 1;
         this._busy = false;
-        this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 2, () => {
+        this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
             this._refresh();
             return GLib.SOURCE_CONTINUE;
         });
@@ -41,7 +44,7 @@ export default class Zeitfarm extends Extension {
         if (this._busy)
             return;
         const epoch = this._epoch;
-        if (Main.sessionMode.currentMode !== 'unlock-dialog') {
+        if (!['user', 'unlock-dialog'].includes(Main.sessionMode.currentMode)) {
             this._clear();
             return;
         }
@@ -63,13 +66,18 @@ export default class Zeitfarm extends Extension {
             });
             if (epoch !== this._epoch)
                 return;
-            if (Main.sessionMode.currentMode !== 'unlock-dialog' ||
+            if (
                 data.version !== 1 || typeof data.expires !== 'number' ||
                 data.expires <= Date.now() / 1000) {
                 this._clear();
                 return;
             }
             const locale = GLib.get_language_names()[0] ?? 'en';
+            if (Main.sessionMode.currentMode === 'user') {
+                this._panel(data, locale.startsWith('de'));
+                return;
+            }
+            this._removePanel();
             const text = messages[locale.startsWith('de') ? 'de' : 'en'][data.state];
             // GNOME 48 internal interface. Never replace or suppress its
             // authentication dialog, clock, switch-user button or shield.
@@ -104,7 +112,47 @@ export default class Zeitfarm extends Extension {
         }
     }
 
+    _panel(data, de) {
+        if (data.state !== 'active' || !Number.isFinite(data.until)) {
+            this._clear();
+            return;
+        }
+        if (this._box)
+            this._clear();
+        if (!this._button) {
+            this._button = new PanelMenu.Button(0.5, 'Zeitfarm');
+            this._time = new St.Label({y_align: Clutter.ActorAlign.CENTER});
+            this._button.add_child(this._time);
+            this._detail = new PopupMenu.PopupMenuItem('', {reactive: false});
+            this._pause = new PopupMenu.PopupMenuItem('', {reactive: false});
+            this._button.menu.addMenuItem(this._detail);
+            this._button.menu.addMenuItem(this._pause);
+            Main.panel.addToStatusArea(this.uuid, this._button);
+        }
+        const now = Date.now() / 1000;
+        const pause = Number.isFinite(data.pause_at);
+        const limit = data.unlimited ? Infinity : data.until;
+        const seconds = Math.max(0, Math.ceil((pause ? Math.min(limit, data.pause_at) : limit) - now));
+        const duration = s => s === Infinity ? '∞' : s < 300
+            ? Math.floor(s / 60) + 'm ' + String(s % 60).padStart(2, '0') + 's'
+            : s < 3600 ? Math.ceil(s / 60) + 'm'
+            : Math.floor(Math.ceil(s / 60) / 60) + 'h ' + Math.ceil(s / 60) % 60 + 'm';
+        this._time.text = '◷ ' + duration(seconds);
+        this._detail.label.text = (de ? 'Zeitguthaben  ' : 'Screen time  ') +
+            duration(Math.max(0, Math.ceil(limit - now)));
+        this._pause.visible = pause;
+        if (pause)
+            this._pause.label.text = (de ? 'Auszeit ab ' : 'Downtime from ') +
+                GLib.DateTime.new_from_unix_local(Math.round(data.pause_at)).format('%H:%M');
+    }
+
+    _removePanel() {
+        this._button?.destroy();
+        this._button = this._time = this._detail = this._pause = null;
+    }
+
     _clear() {
+        this._removePanel();
         this._box?.destroy();
         this._box = null;
         this._labels = null;

@@ -29,3 +29,19 @@ class LockDisplayTest(unittest.TestCase):
             self.assertEqual(json.loads(path.read_text())["state"], "paused")
             display.close()
             self.assertFalse(path.exists())
+
+    def test_active_balance_and_downtime(self):
+        import os
+        with tempfile.TemporaryDirectory() as root:
+            with patch("screentime.lock_display.pwd.getpwnam", return_value=SimpleNamespace(pw_uid=1001)):
+                display = LockDisplay("child", Path(root))
+            display.uid = os.getuid()
+            client = SimpleNamespace(locked=False, remaining=lambda: 60, total_remaining=lambda: 900,
+                                     unlimited=False, expiry_reason=wire.DOWNTIME)
+            with patch("screentime.lock_display.time.time", return_value=1000):
+                display.update(None, client=client)
+            data = json.loads(display.path.read_text())
+            self.assertEqual((data["state"], data["until"], data["pause_at"]), ("active", 1900, 1060))
+            self.assertEqual(display.path.stat().st_mode & 0o777, 0o400)
+            display.update(None)
+            self.assertFalse(display.path.exists())
