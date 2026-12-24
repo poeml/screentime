@@ -618,7 +618,7 @@ async def run_client(config, clock, broker, dry_run):
     def denial_notification(title, body):
         task(show_denial(title, body, meter.denial_reason))
 
-    display = LockDisplay(config.user) if not dry_run else None
+    display = LockDisplay(config.user)
     journal = UsageJournal.for_client(config, clock)
     meter = Meter(config, clock, link, dry_run, lock, notification,
                   urgent_notification, journal, denial_notification, translations)
@@ -649,9 +649,9 @@ async def run_client(config, clock, broker, dry_run):
             wake.clear()
             meter.observe(monitor.known, monitor.session)
             meter.step()
-            if display is not None:
-                display.update(meter.denial_reason, meter.access_until > clock.boottime(),
-                               client=meter.client)
+            # Dry runs publish the active balance, but no lock-screen denial.
+            display.update(None if dry_run else meter.denial_reason,
+                           meter.access_until > clock.boottime(), client=meter.client)
             # Idle: no one-second polling. A signal or MQTT answer wakes us.
             # Active/denied: keep the local CLOCK_BOOTTIME deadline precise.
             wait = (1 if meter.session is not None or meter.returning is not None
@@ -669,8 +669,7 @@ async def run_client(config, clock, broker, dry_run):
     finally:
         language_watcher.cancel()
         await asyncio.gather(language_watcher, return_exceptions=True)
-        if display is not None:
-            display.close()
+        display.close()
         meter.close()
         # A normal shutdown durably queues the final report even if the
         # network disappears before MQTT can acknowledge it.
