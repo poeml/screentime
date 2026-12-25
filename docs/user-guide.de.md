@@ -202,6 +202,19 @@ Administratorzugang:
    Kontrolliere, dass nicht verbrauchte Zeit nach dem Abgleich erhalten bleibt.
 5. Prüfe Pause/Freigabe, unbegrenzte Nutzung und Rückkehr zur Begrenzung,
    auch bei zwei Rechnern. Beachte mögliche ausstehende Rückgaben.
+6. Klappe den Laptop mit ausreichend Zeitguthaben zu. Öffne ihn nach
+   einigen Minuten und entsperre ihn. Zeitfarm baut die Verbindung beim
+   Aufwachen neu auf. Prüfe danach, ob das Guthaben zur Nutzungszeit passt.
+
+### Warum erscheint nach der Anmeldung wieder der Sperrbildschirm?
+
+Linux prüft das Passwort. Zeitfarm prüft, ob das Kind den Rechner gerade
+nutzen darf. Fehlt die Freigabe, sperrt Zeitfarm die Sitzung sofort wieder.
+Die GNOME-Erweiterung zeigt den Grund unter der Uhr und über dem Passwortfeld.
+Der Countdown gilt nur für die ausführliche Erklärung. Nach zehn Sekunden
+bleibt der kurze Hinweis stehen. Sobald wieder Zeit verfügbar ist, kann
+das Kind die Sitzung selbst entsperren. Nach einem Update die GNOME-Sitzung
+einmal vollständig abmelden und neu anmelden, damit die Erweiterung neu lädt.
 
 Wenn der Rechner trotz Ablauf benutzbar bleibt, ist die Einrichtung
 nicht erfolgreich abgenommen. Prüfe zuerst den Aktivierungsmodus.

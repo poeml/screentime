@@ -16,7 +16,7 @@ from collections import deque
 from . import wire
 from gettext import NullTranslations
 from .client import Client, format_duration
-from .mqtt import MqttLink
+from .mqtt import MqttLink, MqttUnavailable
 from .usage_journal import UsageJournal, STATE_DIR
 
 log = logging.getLogger("screentime")
@@ -50,7 +50,9 @@ def denial_message(reason, translations=None):
 
 class Meter:
     """Transport-independent session lifecycle; unknown is not logged out."""
-    def __init__(self, config, clock, link, dry_run, lock, notification, urgent_notification=None, journal=None, denial_notification=None, translations=None):
+    def __init__(self, config, clock, link, dry_run, lock, notification,
+                 urgent_notification=None, journal=None, denial_notification=None,
+                 translations=None, *, on_resume=None):
         self.translations = translations or NullTranslations()
         self.config = config
         self.clock = clock
@@ -72,6 +74,7 @@ class Meter:
         self.entry_notice_pending = False
         self.journal = journal
         self.last_clock = (clock.boottime(), clock.monotonic())
+        self.on_resume = on_resume
         self.usage_retry_at = 0.0
         self.admission_retry_at = 0.0
         self.usage_wait_since = None
@@ -106,6 +109,18 @@ class Meter:
             self.close()
             self.entry_notice_pending = self.session is not None
             self.retry_at = 0.0
+            self.access_id = None
+            self.access_until = self.access_next_at = 0.0
+            if self.on_resume is not None:
+                self.on_resume()
+
+    def subscription_ready(self):
+        """Make outstanding work due. A subscription never grants access."""
+        self.usage_retry_at = self.admission_retry_at = self.access_next_at = 0.0
+        if self.returning is not None:
+            self.returning["next_send"] = 0.0
+        if self.client is not None:
+            self.client.subscription_ready()
 
     def _flush_usage(self, force=False):
         if self.journal is None:
@@ -328,8 +343,10 @@ class Meter:
             self.retry_at = now + RETRY_SECONDS
 
     def receive(self, topic, payload):
+        source = self.link
         self._check_suspend()
-        if topic != wire.topic_down(self.config.child, self.config.device):
+        # A queued message can be the very first event after resume.
+        if source is not self.link or topic != wire.topic_down(self.config.child, self.config.device):
             return
         try:
             message = wire.decode(payload, allowed=wire.SERVER_TYPES)
@@ -562,7 +579,6 @@ async def run_client(config, clock, broker, dry_run):
         language_changed.set()
 
     monitor = SessionMonitor(config.user, session_changed)
-    link = MqttLink(broker)
     jobs = set()
     lock_jobs = {}
     translations = DesktopTranslations(config.user, cache_dir=STATE_DIR)
@@ -593,6 +609,7 @@ async def run_client(config, clock, broker, dry_run):
         # for the same session.
         log.warning("requesting lock of session %s: %s", sid, reason)
         job = task(monitor.lock_session(sid))
+        display.lock_requested(sid)
         lock_jobs[sid] = job
         def forget(finished):
             if lock_jobs.get(sid) is finished:
@@ -620,21 +637,56 @@ async def run_client(config, clock, broker, dry_run):
 
     display = LockDisplay(config.user)
     journal = UsageJournal.for_client(config, clock)
-    meter = Meter(config, clock, link, dry_run, lock, notification,
-                  urgent_notification, journal, denial_notification, translations)
 
-    def received(topic, payload):
+    def reconnect():
+        # A half-open TCP connection can still look connected to Paho for
+        # minutes. Retire the entire owner (including its outbound queue).
+        # Never join the old network thread on the lock/lease event loop.
+        old = meter.link
+        meter.link = MqttLink(broker)
+        task(asyncio.to_thread(old.stop))
+        log.info("reconnecting to broker after resume")
+        start_link(meter.link, resuming=True)
+
+    meter = Meter(config, clock, MqttLink(broker), dry_run, lock, notification,
+                  urgent_notification, journal, denial_notification, translations,
+                  on_resume=reconnect)
+
+    def received(source, topic, payload):
+        if source is not meter.link or stopping.is_set():
+            return
         try:
             meter.receive(topic, payload)
         except (ValueError, KeyError) as exc:
             log.warning("invalid lease response: %s", exc)
         wake.set()
 
-    def from_network(topic, payload):
-        loop.call_soon_threadsafe(received, topic, payload)
+    def ready(source):
+        if source is meter.link and not stopping.is_set():
+            meter.subscription_ready()
+            wake.set()
 
-    link.subscribe(wire.topic_down(config.child, config.device), from_network)
-    link.start_persistent()
+    def start_link(source, *, resuming=False):
+        source.subscribe(wire.topic_down(config.child, config.device),
+                         lambda t, p: loop.call_soon_threadsafe(received, source, t, p))
+
+        def start():
+            if source is not meter.link or stopping.is_set():
+                return
+            try:
+                source.start_persistent(on_ready=lambda: loop.call_soon_threadsafe(ready, source))
+            except (OSError, MqttUnavailable) as exc:
+                # Paho retries network errors itself. Local TLS setup can fail
+                # before its thread starts. Keep enforcing during that outage.
+                if not resuming:
+                    raise
+                log.warning("cannot set up broker after resume: %s", exc)
+                loop.call_later(5, start)
+
+        start()
+
+    start_link(meter.link)
+
     async def resolve_language():
         try:
             await watch_language(monitor, translations, language_changed)
@@ -651,7 +703,8 @@ async def run_client(config, clock, broker, dry_run):
             meter.step()
             # Dry runs publish the active balance, but no lock-screen denial.
             display.update(None if dry_run else meter.denial_reason,
-                           meter.access_until > clock.boottime(), client=meter.client)
+                           meter.access_until > clock.boottime(), client=meter.client,
+                           session=meter.session)
             # Idle: no one-second polling. A signal or MQTT answer wakes us.
             # Active/denied: keep the local CLOCK_BOOTTIME deadline precise.
             wait = (1 if meter.session is not None or meter.returning is not None
@@ -680,7 +733,7 @@ async def run_client(config, clock, broker, dry_run):
         watcher.cancel()
         stopper.cancel()
         await asyncio.gather(watcher, stopper, return_exceptions=True)
-        await asyncio.to_thread(link.stop)
+        await asyncio.to_thread(meter.link.stop)
         journal.close()
         if jobs:
             await asyncio.gather(*list(jobs), return_exceptions=True)

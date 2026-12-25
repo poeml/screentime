@@ -1,5 +1,14 @@
-.zeitfarm-lock-card { background-color: rgba(12, 72, 63, 0.94); border-radius: 20px; padding: 24px; spacing: 12px; color: #ffffff; max-width: 520px; }
-.zeitfarm-lock-brand { font-size: 19pt; font-weight: bold; color: #e0f2d5; }
-.zeitfarm-lock-title { font-size: 18pt; font-weight: bold; }
-.zeitfarm-lock-body { font-size: 12pt; color: #c2dad3; }
-.zeitfarm-lock-time { font-size: 32pt; font-weight: bold; color: #e0f2d5; }
+.zeitfarm-lock-card {
+    background-color: rgba(10, 59, 52, 0.96);
+    color: #ffffff;
+    border: 1px solid rgba(204, 239, 218, 0.25);
+    border-radius: 18px;
+    margin: 12px 0;
+    padding: 14px 22px;
+    spacing: 5px;
+    max-width: 470px;
+}
+.zeitfarm-lock-brand { font-size: 11pt; font-weight: bold; color: #c9efbc; }
+.zeitfarm-lock-title { font-size: 15pt; font-weight: bold; }
+.zeitfarm-lock-body { font-size: 11pt; color: #f0faf4; }
+.zeitfarm-lock-footer { font-size: 10pt; color: #c9decf; }

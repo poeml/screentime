@@ -17,12 +17,26 @@ grant access, unlock the session or replace GNOME authentication. The
 existing native switch-user mechanism remains available. Ordinary locks
 without a Zeitfarm denial retain the original GNOME appearance.
 
-This is a standard visual feature on GNOME 48, not a secure custom lock screen.
-GNOME's clock container is an internal API; verify it on Debian 13.
-The card is not visible while the monitor is powered off; existing
-blanking behaviour is unchanged. No automatic unlock is attempted:
-a positive eligibility hint is not a lease. Paused/unknown credit is
-not displayed as zero. The extension does not alter PAM or dconf itself. The setup helper changes
+## After a blocked sign-in
+
+The client requests a lock immediately. The extension shows the reason
+on both GNOME 48 pages, under the clock and above the password prompt.
+For a fresh denial it asks the locked shell once to show the screen if
+GNOME has just blanked it. The ten-second countdown controls only the
+extra explanation. The short reason stays visible while the denial lasts.
+An eligibility update replaces it with a prompt to try again. Unlocking
+still requires the user's credentials and a new time grant.
+
+The clock and prompt containers and the screen wake signal are internal
+GNOME interfaces. Check both views on Debian 13 after logging out and back
+in. The extension runs in the child's session, outside the GDM account
+chooser. A powered-off monitor, disabled extension or shell changes can
+prevent display. The client enforces the lock independently.
+
+## Setup and verification
+
+Paused or unknown credit is never displayed as zero. The extension does
+not alter PAM or dconf itself. The setup helper changes
 only its UUID in the target user's enabled/disabled extension lists, running
 Gio as that user. It uses their session bus if available and a temporary
 private bus otherwise. Other extensions, the global extension switch and
@@ -35,10 +49,15 @@ extension disable, daemon restart and stale state. Verify that native
 authentication and enforcement remain functional. To roll back, disable
 the extension or remove screentime-gnome. Do not remove the client.
 
-The display file contains no child name, credential or balance. It is
-readable locally by other users; it is not an authorisation channel.
+The display file contains no child name or credential. A simple lock
+state is locally readable. Active balance estimates and the temporary
+lock timestamp are readable by the affected account and root only.
+Display data expire after 20 seconds without updates and confer no rights.
 Use one managed client per local login. Activation is scoped to new pairings
 and explicit changes in Setup; no global GNOME defaults are modified.
+
+Run `node tests/gnome-lock.mjs` from the checkout to exercise both
+views, the countdown, expiry and cleanup with simulated shell actors.
 
 ## Notifications after a lock
 

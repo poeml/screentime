@@ -1,3 +1,12 @@
+screentime (0.7.2-28) unstable; urgency=medium
+
+  * Reconnect the Linux client on resume and retry outstanding work on
+    subscription acknowledgement without extending the admission deadline.
+  * Explain denied sign-ins on GNOME 48 clock and password pages. Show
+    details for ten seconds and keep the lock reason visible afterwards.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Fri, 25 Dec 2026 15:32:00 +0100
+
 screentime (0.7.2-27) unstable; urgency=medium
 
   * Allow parents to name and rename devices and group access by child.

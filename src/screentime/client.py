@@ -251,6 +251,11 @@ class Client:
         if not self.locked:
             self._refresh_requested = True
 
+    def subscription_ready(self) -> None:
+        """Retry an unanswered admission on the next tick, with its original ID and deadline."""
+        if self.deadline is None and self._pending_id is not None:
+            self._pending_at = self.clock.boottime() - RETRY_SECONDS
+
     def tick(self) -> None:
         """One pass: ask for time, renew, or expire.  Call this every second."""
         now = self.clock.boottime()

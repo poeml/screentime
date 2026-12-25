@@ -195,6 +195,35 @@ class MeterTest(unittest.TestCase):
         self.assertEqual(len(self.denials), 1)
         self.assertIsNotNone(self.m.denial_reason)
 
+    def test_suback_retries_hello_without_extending_entry(self):
+        self.m.dry_run = False
+        self.session()
+        op = self.link.last(wire.HELLO)["id"]
+        self.clock.advance(2)
+        self.m.subscription_ready()
+        self.m.step()
+        self.assertEqual(self.link.count(wire.HELLO), 2)
+        self.assertEqual(self.link.last(wire.HELLO)["id"], op)
+        self.clock.advance(1.1)
+        self.m.subscription_ready()
+        self.m.step()
+        self.assertEqual(self.denials, [("3", "authorisation unavailable")])
+
+    def test_suback_while_denied_rechecks_without_granting_time(self):
+        self.m.dry_run = False
+        self.session()
+        self.reply(action="lock", remaining=0, granted=0, available=0, lease=None)
+        self.m.observe(True, None)
+        self.link.fail = True
+        self.m.step()
+        self.link.fail = False
+        self.m.subscription_ready()
+        self.m.step()
+        self.assertEqual(self.link.count(wire.ACCESS_CHECK), 1)
+        self.assertIsNone(self.m.client)
+        self.assertEqual(self.m.access_until, 0)
+        self.assertIsNotNone(self.m.denial_reason)
+
     def test_unknown_snapshot_does_not_settle(self):
         self.session()
         self.reply()
@@ -320,6 +349,23 @@ class SessionSnapshotTest(unittest.IsolatedAsyncioTestCase):
 
 
 class PersistentLinkTest(unittest.TestCase):
+    def test_only_a_successful_subscription_wakes_the_meter(self):
+        from unittest.mock import Mock
+        from screentime.mqtt import MqttLink, BrokerSettings
+        link = MqttLink(BrokerSettings(host="test"))
+        ready = Mock()
+        with patch.object(link, "_build") as build:
+            link.start_persistent(on_ready=ready)
+            client = build.return_value
+            link._on_connect(client, None, None, 0)
+            client.on_subscribe(client, None, 1, [128])
+            ready.assert_not_called()
+            client.on_subscribe(client, None, 2, [1])
+            ready.assert_called_once_with()
+            link.stop()
+            client.on_subscribe(client, None, 3, [1])
+            ready.assert_called_once_with()
+
     def test_not_ready_until_subscription_ack(self):
         from unittest.mock import Mock
         from screentime.mqtt import MqttLink, BrokerSettings

@@ -74,6 +74,14 @@ wait for warnings and actual locking, then grant time again. Test pause,
 resume, unlimited mode and returning to limited use. The portal does not
 automatically unlock a device. A running service is not proof of enforcement.
 
+After waking the computer, Zeitfarm reconnects to check the child's time.
+Linux can accept a password even if screen time is blocked. In that case
+the session locks again immediately. The GNOME extension explains why on
+the clock and password pages. The ten-second countdown applies only to
+the details. The short reason remains visible. Once time is available,
+the child can unlock normally. Log out of GNOME and sign in again after
+upgrading the extension.
+
 In the overview combine +/- five, fifteen or thirty minutes and Book;
 Discard clears an unbooked draft. Reset requires confirmation and leaves
 history. Suspend usage preserves credit; adding credit does not resume a

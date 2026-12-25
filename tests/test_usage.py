@@ -149,6 +149,50 @@ class UsageTest(unittest.TestCase):
         self.assertEqual(self.left(), 3180)
         self.assertEqual(self.store.check_invariants(), [])
 
+    def test_sleep_replaces_link_while_locked_and_rejects_a_queued_reply(self):
+        self.m.dry_run = False
+        self.m.observe(True, None)
+        self.m.step()
+        self.pump()
+        old = self.link
+        new = FakeLink()
+        def resume():
+            self.assertIs(self.m.link, old)
+            self.m.link = new
+        self.m.on_resume = resume
+        self.sleep(85639)
+        # A message from the old thread can precede logind's wake signal.
+        self.m.receive(wire.topic_down("ada", "pc"), wire.encode(wire.message(
+            wire.CREDIT_CHANGED, "stale", credited_s=60, left_s=60, blocked=False, resumed=False)))
+        self.assertIs(self.m.link, new)
+        self.assertNotIn("stale", self.m.seen_credit)
+        self.m.step()
+        self.m.subscription_ready()
+        self.m.step()
+        self.assertEqual(new.sent, [])
+        self.link, self.up_index = new, 0
+        self.enter()
+        self.assertEqual(new.count(wire.HELLO), 1)
+        self.assertEqual(self.denials, [])
+
+    def test_suback_immediately_retries_outbox_before_new_grant(self):
+        self.advance(20)
+        self.m.dry_run = False
+        self.sleep(120)
+        self.link.fail = True
+        self.m.step()
+        self.assertEqual(self.journal.pending(), [(self.old, 20)])
+        self.link.fail = False
+        self.m.subscription_ready()
+        self.m.step()
+        self.assertEqual(self.link.last()["type"], wire.USAGE_FINAL)
+        self.assertIsNone(self.m.client)
+        self.pump()
+        self.enter()
+        self.assertEqual(self.left(), 3580)
+        self.assertEqual(self.denials, [])
+        self.assertEqual(self.store.check_invariants(), [])
+
     def test_never_applied_admission_survives_restart_expiry_and_lost_ack(self):
         request, lost = self.lost_hello_after_resume()
         self.close_journal()  # crash while the HELLO is still unresolved

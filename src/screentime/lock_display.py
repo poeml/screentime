@@ -18,6 +18,10 @@ def display_status(reason, eligible):
         return "eligible"
     if reason in (wire.NO_CREDIT, "no time left"):
         return "empty"
+    if reason == wire.TIME_UP:
+        return "time_up"
+    if reason == wire.NO_GRANT:
+        return "no_grant"
     if reason == wire.DOWNTIME:
         return "downtime"
     if reason in (wire.PAUSED, "parent changed screen time"):
@@ -34,6 +38,8 @@ class LockDisplay:
         self.path = None
         self.last = None
         self.written = 0
+        self._locking = None
+        self._lock_time = None
         try:
             uid = pwd.getpwnam(user).pw_uid
             if uid >= 1000:
@@ -42,12 +48,25 @@ class LockDisplay:
         except KeyError:
             pass
 
-    def update(self, reason, eligible=False, *, client=None):
+    def lock_requested(self, sid):
+        """One visual cue per attempt, even if logind needs several requests."""
+        if self._locking != sid:
+            self._locking = sid
+            self._lock_time = time.time()
+            self.last = None
+
+    def update(self, reason, eligible=False, *, client=None, session=None):
         if self.path is None:
             return
         state = display_status(reason, eligible)
         now = time.time()
         details = {}
+        if session is None:
+            self._locking = None
+        if reason is None or eligible:
+            self._locking = self._lock_time = None
+        elif self._lock_time is not None and 0 <= now - self._lock_time < 10:
+            details["lock_time"] = self._lock_time
         if state is None and client is not None and not client.locked and client.remaining() > 0:
             state = "active"
             details = {"until": now + client.total_remaining(), "unlimited": client.unlimited}
@@ -87,3 +106,4 @@ class LockDisplay:
             except OSError:
                 log.debug("Unable to clear lock display state", exc_info=True)
         self.last = None
+        self._locking = self._lock_time = None

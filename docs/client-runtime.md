@@ -1,7 +1,7 @@
 # Linux client runtime
 
 The metering daemon uses a long-lived system D-Bus connection and a
-single Paho network loop. logind signals invalidate the snapshot; a
+single current Paho connection. logind signals invalidate the snapshot. A
 10-second reconciliation handles missed signals. Unknown session state
 does not settle a running lease. The optional diagnostic probe is independent of metering.
 
@@ -18,7 +18,7 @@ it is not proof of tamper-resistant GNOME enforcement.
 ## Upgrade and verification
 
 Install/upgrade screentime-client with its matching screentime dependency.
-Upgrade the authority and web first, including schema 12 / portal migration 0010.
+Upgrade the authority and web first, including schema 12 / portal migration 0011.
 The client package attempts to restart running instances; verify the actual
 instance and logs. Existing TOML and certificates remain; no re-pairing
 is needed merely for a package upgrade.
@@ -126,8 +126,14 @@ there despite ProtectSystem=strict. Do not remove the outbox on upgrade.
 
 The meter uses CLOCK_MONOTONIC for consumption within a chargeable session.
 The existing CLOCK_BOOTTIME deadline is still a hard offline entitlement.
-A detected suspend gap retires the old grant; on wake a final report is
-sent before asking for a fresh grant. A normal screen lock, user switch or
+A detected suspend gap retires the old grant. Linux immediately starts a
+fresh MQTT connection, even while the desktop is locked. The old network
+loop stops in the background and queued callbacks from it are discarded.
+After a successful subscription acknowledgement, pending reports, abandoned
+requests and access checks are retried without waiting for the next timer.
+An unanswered initial request keeps its original ID and entry deadline.
+The previous final report must be acknowledged before a fresh grant.
+A normal screen lock, user switch or
 shutdown also closes the metering interval. No sleep delay inhibitor is
 required for correctness. If offline, the report survives reboot and is
 retried every two seconds when the daemon can run. A new lease is withheld

@@ -247,6 +247,7 @@ class MqttLink(_Connection):
     def __init__(self, settings, client_id=None):
         super().__init__(settings, client_id)
         self._ready = False
+        self._on_ready = None
 
     def _on_disconnect(self, client, userdata, reason_code, *args):
         self._ready = False
@@ -269,10 +270,15 @@ class MqttLink(_Connection):
                           for code in granted_qos)
         if not self._ready:
             log.warning("broker rejected the device subscription")
+        elif self._on_ready is not None and not self._closing:
+            # Runs on Paho's network thread. The owner schedules the actual
+            # retries on the meter's thread, and only after SUBACK.
+            self._on_ready()
 
-    def start_persistent(self):
+    def start_persistent(self, *, on_ready=None):
         if not self.settings.host:
             raise MqttUnavailable("no broker host configured")
+        self._on_ready = on_ready
         self._client = self._build()
         self._client.on_subscribe = self._on_subscribe
         self._client.reconnect_delay_set(min_delay=1, max_delay=30)

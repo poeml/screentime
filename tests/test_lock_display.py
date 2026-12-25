@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,7 +14,9 @@ class LockDisplayTest(unittest.TestCase):
         self.assertEqual(display_status(wire.PAUSED, False), "paused")
         self.assertEqual(display_status(wire.DOWNTIME, False), "downtime")
         self.assertEqual(display_status(wire.DOWNTIME, True), "eligible")
-        self.assertEqual(display_status(wire.TIME_UP, False), "unavailable")
+        self.assertEqual(display_status(wire.TIME_UP, False), "time_up")
+        self.assertEqual(display_status(wire.NO_GRANT, False), "no_grant")
+        self.assertEqual(display_status("authorisation unavailable", False), "unavailable")
         self.assertEqual(display_status(wire.NO_CREDIT, True), "eligible")
         self.assertIsNone(display_status(None, False))
 
@@ -30,8 +33,36 @@ class LockDisplayTest(unittest.TestCase):
             display.close()
             self.assertFalse(path.exists())
 
+    def test_one_private_lock_cue_per_attempt_and_immediate_clear_on_credit(self):
+        with tempfile.TemporaryDirectory() as root:
+            with patch("screentime.lock_display.pwd.getpwnam", return_value=SimpleNamespace(pw_uid=1001)):
+                display = LockDisplay("child", Path(root))
+            display.uid = os.getuid()
+            def read():
+                return json.loads(display.path.read_text())
+            with patch("screentime.lock_display.time.time", return_value=1000) as now:
+                display.lock_requested("6")
+                display.update(wire.PAUSED, session="6")
+                self.assertEqual(read()["lock_time"], 1000)
+                self.assertEqual(display.path.stat().st_mode & 0o777, 0o400)
+                now.return_value = 1006
+                display.lock_requested("6")
+                display.update(wire.PAUSED, session="6")
+                self.assertEqual(read()["lock_time"], 1000)
+                display.update(wire.PAUSED)
+                now.return_value = 1007
+                display.lock_requested("6")
+                display.update(wire.PAUSED, session="6")
+                self.assertEqual(read()["lock_time"], 1007)
+                display.update(wire.PAUSED, eligible=True)
+                self.assertEqual(read()["state"], "eligible")
+                self.assertNotIn("lock_time", read())
+                display.update(wire.PAUSED)
+                self.assertNotIn("lock_time", read())
+                display.update(None)
+                self.assertFalse(display.path.exists())
+
     def test_active_balance_and_downtime(self):
-        import os
         with tempfile.TemporaryDirectory() as root:
             with patch("screentime.lock_display.pwd.getpwnam", return_value=SimpleNamespace(pw_uid=1001)):
                 display = LockDisplay("child", Path(root))
