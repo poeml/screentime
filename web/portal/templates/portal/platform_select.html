@@ -1,0 +1,4 @@
+{% load i18n %}<label>{% trans "Operating system" %}<select name="platform">
+<option value="">{% trans "Not specified" %}</option>
+{% for key, label in platforms %}<option value="{{ key }}"{% if current == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+</select></label>

@@ -5,6 +5,7 @@ import json
 import re
 import secrets
 import socket
+import sys
 import time
 import threading
 import urllib.error
@@ -83,6 +84,7 @@ def pair_qr(args, show_pair, *, progress=None, quiet=False, cancel=None):
         if cancel.is_set():
             raise PairFlowError("cancelled")
         status, reply = post(base, "start", {"token_hash": digest(code), "csr_hash": digest(csr),
+             "platform": {"darwin": "macos", "win32": "windows", "linux": "linux"}.get(sys.platform, ""),
              "hostname": socket.gethostname()[:100], "login": args.user})
         if status == 410:
             raise PairFlowError("expired")

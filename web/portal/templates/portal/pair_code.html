@@ -2,7 +2,7 @@
 {% block content %}
 <h1>{% trans "Pair device" %}</h1>
 <section class="panel family-settings">
-<h2>{{ access.device.name }} · {{ access.child.name }}</h2>
+<h2>{{ access.device.name }} · {{ access.device.get_platform_display|default:_("OS unknown") }} · {{ access.child.name }}</h2>
 <p>{% trans "This code is valid for 15 minutes. Do not share it." %}</p>
 <p class="pair-code"><code>{{ code }}</code></p>
 <p>{% trans "On the Linux PC, install the current screentime package and run as root:" %}</p>

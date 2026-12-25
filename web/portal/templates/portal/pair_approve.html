@@ -2,8 +2,8 @@
 {% block content %}
 <h1 class="page-title">{% trans "Connect a new computer" %}</h1>
 <section class="panel family-settings pair-approval">
-<h2>{{ pair.hostname }} · Linux</h2>
-<p>{% trans "Local Linux account" %}: {{ pair.login }}</p>
+<h2>{{ pair.hostname }}{% if pair.platform %} · {{ pair.get_platform_display }}{% endif %}</h2>
+<p>{% trans "Local account" %}: {{ pair.login }}</p>
 <p>{% trans "Compare this code with the computer before approving." %}</p>
 <p class="pair-code"><code>{{ pair.code|slice:":3" }} {{ pair.code|slice:"3:" }}</code></p>
 {% if not children %}<p>{% trans "No child accounts assigned to you." %}</p>{% endif %}
@@ -25,8 +25,12 @@
 </select></label>
 <label>{% trans "Use an existing device instead (optional)" %}<select name="device">
 <option value="">{% trans "New device" %}</option>
-{% for device in devices %}<option value="{{ device.pk }}">{{ device.family.name }} · {{ device.name }}</option>{% endfor %}
+{% for device in devices %}<option value="{{ device.pk }}">{{ device.family.name }} · {{ device.name }} · {{ device.get_platform_display|default:_("OS unknown") }}</option>{% endfor %}
 </select></label>
+<label>{% trans "Name for a new device" %}
+<input name="device_name" value="{{ pair.hostname }}" maxlength="100"></label>
+{% if devices %}<small>{% trans "Existing devices keep their names." %}</small>{% endif %}
+{% if not pair.platform %}{% include "portal/platform_select.html" %}{% endif %}
 <label class="child-choice"><input type="checkbox" name="compare" value="yes" required>{% trans "I have compared the code and recognise this computer." %}</label>
 <button class="primary" name="action" value="approve">{% trans "Connect computer" %}</button></form>
 {% endif %}

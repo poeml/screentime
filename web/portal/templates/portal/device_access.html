@@ -1,0 +1,16 @@
+{% load i18n %}<div class="device-access"><strong>{% if by_child %}<a href="?view=device#device-{{ device.pk }}">{{ device.name }} · {{ device.get_platform_display|default:_("OS unknown") }}</a>{% else %}{{ access.child.name }}{% endif %}</strong>
+{% if access.revoked %}<small>{% if access.revocation_confirmed %}{% trans "Access revoked" %}{% else %}{% trans "Revocation not confirmed. Retry revocation." %}{% endif %}</small>
+{% elif access.pk in active_accesses %}<small>{% trans "Open time reservation" %}</small>
+{% elif access.issued_at %}<small>{% trans "Credential issued (connection not verified)" %}</small>
+{% elif access.csr_hash %}<small>{% trans "Pairing started. Retry with the same code and key." %}</small>
+{% elif access.expires_at and access.expires_at > now %}<small>{% trans "Waiting for pairing" %}</small>
+{% else %}<small>{% trans "Not paired" %}</small>{% endif %}
+{% if pairing_enabled %}{% if access.revocation_confirmed or not access.csr_hash and not access.revoked %}
+<details><summary>{% trans "Manual pairing (long code)" %}</summary><form method="post" action="{% url 'issue_pair_code' access.pk %}">{% csrf_token %}
+<button>{% trans "Generate pairing code" %}</button></form></details>{% endif %}
+{% if access.code_hash or access.csr_hash and not access.revocation_confirmed or access.revoked and not access.revocation_confirmed %}
+<details><summary>{% trans "Revoke access" %}</summary>
+<p class="muted">{% trans "Outstanding offline time may last until its deadline." %}</p>
+<form method="post" action="{% url 'revoke_device_access' access.pk %}">{% csrf_token %}<input type="hidden" name="credential" value="{{ access.credential }}"><button>{% trans "Revoke access" %}</button></form>
+</details>{% endif %}{% endif %}
+</div>

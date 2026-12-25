@@ -43,6 +43,7 @@ urlpatterns = [
     path("children/<int:pk>/history/", views.child_history, name="child_history"),
     path("devices/", devices.overview, name="devices"),
     path("devices/family/<int:pk>/add/", devices.create, name="create_device"),
+    path("devices/<int:pk>/rename/", devices.rename, name="rename_device"),
     path("devices/<int:pk>/delete/", devices.delete_device, name="delete_device"),
     path("devices/<int:pk>/access/", devices.add_access, name="add_device_access"),
     path("devices/access/<int:pk>/code/", devices.issue_code, name="issue_pair_code"),

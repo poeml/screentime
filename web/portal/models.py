@@ -40,8 +40,12 @@ class ParentPreference(models.Model):
     language = models.CharField(max_length=2, choices=[("de", "Deutsch"), ("en", "English")])
 
 
+PLATFORMS = (("linux", "Linux"), ("macos", "macOS"), ("windows", "Windows"))
+
+
 class Device(models.Model):
-    """One physical device, scoped to a family, independent of child identities."""
+    """One OS installation shared by children in a family."""
+    platform = models.CharField(max_length=8, choices=PLATFORMS, blank=True, default="")
     family = models.ForeignKey(Family, on_delete=models.PROTECT)
     name = models.CharField(max_length=100)
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
@@ -78,6 +82,7 @@ class PairRequest(models.Model):
     token_hash = models.CharField(max_length=64, unique=True)
     csr_hash = models.CharField(max_length=64)
     code = models.CharField(max_length=6, unique=True)
+    platform = models.CharField(max_length=8, choices=PLATFORMS, blank=True, default="")
     hostname = models.CharField(max_length=100)
     login = models.CharField(max_length=128)
     expires_at = models.DateTimeField(db_index=True)

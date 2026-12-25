@@ -2,7 +2,7 @@
 {% block content %}
 <h1 class="page-title">{% trans "Request approved" %}</h1>
 <section class="panel family-settings">
-<h2>{{ pair.hostname }} · {{ pair.access.child.name }}</h2>
+<h2>{{ pair.access.device.name }} · {{ pair.access.device.get_platform_display|default:_("OS unknown") }} · {{ pair.access.child.name }}</h2>
 <p>{% trans "Continue on the computer to complete setup." %}</p>
 <p><a href="{% url 'devices' %}">{% trans "Back to devices" %}</a></p>
 </section>

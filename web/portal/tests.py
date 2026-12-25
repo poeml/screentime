@@ -706,6 +706,58 @@ class DeviceEnrollmentTests(TestCase):
         self.other = ChildAccount.objects.create(family=self.other_family, name="Other", ledger_child_id="other")
         self.client.force_login(self.user)
 
+    def test_device_views_distinguish_installations_and_group_siblings(self):
+        from .models import Device, DeviceAccess
+        pc = Device.objects.create(family=self.family, name="Desktop", platform="linux")
+        win = Device.objects.create(family=self.family, name="Desktop", platform="windows")
+        for device, child in [(pc, self.child), (win, self.child), (pc, self.sibling)]:
+            DeviceAccess.objects.create(device=device, child=child)
+        url = reverse("devices")
+        page = self.client.get(url)
+        self.assertNotContains(page, "<h2>Our family</h2>")
+        self.assertContains(page, "Desktop · Linux", count=1)
+        self.assertContains(page, "Desktop · Windows", count=1)
+        page = self.client.get(url, {"view": "child"})
+        self.assertContains(page, "Desktop · Linux", count=2)
+        self.assertContains(page, "Desktop · Windows", count=1)
+        self.assertContains(page, f"#device-{win.pk}")
+        self.assertContains(page, "<h3>One</h3>")
+        self.assertContains(page, "<h3>Two</h3>")
+        ParentMembership.objects.create(user=self.user, family=self.other_family)
+        self.assertContains(self.client.get(url), "<h2>Our family</h2>")
+
+    def test_rename_device_preserves_pairing(self):
+        from .models import Device, DeviceAccess
+        device = Device.objects.create(family=self.family, name="PC")
+        access = DeviceAccess.objects.create(device=device, child=self.child, code_hash="pending")
+        identifier = device.ledger_id
+        url = reverse("rename_device", args=[device.pk])
+        self.assertEqual(self.client.get(url).status_code, 405)
+        for name in ("  ", "x" * 101):
+            self.client.post(url, {"name": name})
+            device.refresh_from_db()
+            self.assertEqual(device.name, "PC")
+        response = self.client.post(url, {"name": "  Küche & Büro  ", "platform": "macos"})
+        self.assertRedirects(response, reverse("devices"), fetch_redirect_response=False)
+        device.refresh_from_db()
+        self.assertEqual(device.name, "Küche & Büro")
+        self.assertEqual(device.platform, "macos")
+        self.assertEqual(device.ledger_id, identifier)
+        access.refresh_from_db()
+        self.assertEqual(access.code_hash, "pending")
+        page = self.client.get(reverse("devices"))
+        self.assertContains(page, url)
+        self.assertContains(page, 'value="Küche &amp; Büro"')
+
+    def test_rename_rejects_foreign_and_retired_devices(self):
+        from .models import Device
+        for family, retired in ((self.other_family, False), (self.family, True)):
+            device = Device.objects.create(family=family, name="PC", retired=retired)
+            url = reverse("rename_device", args=[device.pk])
+            self.assertEqual(self.client.post(url, {"name": "New"}).status_code, 404)
+            device.refresh_from_db()
+            self.assertEqual(device.name, "PC")
+
     def test_delete_unclaimed_device_and_reject_cross_family(self):
         from .models import Device, DeviceAccess
         device = Device.objects.create(family=self.family, name="Unused PC")
@@ -878,6 +930,40 @@ class DeviceInitiatedPairingTests(TestCase):
         return self.client.post(reverse("pair_approve", args=[request_id]),
             {"action": "approve", "compare": "yes", "child": self.child.pk, **kwargs},
             secure=True)
+
+    def test_platform_mismatch_does_not_bind_existing_device(self):
+        from .models import Device
+        self.data["platform"] = "macos"
+        pair = self.start()
+        device = Device.objects.create(family=self.child.family, name="PC", platform="linux")
+        page = self.client.get(reverse("pair_approve", args=[pair["id"]]), secure=True)
+        self.assertContains(page, "linux-pc · macOS")
+        self.approval(pair["id"], device=device.pk, platform="linux")
+        self.assertFalse(device.accesses.exists())
+        self.approval(pair["id"], platform="windows")
+        self.assertEqual(Device.objects.exclude(pk=device.pk).get().platform, "macos")
+
+    def test_manual_platform_for_old_client(self):
+        from .models import Device
+        self.approval(self.start()["id"], platform="windows")
+        self.assertEqual(Device.objects.get().platform, "windows")
+
+    def test_choose_device_name_when_pairing(self):
+        from .models import Device
+        pair = self.start()
+        page = self.client.get(reverse("pair_approve", args=[pair["id"]]), secure=True)
+        self.assertContains(page, 'name="device_name" value="linux-pc"')
+        self.approval(pair["id"], device_name="x" * 101)
+        self.assertFalse(Device.objects.exists())
+        self.approval(pair["id"], device_name="  Küche  ")
+        self.assertEqual(Device.objects.get().name, "Küche")
+
+    def test_pairing_keeps_existing_name(self):
+        from .models import Device
+        device = Device.objects.create(family=self.child.family, name="Büro")
+        self.approval(self.start()["id"], device=device.pk, device_name="ignored")
+        self.assertEqual(Device.objects.get().name, "Büro")
+        self.assertTrue(device.accesses.filter(child=self.child).exists())
 
     def test_feature_gate_and_https(self):
         with self.settings(SCREENTIME_DEVICE_PAIRING=False):

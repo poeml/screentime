@@ -26,7 +26,7 @@ from screentime.store import StoreError
 from screentime.pair_signer import request_certificate, revoke_certificate
 from . import ledger
 from .families import own_families
-from .models import ChildAccount, Device, DeviceAccess
+from .models import PLATFORMS, ChildAccount, Device, DeviceAccess
 from .views import _cards
 
 log = logging.getLogger(__name__)
@@ -41,8 +41,12 @@ def enabled():
             and bool(getattr(settings, "SCREENTIME_PAIR_SOCKET", "")))
 
 
-class DeviceForm(forms.Form):
+class DeviceNameForm(forms.Form):
+    platform = forms.ChoiceField(choices=PLATFORMS, required=False)
     name = forms.CharField(max_length=100)
+
+
+class DeviceForm(DeviceNameForm):
     operation = forms.UUIDField()
     children = forms.ModelMultipleChoiceField(queryset=ChildAccount.objects.none())
 
@@ -65,10 +69,19 @@ def overview(request):
     for family in own_families(request.user).order_by("name"):
         devices = Device.objects.filter(family=family, retired=False).prefetch_related(
             Prefetch("accesses", queryset=DeviceAccess.objects.filter(child__family=family, child__retiring=False, child__retired=False)
-                     .select_related("child"))).order_by("name")
+                     .select_related("child").order_by("child__name", "pk"))).order_by("name", "platform", "pk")
         families.append({"family": family, "devices": devices,
                          "children": family.childaccount_set.filter(retiring=False, retired=False).order_by("name"),
                          "operation": uuid.uuid4()})
+    by_child = request.GET.get("view") == "child"
+    if by_child:
+        for group in families:
+            rows = {child: [] for child in group["children"]}
+            for device in group["devices"]:
+                for access in device.accesses.all():
+                    if access.child in rows:
+                        rows[access.child].append((device, access))
+            group["by_child"] = list(rows.items())
     cards = _cards(request.user)
     registered_ids = {d.ledger_id for d in Device.objects.filter(family__in=own_families(request.user))}
     # Keep visibility of manually configured v1 devices; don't duplicate managed ones.
@@ -85,6 +98,7 @@ def overview(request):
                        for access in device.accesses.all()
                        if (access.child_id, device.ledger_id) in active_pairs}
     return render(request, "portal/devices.html", {
+        "by_child": by_child, "platforms": PLATFORMS,
         "families": families, "legacy": legacy, "pairing_enabled": enabled(), "now": now,
         "active_accesses": active_accesses,
         "device_pairing_enabled": enabled() and settings.SCREENTIME_DEVICE_PAIRING,
@@ -109,16 +123,34 @@ def create(request, pk):
             messages.error(request, _("Invalid selection."))
             return redirect("devices")
         device, created = Device.objects.get_or_create(
-            family=family, public_id=identifier, defaults={"name": form.cleaned_data["name"]})
+            family=family, public_id=identifier, defaults={"name": form.cleaned_data["name"], "platform": form.cleaned_data["platform"]})
         if device.retired:
             messages.error(request, _("This creation request was already used."))
             return redirect("devices")
         if created:
             DeviceAccess.objects.bulk_create([DeviceAccess(device=device, child=child) for child in children])
-        elif (device.name != form.cleaned_data["name"] or
+        elif (device.platform != form.cleaned_data["platform"] or device.name != form.cleaned_data["name"] or
               set(device.accesses.values_list("child_id", flat=True)) != {c.pk for c in children}):
             messages.error(request, _("This creation request was already used."))
             return redirect("devices")
+    return redirect("devices")
+
+
+@never_cache
+@login_required
+@require_POST
+def rename(request, pk):
+    device = get_object_or_404(Device, pk=pk, family__in=own_families(request.user), retired=False)
+    form = DeviceNameForm(request.POST)
+    if form.is_valid():
+        device.name = form.cleaned_data["name"]
+        fields = ["name"]
+        if "platform" in request.POST:
+            device.platform = form.cleaned_data["platform"]
+            fields.append("platform")
+        device.save(update_fields=fields)
+    else:
+        messages.error(request, _("Enter a device name of up to 100 characters."))
     return redirect("devices")
 
 

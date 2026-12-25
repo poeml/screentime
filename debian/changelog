@@ -1,3 +1,11 @@
+screentime (0.7.2-27) unstable; urgency=medium
+
+  * Allow parents to name and rename devices and group access by child.
+  * Distinguish OS installations without collecting version numbers.
+    Migrate existing devices with an unspecified platform.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Fri, 25 Dec 2026 11:32:00 +0100
+
 screentime (0.7.2-26) unstable; urgency=medium
 
   * Publish active GNOME panel balances in dry-run mode as well.

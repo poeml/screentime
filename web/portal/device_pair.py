@@ -22,7 +22,7 @@ from django.views.decorators.http import require_POST, require_http_methods
 from screentime.store import StoreError
 from . import devices, ledger
 from .families import own_families, NameForm
-from .models import ChildAccount, Device, DeviceAccess, PairRequest, PairRate
+from .models import PLATFORMS, ChildAccount, Device, DeviceAccess, PairRequest, PairRate
 
 log = logging.getLogger(__name__)
 LIFETIME = timedelta(minutes=10)
@@ -67,6 +67,9 @@ def start(request):
         return failure("slow_down", 429)
     try:
         data = body(request)
+        platform = data.get("platform", "")
+        if not isinstance(platform, str) or (platform and platform not in dict(PLATFORMS)):
+            raise ValueError
         token_hash, csr_hash, hostname, login = (data[k] for k in ("token_hash", "csr_hash", "hostname", "login"))
         if not all(isinstance(v, str) for v in (token_hash, csr_hash, hostname, login)):
             raise ValueError
@@ -86,7 +89,7 @@ def start(request):
             try:
                 with transaction.atomic():
                     obj = PairRequest.objects.create(token_hash=token_hash, csr_hash=csr_hash,
-                        hostname=hostname, login=login, code=f"{secrets.randbelow(1000000):06d}",
+                        hostname=hostname, login=login, platform=platform, code=f"{secrets.randbelow(1000000):06d}",
                         expires_at=now + LIFETIME)
                 break
             except IntegrityError:
@@ -97,7 +100,7 @@ def start(request):
             return failure("try_again", 503)
     if obj.expires_at <= now or obj.rejected:
         return failure("expired", 410)
-    if (obj.csr_hash, obj.hostname, obj.login) != (csr_hash, hostname, login):
+    if (obj.csr_hash, obj.hostname, obj.login, obj.platform) != (csr_hash, hostname, login, platform):
         return failure("invalid_request", 400)
     return JsonResponse({"id": str(obj.public_id), "code": obj.code,
                          "expires_in": max(0, int((obj.expires_at-now).total_seconds())), "interval": 5})
@@ -236,11 +239,22 @@ def approve(request, public_id):
             try:
                 child = get_object_or_404(children.select_for_update(of=("self",)), pk=int(request.POST.get("child", "")))
                 device_pk = request.POST.get("device", "")
+                platform = obj.platform or request.POST.get("platform", "")
+                if platform and platform not in dict(PLATFORMS):
+                    raise ValueError
                 if device_pk:
                     device = get_object_or_404(Device.objects.select_for_update().filter(
                         family=child.family, retired=False), pk=int(device_pk))
+                    if platform and device.platform and platform != device.platform:
+                        messages.error(request, _("This device uses a different operating system."))
+                        return redirect("pair_approve", public_id=public_id)
                 else:
-                    device = Device.objects.create(family=child.family, name=obj.hostname)
+                    name = request.POST.get("device_name", "").strip() or obj.hostname
+                    form = devices.DeviceNameForm({"name": name})
+                    if not form.is_valid():
+                        messages.error(request, _("Enter a device name of up to 100 characters."))
+                        return redirect("pair_approve", public_id=public_id)
+                    device = Device.objects.create(family=child.family, platform=platform, name=form.cleaned_data["name"])
             except (ValueError, TypeError):
                 messages.error(request, _("Invalid selection."))
                 return redirect("pair_approve", public_id=public_id)
@@ -248,6 +262,9 @@ def approve(request, public_id):
             if not created and (access.csr_hash or access.issued_at or access.revoked) and not access.revocation_confirmed:
                 messages.error(request, _("This device access is already in use. Revoke it first."))
                 return redirect("pair_approve", public_id=public_id)
+            if platform and not device.platform:
+                device.platform = platform
+                device.save(update_fields=["platform"])
             if access.revocation_confirmed:
                 access.credential = uuid.uuid4()
                 access.issued_at = None
@@ -275,4 +292,4 @@ def approve(request, public_id):
     except (ValueError, TypeError):
         pass
     return page(request, "portal/pair_approve.html", {"pair": obj, "children": children,
-                "devices": choices, "families": families.order_by("name"), "selected": selected})
+                "platforms": PLATFORMS, "devices": choices, "families": families.order_by("name"), "selected": selected})
