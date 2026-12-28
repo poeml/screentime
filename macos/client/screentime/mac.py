@@ -24,7 +24,7 @@ from .mqtt import BrokerSettings, MqttLink
 from .pair_signer import atomic_write
 from .usage_journal import UsageJournal
 
-VERSION = "0.1.8"
+VERSION = "0.1.9"
 log = logging.getLogger("zeitfarm")
 
 
@@ -142,6 +142,36 @@ def lock_screen(uid, sid, *, strict=False):
     raise RuntimeError("Lock NOT confirmed")
 
 
+class MacMeter(Meter):
+    """Retire a half-open connection, including its private QoS queue."""
+
+    stalled_since = None
+    next_reset = 0
+
+    def close(self):
+        unfinished = self.client is not None and not self.client.running
+        super().close()
+        if unfinished and self.journal.admissions():
+            # Only HELLO_ABANDON may retry after the session disappears.
+            self.on_resume()
+
+    def step(self):
+        super().step()
+        now = self.clock.boottime()
+        waiting = (self.access_id is not None or
+                   (self.client is not None and not self.client.running) or
+                   (self.client is None and (self.journal.pending() or self.journal.admissions())))
+        if not waiting or not self.link._ready:
+            self.stalled_since = None
+        elif self.stalled_since is None:
+            self.stalled_since = now
+        elif now - self.stalled_since >= 1.5 and now >= self.next_reset:
+            self.next_reset = now + 15
+            self.stalled_since = None
+            log.warning("No reply from Zeitfarm, replacing MQTT connection")
+            self.on_resume()
+
+
 async def serve(path):
     cfg = load_client(path)
     uid = pwd.getpwnam(cfg.user).pw_uid
@@ -158,6 +188,9 @@ async def serve(path):
     jobs = {}
 
     def schedule(key, fn, *args):
+        for name, job in list(jobs.items()):
+            if job.done():
+                del jobs[name]
         if key in jobs and not jobs[key].done():
             return
 
@@ -178,21 +211,42 @@ async def serve(path):
     def report_denial(title, body):
         notices.denied(meter.denial_reason)
 
-    meter = Meter(cfg, clock, link, not cfg.enforce, deny, notices.notify,
+    def reconnect():
+        if stop.is_set():
+            return
+        old = meter.link
+        fresh = MqttLink(old.settings)
+        meter.stalled_since = None
+        meter.link = fresh
+        if meter.client is not None:
+            meter.client.link = fresh
+        meter.access_id = None
+        meter.access_next_at = meter.access_until = 0.0
+        schedule(("retire", id(old)), old.stop)
+        start(fresh)
+
+    meter = MacMeter(cfg, clock, link, not cfg.enforce, deny, notices.notify,
                   urgent_notification=notices.urgent, journal=journal,
-                  denial_notification=report_denial)
+                  denial_notification=report_denial, preflight=True, on_resume=reconnect)
     menu = MenuProcess(uid)
 
-    def receive(topic, payload):
-        if not stop.is_set():
+    def receive(source, topic, payload):
+        if source is meter.link and not stop.is_set():
             try:
                 meter.receive(topic, payload)
             except (ValueError, KeyError):
                 log.exception("Invalid response")
 
-    link.subscribe(wire.topic_down(cfg.child, cfg.device),
-                   lambda t, p: loop.call_soon_threadsafe(receive, t, p))
-    link.start_persistent()
+    def subscribed(source):
+        if source is meter.link and not stop.is_set():
+            meter.subscription_ready()
+
+    def start(source):
+        source.subscribe(wire.topic_down(cfg.child, cfg.device),
+                         lambda t, p: loop.call_soon_threadsafe(receive, source, t, p))
+        source.start_persistent(on_ready=lambda: loop.call_soon_threadsafe(subscribed, source))
+
+    start(link)
     receipt = path.with_name("running.json")
     try:
         state = {"pid": os.getpid(), "boot": journal.boot_id, "enforce": cfg.enforce,
@@ -200,9 +254,11 @@ async def serve(path):
         ready = False
         while not stop.is_set():
             sid = await asyncio.to_thread(console, uid)
+            if sid and sid != meter.session:
+                meter.last_denial_notice = None
             meter.observe(True, SimpleNamespace(id=sid) if sid else None)
             meter.step()
-            menu.tick(meter, link._ready)  # MQTT subscription acknowledged
+            menu.tick(meter, meter.link._ready)  # MQTT subscription acknowledged
             if not ready and not stop.is_set():
                 atomic_write(receipt, json.dumps(state).encode())
                 setup_status.publish(cfg.user, uid, cfg.enforce, state)
@@ -226,6 +282,6 @@ async def serve(path):
             journal.finalize(meter.return_client)
         meter._flush_usage(force=True)
         meter._flush_admissions(force=True)
-        await asyncio.to_thread(link.stop)
+        await asyncio.to_thread(meter.link.stop)
         journal.close()
         await asyncio.gather(*jobs.values())

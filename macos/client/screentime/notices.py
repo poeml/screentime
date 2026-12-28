@@ -65,6 +65,9 @@ def reason_text(reason):
     if reason in (wire.PENDING, "waiting for usage settlement", "replacement grant not confirmed"):
         return ("Dein Zeitkonto wird aktualisiert. Versuch es gleich noch einmal.",
                 "Your time account is being updated. Try again shortly.")
+    if reason in ("authorisation unavailable", "no answer to the first hello in 30s"):
+        return ("Zeitfarm erhält keine Antwort. Prüfe das WLAN und versuche es erneut.",
+                "No reply from Zeitfarm. Check Wi-Fi and try again.")
     return ("Zeitfarm kann gerade keine weitere Zeit bestätigen.",
             "Zeitfarm cannot confirm more time right now.")
 

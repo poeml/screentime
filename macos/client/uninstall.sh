@@ -30,7 +30,7 @@ fi
 [ -f "$base/zf.py" ] && [ ! -L "$base/zf.py" ] || die "Installationskennung fehlt."
 case "$(head -n 1 "$base/zf.py")" in
   '#!/Library/Zeitfarm/venv/bin/python3 -I') py="$base/venv/bin/python3"; version=0.1 ;;
-  '#!/Library/Zeitfarm/python/bin/python3.13 -I') py="$base/python/bin/python3.13"; version="0.1.1–0.1.8" ;;
+  '#!/Library/Zeitfarm/python/bin/python3.13 -I') py="$base/python/bin/python3.13"; version="0.1.1–0.1.9" ;;
   *) die "Unbekannte Zeitfarm-Version." ;;
 esac
 [ -f "$base/screentime/mac.py" ] && [ -f "$base/screentime/pair_client.py" ] || die "Unvollständige Installation."

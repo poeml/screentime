@@ -6,7 +6,7 @@ export COPYFILE_DISABLE=1
 umask 077
 cd "$(dirname "$0")"
 kit=$(pwd -P)
-release=0.1.8
+release=0.1.9
 out="$kit/Zeitfarm-$release-universal.pkg"
 die() { echo "$*" >&2; exit 1; }
 [ "$(uname -s)" = Darwin ] || die "Das Paket wird auf einem Mac gebaut."
@@ -67,7 +67,7 @@ import sys
 sys.path[:0] = sys.argv[1:]
 import zf
 from screentime import mac, setup_bridge
-if mac.VERSION != "0.1.8" or setup_bridge.VERSION != mac.VERSION:
+if mac.VERSION != "0.1.9" or setup_bridge.VERSION != mac.VERSION:
     raise SystemExit("Uneinheitliche Versionsangaben")
 PYTEST
   mkdir payload
