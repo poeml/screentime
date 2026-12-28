@@ -68,7 +68,7 @@ class Package(unittest.TestCase):
         pkg.make_parent(base, self.icon)
         info = pkg.parent_info("0.1.6" if version == "0.1.7" else version)
         (base / pkg.APP / "Contents/Info.plist").write_bytes(plistlib.dumps(info))
-        if version in ("0.1.7", "0.1.8", pkg.VERSION):
+        if version in ("0.1.7", "0.1.8", "0.1.9", pkg.VERSION):
             folder = base / pkg.NOTICES / "Contents"
             for name in ("Resources", "MacOS", "_CodeSignature"):
                 (folder / name).mkdir(parents=True)
@@ -126,6 +126,9 @@ class Package(unittest.TestCase):
 
     def test_upgrade_014(self):
         self.upgrade("0.1.4")
+
+    def test_upgrade_019(self):
+        self.upgrade("0.1.9")
 
     def test_upgrade_018(self):
         self.upgrade("0.1.8")
