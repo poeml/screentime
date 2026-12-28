@@ -24,7 +24,7 @@ from .mqtt import BrokerSettings, MqttLink
 from .pair_signer import atomic_write
 from .usage_journal import UsageJournal
 
-VERSION = "0.1.10"
+VERSION = "0.1.11"
 log = logging.getLogger("zeitfarm")
 
 
@@ -206,7 +206,8 @@ async def serve(path):
         if cfg.enforce:
             schedule("lock", lock_screen, uid, sid)
 
-    notices = Notices(uid)
+    menu = MenuProcess(uid)
+    notices = Notices(uid, menu.banner)
 
     def report_denial(title, body):
         notices.denied(meter.denial_reason)
@@ -228,7 +229,6 @@ async def serve(path):
     meter = MacMeter(cfg, clock, link, not cfg.enforce, deny, notices.notify,
                   urgent_notification=notices.urgent, journal=journal,
                   denial_notification=report_denial, preflight=True, on_resume=reconnect)
-    menu = MenuProcess(uid)
 
     def receive(source, topic, payload):
         if source is meter.link and not stop.is_set():

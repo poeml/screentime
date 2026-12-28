@@ -12,7 +12,7 @@ import socket
 import subprocess
 import time
 
-VERSION = "0.1.10"
+VERSION = "0.1.11"
 ACTIONS = ("list", "pair", "enforce", "dry-run", "stop")
 CHANGES = ("enforce", "dry-run", "stop")
 LOGIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,254}")

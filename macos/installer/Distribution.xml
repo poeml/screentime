@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <installer-gui-script minSpecVersion="2">
-  <title>Zeitfarm 0.1.10</title>
+  <title>Zeitfarm 0.1.11</title>
   <options customize="never" allow-external-scripts="false" hostArchitectures="x86_64,arm64"/>
   <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
   <welcome file="Willkommen.html" mime-type="text/html"/>
@@ -10,5 +10,5 @@
   <choice id="zeitfarm" title="Zeitfarm" visible="false" selected="true">
     <pkg-ref id="de.zeitfarm.offline.client"/>
   </choice>
-  <pkg-ref id="de.zeitfarm.offline.client" version="0.1.10" installKBytes="180000" onConclusion="None">Client.pkg</pkg-ref>
+  <pkg-ref id="de.zeitfarm.offline.client" version="0.1.11" installKBytes="180000" onConclusion="None">Client.pkg</pkg-ref>
 </installer-gui-script>

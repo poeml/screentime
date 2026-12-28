@@ -204,6 +204,33 @@ def control(action, user, uid):
     print(f"Aktiv: {user}, enforce={mode} (PID {pid}, Version {mac.VERSION})")
 
 
+def refresh_loaded(daemons):
+    """Update only registered Zeitfarm jobs under the normal per-user lock."""
+    errors = []
+    for plist in sorted(daemons.glob("de.zeitfarm.client.*.plist")):
+        try:
+            if plist.is_symlink() or not plist.stem.split(".")[-1].isdigit():
+                raise ValueError("Unexpected launch daemon")
+            uid = int(plist.stem.split(".")[-1])
+            if uid < 501 or plist.stem != label(uid):
+                raise ValueError("Unexpected account")
+            service = "system/" + label(uid)
+            if inspect_service(service) is None:
+                continue
+            user = pwd.getpwuid(uid).pw_name
+            with (PAIRS / f".control-{uid}.lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                if inspect_service(service) is None:
+                    continue
+                if plistlib.loads(plist.read_bytes()) != job(uid, user):
+                    raise ValueError("Unexpected job definition")
+                control("start", user, uid)
+        except Exception as exc:
+            errors.append(f"{plist.name}: {exc}")
+    if errors:
+        raise RuntimeError("Update installiert, Dienststatus prüfen: " + " / ".join(errors))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["pair", "probe", "test-lock", "run",

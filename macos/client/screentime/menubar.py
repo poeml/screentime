@@ -18,7 +18,7 @@ MAX_AGE = 4
 
 
 def snapshot(meter, online):
-    """Only numeric durations and fixed display states cross the privilege boundary."""
+    """Return durations and fixed states. The menu adds only allowlisted notice text."""
     c = meter.client
     status = "waiting"
     left = credit = None
@@ -60,6 +60,12 @@ class MenuProcess:
         self.retry = 0
         self.last = None
         self.sent_at = 0
+        self.notice = None
+        self.serial = 0
+
+    def banner(self, kind, texts):
+        self.serial += 1
+        self.notice = (time.monotonic(), [self.serial, kind, *texts])
 
     def close(self):
         if self.proc is not None and not self.proc.stdin.closed:
@@ -67,7 +73,7 @@ class MenuProcess:
                 self.proc.stdin.close()
             except OSError:
                 log.warning("Menu pipe already gone")
-        self.sid = self.last = None
+        self.sid = self.last = self.notice = None
 
     def tick(self, meter, online):
         # A display failure must never delay or interrupt the lease/lock loop.
@@ -85,7 +91,10 @@ class MenuProcess:
                 elif self.sid != meter.session or self.proc.stdin.closed:
                     self.close()
                     return
-            if meter.session is None or now < self.retry:
+            if meter.session is None:
+                self.notice = None
+                return
+            if now < self.retry:
                 return
             if self.proc is None:
                 if os.stat("/dev/console").st_uid != self.uid:
@@ -102,9 +111,14 @@ class MenuProcess:
                 os.set_blocking(self.proc.stdin.fileno(), False)
                 log.info("Menu started for uid=%s, launcher pid=%s", uid, self.proc.pid)
             data = snapshot(meter, online)
+            if self.last and self.last["online"] and not online:
+                self.banner("offline", ("Verbindung unterbrochen. Zeitfarm verbindet sich erneut.",
+                                        "Connection lost. Zeitfarm is reconnecting."))
+            if self.notice and now - self.notice[0] < 3:
+                data["notice"] = self.notice[1]
             if data == self.last and now - self.sent_at < 1:
                 return
-            line = (json.dumps(dict(data, at=time.time()), separators=(",", ":"))+"\n").encode()
+            line = (json.dumps(dict(data, at=time.time()), separators=(",", ":"), ensure_ascii=False)+"\n").encode()
             if len(line) > MAX_FRAME:
                 raise ValueError("Oversized menu frame")
             # Atomic and nonblocking, even if the child has been stopped.
