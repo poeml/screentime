@@ -15,7 +15,7 @@ import uuid
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import wire, setup_status
+from . import wire, setup_status, registry
 from .client_runtime import Meter
 from .config import load_client
 from .menubar import MenuProcess
@@ -24,7 +24,7 @@ from .mqtt import BrokerSettings, MqttLink
 from .pair_signer import atomic_write
 from .usage_journal import UsageJournal
 
-VERSION = "0.1.11"
+VERSION = "0.1.12"
 log = logging.getLogger("zeitfarm")
 
 
@@ -86,26 +86,52 @@ def identify(rows, uid):
     row = matches[0]
     if row.get("CGSSessionScreenIsLocked"):
         return None
-    return str(row.get("kCGSSessionIDKey", uid))
+    sid = row.get("kCGSSessionIDKey")
+    if type(sid) not in (int, str) or not str(sid).isdigit():
+        raise ValueError("Missing session ID")
+    return str(sid)
 
 
 def console(uid, *, strict=False):
     if os.stat("/dev/console").st_uid != uid:
         return None
     try:
-        raw = subprocess.check_output(["/usr/sbin/ioreg", "-n", "Root", "-d1", "-a"],
-                                      timeout=1)
-        sid = identify(console_rows(raw), uid)
+        try:
+            rows = registry.users()
+        except (AttributeError, OSError, ValueError, plistlib.InvalidFileException):
+            raw = subprocess.check_output(["/usr/sbin/ioreg", "-n", "Root", "-d1", "-a"],
+                                          timeout=1)
+            rows = console_rows(raw)
+        sid = identify(rows, uid)
     except Exception:
         if os.stat("/dev/console").st_uid != uid:
             return None
-        if strict:
-            raise
-        # Keep enforcing on the independently verified foreground UID.
-        # This can charge locked time on unsupported macOS versions.
-        log.exception("No lock state, assuming interactive console")
-        sid = str(uid)
+        raise
     return sid if os.stat("/dev/console").st_uid == uid else None
+
+
+class SessionProbe:
+    """Bound each wait and keep at most one registry query in flight."""
+    task = None
+    failed_at = None
+
+    async def read(self, uid):
+        if self.task is None:
+            self.task = asyncio.create_task(asyncio.to_thread(console, uid))
+        try:
+            sid = await asyncio.wait_for(asyncio.shield(self.task), .25)
+        except Exception as exc:
+            if self.failed_at is None:
+                self.failed_at = time.monotonic()
+                log.warning("Console state unavailable (%s)", type(exc).__name__)
+            if os.stat("/dev/console").st_uid != uid:
+                return True, None
+            return False, None
+        finally:
+            if self.task.done():
+                self.task = None
+        self.failed_at = None
+        return True, sid
 
 
 LOCK = """
@@ -126,9 +152,16 @@ def desktop(uid, *command):
                    check=True, timeout=4, stdin=subprocess.DEVNULL)
 
 
-def lock_screen(uid, sid, *, strict=False):
+def lock_screen(uid, sid, *, strict=False, valid=None):
     if console(uid, strict=strict) != sid:
         raise RuntimeError("Console changed before lock")
+    if valid is not None and not valid():
+        log.info("Discarding obsolete lock request")
+        return
+    lock_console(uid, strict=strict)
+
+
+def lock_console(uid, *, strict=False):
     command = [sys.executable, "-I", "-S", "-c", LOCK, str(uid)]
     if os.getuid() == uid and os.geteuid() == uid:
         subprocess.run(command, check=True, timeout=4, stdin=subprocess.DEVNULL)
@@ -204,7 +237,11 @@ async def serve(path):
     def deny(sid, reason):
         log.warning("Denied %s, enforce=%s", reason, cfg.enforce)
         if cfg.enforce:
-            schedule("lock", lock_screen, uid, sid)
+            def guarded_lock():
+                lock_screen(uid, sid, valid=lambda: (
+                    not stop.is_set() and meter.session == sid and
+                    meter.denied == sid and meter.denial_reason == reason))
+            schedule("lock", guarded_lock)
 
     menu = MenuProcess(uid)
     notices = Notices(uid, menu.banner)
@@ -252,11 +289,20 @@ async def serve(path):
         state = {"pid": os.getpid(), "boot": journal.boot_id, "enforce": cfg.enforce,
                  "version": VERSION}
         ready = False
+        probe = SessionProbe()
+        retry_lock = 0
         while not stop.is_set():
-            sid = await asyncio.to_thread(console, uid)
+            known, sid = await probe.read(uid)
+            if not known and time.monotonic() - probe.failed_at >= 3:
+                # Do not keep charging an unverifiable desktop. The lock helper
+                # independently checks foreground UID immediately before locking.
+                if cfg.enforce and time.monotonic() >= retry_lock:
+                    retry_lock = time.monotonic() + 5
+                    schedule("lock", lock_console, uid)
+                known, sid = True, None
             if sid and sid != meter.session:
                 meter.last_denial_notice = None
-            meter.observe(True, SimpleNamespace(id=sid) if sid else None)
+            meter.observe(known, SimpleNamespace(id=sid) if sid else None)
             meter.step()
             menu.tick(meter, meter.link._ready)  # MQTT subscription acknowledged
             if not ready and not stop.is_set():

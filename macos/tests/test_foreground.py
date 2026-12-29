@@ -121,3 +121,16 @@ class Foreground(unittest.TestCase):
         self.foreground()
         self.assertEqual(len(self.locks), 2)
         self.assertFalse(self.j.admissions())
+
+    def test_transient_unknown_does_not_close_grant(self):
+        self.foreground()
+        self.reply(wire.ACCESS_STATUS, possible=True)
+        self.reply(wire.LEASE, action=wire.GRANTED, lease="abc", remaining_s=60,
+                   granted_s=60, metered=True)
+        original = self.m.client
+        self.now += 1
+        self.m.observe(False, None)
+        self.m.step()
+        self.foreground()
+        self.assertIs(self.m.client, original)
+        self.assertFalse(self.resets or self.locks or self.j.pending())

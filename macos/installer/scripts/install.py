@@ -12,7 +12,7 @@ import subprocess
 import sys
 import tomllib
 
-VERSION = "0.1.11"
+VERSION = "0.1.12"
 APP = "Zeitfarm.app"
 NOTICES = "screentime/Zeitfarm Hinweise.app"
 LAUNCHER = (b"#!/bin/sh\nexec /Library/Zeitfarm/python/bin/python3.13 -ISB "
@@ -21,6 +21,7 @@ ICON = "87c90cfb808ea8372086d373b8b6d695530ebbf39bc59991f9927d76cc80abb6"
 # Fingerprint of the installed text files, excluding runtime, bundles, private
 # data and generated state. 0.1.7 kept the 0.1.6 parent application.
 LEGACY = {
+    "1a9c3ac520a052b8eda4275cb947fec016f19b3f967c8903648e0ff92a7023c6": "0.1.11",
     "4e2a7f304bfd35967bf9cfd7473f5f9d759beadfa3031e59c364c26f850d3720": "0.1.10",
     "1c9774e72b37f17999679a3e26503ea11e05ce647b9e44f64eff998da946bd6a": "0.1.9",
     "5f92bc67d7e2ba7de57be7c08869c5bb6c49c87635fda71ba983684454dcd1fb": "0.1.4",
@@ -128,7 +129,7 @@ def identify(base, current):
         check(not exists(base / APP), "Fremde Zeitfarm.app.")
     else:
         bundle(base, APP, version)
-    if version in ("0.1.7", "0.1.8", "0.1.9", "0.1.10", VERSION):
+    if version in ("0.1.7", "0.1.8", "0.1.9", "0.1.10", "0.1.11", VERSION):
         bundle(base, NOTICES, version)
     else:
         check(not exists(base / NOTICES), "Fremde Hinweis-App.")

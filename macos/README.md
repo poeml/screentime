@@ -1,4 +1,4 @@
-# Zeitfarm für macOS 0.1.11
+# Zeitfarm für macOS 0.1.12
 
 Ein Paket für Neuinstallation und Update auf Intel und Apple Silicon.
 Das experimentelle Paket setzt macOS 12 (Monterey) oder neuer voraus.
@@ -20,7 +20,7 @@ für beide Architekturen, kompiliert die Hinweis-App für beide Prozessoren
 und prüft das fertige Paket durch Entpacken. Eine vorhandene Ausgabedatei
 bleibt unangetastet. Der Bau installiert nichts.
 
-Nur `macos/Zeitfarm-0.1.11-universal.pkg` auf die Zielrechner kopieren.
+Nur `macos/Zeitfarm-0.1.12-universal.pkg` auf die Zielrechner kopieren.
 Dort ist kein separates Python erforderlich. Der Installer arbeitet offline.
 Die Hinweis-App ist ad hoc signiert. Das Paket selbst ist weder mit einer
 Developer ID signiert noch von Apple notarisiert. Nur aus vertrauenswürdiger
@@ -37,7 +37,7 @@ Quelle verwenden.
 ## Aktualisieren
 
 Kinder zuvor abmelden, den Mac zur Abrechnung online lassen und die Eltern-App schließen.
-Dasselbe Paket direkt über 0.1.4 bis 0.1.10 installieren.
+Dasselbe Paket direkt über 0.1.4 bis 0.1.11 installieren.
 Keine Deinstallation und keine neue Kopplung.
 Der Installer startet geladene Dienste bei einer abweichenden Version neu
 und prüft PID, Version und konfigurierten Modus. Ausgeschaltete Dienste bleiben aus.
@@ -50,7 +50,7 @@ Es erhält die private Laufzeit, die Startdateien, Kopplungen, Zertifikate,
 Schlüssel und die Abrechnung unter `/var/db/zeitfarm`. Unter 0.1.4 und 0.1.5 entsteht
 zusätzlich die lokale Statusanzeige für Administratoren. Bei einem Fehler
 während des Austauschs versucht der Installer, die bisherigen Dateien wiederherzustellen.
-Eine erneute Installation desselben 0.1.11-Pakets prüft den Bestand und repariert
+Eine erneute Installation desselben 0.1.12-Pakets prüft den Bestand und repariert
 einen fehlenden oder unlesbaren Zeitfarm-Verweis unter „Programme“.
 
 Bei abweichenden Programmdateien, fremden Verweisen oder verwaisten Daten
