@@ -63,10 +63,12 @@ class Package(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"runtime")
             path.chmod(0o755)
+        if version == "0.1.4":
+            return
         pkg.make_parent(base, self.icon)
         info = pkg.parent_info("0.1.6" if version == "0.1.7" else version)
         (base / pkg.APP / "Contents/Info.plist").write_bytes(plistlib.dumps(info))
-        if version in ("0.1.7", pkg.VERSION):
+        if version in ("0.1.7", "0.1.8", "0.1.9", "0.1.10", "0.1.11", "0.1.12", pkg.VERSION):
             folder = base / pkg.NOTICES / "Contents"
             for name in ("Resources", "MacOS", "_CodeSignature"):
                 (folder / name).mkdir(parents=True)
@@ -87,6 +89,8 @@ class Package(unittest.TestCase):
         (self.data / "usage").mkdir()
         (self.data / "usage/open.db").write_bytes(os.urandom(300))
         (self.jobs / "de.zeitfarm.client.501.plist").write_bytes(b"running")
+        if version == "0.1.4":
+            return
         if version != "0.1.5":
             pkg.make_status(self.base / "Status", self.data)
         self.link.symlink_to(self.base / pkg.APP)
@@ -119,6 +123,24 @@ class Package(unittest.TestCase):
         self.assertTrue(self.link.samefile(self.base / pkg.APP))
         state = self.base / "Status" / f"{os.getuid()}.json"
         self.assertIs(json.loads(state.read_bytes())["configured"], False)
+
+    def test_upgrade_014(self):
+        self.upgrade("0.1.4")
+
+    def test_upgrade_012(self):
+        self.upgrade("0.1.12")
+
+    def test_upgrade_011(self):
+        self.upgrade("0.1.11")
+
+    def test_upgrade_010(self):
+        self.upgrade("0.1.10")
+
+    def test_upgrade_019(self):
+        self.upgrade("0.1.9")
+
+    def test_upgrade_018(self):
+        self.upgrade("0.1.8")
 
     def test_upgrade_015(self):
         self.upgrade("0.1.5")

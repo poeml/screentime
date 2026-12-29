@@ -218,8 +218,17 @@ def run(demo):
         state = selected["state"]
         heading.setStringValue_(tr(*TITLES[state]))
         body.setStringValue_(tr(*EXPLANATIONS[state]))
+        running = selected.get("running_version")
+        stale = state == "unknown" and running and running != selected["service_version"]
+        if stale:
+            heading.setStringValue_(tr("Update installiert", "Update installed"))
+            body.setStringValue_(tr("Noch aktiv ist Version ", "Still running version ") + running +
+                                 tr(". Starte den Dienst neu, um den bisherigen Modus zu übernehmen.",
+                                    ". Restart the service to keep the configured mode."))
         for i, key in enumerate(allowed(state)):
             btn = action_buttons[key]
+            restart = stale and key == ("enforce" if selected["configured"] else "dry-run")
+            btn.setTitle_(tr("Dienst neu starten", "Restart service") if restart else tr(*LABELS[key]))
             btn.setFrame_(frame(27 + 184*i, 310, 184, 38))
             btn.setHidden_(False)
             btn.setEnabled_(not task)
@@ -249,6 +258,7 @@ def run(demo):
         lines = [r["user"] + " · UID " + str(r["uid"]), stamp,
                  tr("Assistent ", "Assistant ") + bridge.VERSION,
                  tr("Installierter Dienst ", "Installed service ") + r["service_version"],
+                 tr("Laufende Version ", "Running version ") + (r.get("running_version") or "—"),
                  "PID " + str(r["pid"] or "—"),
                  tr("Startdatei vorhanden", "Startup file present") + "   " + yn(r["startup"]),
                  tr("Bei launchd geladen", "Loaded by launchd") + "   " + yn(r["loaded"]),

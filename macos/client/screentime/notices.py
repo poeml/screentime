@@ -65,6 +65,9 @@ def reason_text(reason):
     if reason in (wire.PENDING, "waiting for usage settlement", "replacement grant not confirmed"):
         return ("Dein Zeitkonto wird aktualisiert. Versuch es gleich noch einmal.",
                 "Your time account is being updated. Try again shortly.")
+    if reason in ("authorisation unavailable", "no answer to the first hello in 30s"):
+        return ("Zeitfarm erhält keine Antwort. Prüfe das WLAN und versuche es erneut.",
+                "No reply from Zeitfarm. Check Wi-Fi and try again.")
     return ("Zeitfarm kann gerade keine weitere Zeit bestätigen.",
             "Zeitfarm cannot confirm more time right now.")
 
@@ -97,7 +100,8 @@ def send(uid, kind, texts, started):
 
 class Notices:
     """Bounded latest-state queue on the meter loop, with a separate worker."""
-    def __init__(self, uid):
+    def __init__(self, uid, banner=None):
+        self.banner = banner
         self.uid = uid
         self.pending = None
         self.worker = None
@@ -113,7 +117,15 @@ class Notices:
         try:
             texts = wording(body)
             if texts:
-                self.enqueue(kind, texts)
+                if self.banner:
+                    self.pending = None
+                    if kind == "warning" or "almost up" in body or "few seconds" in body:
+                        kind = "urgent"
+                    elif "downtime" in body or "Only " in body:
+                        kind = "warning"
+                    self.banner(kind, texts)
+                else:
+                    self.enqueue(kind, texts)
             else:
                 log.warning("Notice: unsupported message format")
         except Exception:
@@ -140,10 +152,12 @@ class Notices:
                 return
             # Let the normal macOS lock transition complete before posting.
             # A newer credit/resume event may supersede this in the meantime.
-            if self.pending[0] == "denied":
+            if self.pending and self.pending[0] == "denied":
                 await asyncio.sleep(.85)
                 if self.closed:
                     return
+            if self.pending is None:
+                return
             item, self.pending = self.pending, None
             try:
                 await asyncio.to_thread(send, self.uid, *item)

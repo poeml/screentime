@@ -42,7 +42,7 @@ from zoneinfo import ZoneInfo
 from typing import Any, Callable, Iterable
 
 USAGE_RETENTION = timedelta(days=30)
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 # Lease states.  A lease is ``open`` while its seconds are reserved, and
 # ``settled`` once the consumed amount has been booked.  There is no
@@ -202,6 +202,16 @@ MIGRATIONS: list[str] = [
         WHERE state='settled';
     CREATE TABLE usage_carry(child_id TEXT PRIMARY KEY REFERENCES children, seconds INTEGER NOT NULL);
     CREATE TABLE spent_requests(digest BLOB PRIMARY KEY) WITHOUT ROWID;
+    """,
+    # One row per installation. No child, session or time of day.
+    """
+    CREATE TABLE IF NOT EXISTS device_status (
+        device_id TEXT PRIMARY KEY REFERENCES devices ON DELETE CASCADE,
+        contact_day TEXT NOT NULL, client_version TEXT
+    );
+    CREATE TRIGGER IF NOT EXISTS forget_unpaired_device AFTER DELETE ON device_children
+    WHEN NOT EXISTS (SELECT 1 FROM device_children WHERE device_id=OLD.device_id)
+    BEGIN DELETE FROM device_status WHERE device_id=OLD.device_id; END;
     """
 ]
 
@@ -486,6 +496,20 @@ class Store:
             body,
         )
 
+    def record_contact(self, child, device, version, now):
+        import re
+        # The day follows the default family timezone. Never trust a client clock.
+        day = datetime.fromisoformat(now).astimezone(ZoneInfo("Europe/Berlin")).date()
+        if not isinstance(version, str) or not re.fullmatch(r"[0-9]{1,5}(?:[.][0-9]{1,5}){2}", version):
+            version = None
+        self._conn.execute("""
+            INSERT INTO device_status(device_id,contact_day,client_version)
+            SELECT device_id,?,? FROM device_children WHERE child_id=? AND device_id=?
+            ON CONFLICT(device_id) DO UPDATE SET
+                contact_day=excluded.contact_day, client_version=excluded.client_version
+            WHERE contact_day<>excluded.contact_day OR client_version IS NOT excluded.client_version
+        """, (day.isoformat(), version, child, device))
+
     def purge_usage(self, now: str) -> int:
         """Expire settled usage atomically. Keep manual parent transactions."""
         instant = datetime.fromisoformat(now)
@@ -495,6 +519,8 @@ class Store:
         db = self._conn
         self._begin()
         try:
+            db.execute("DELETE FROM device_status WHERE contact_day < ?",
+                       ((instant.astimezone(ZoneInfo("Europe/Berlin")).date() - timedelta(days=29)).isoformat(),))
             db.execute("CREATE TEMP TABLE expired(id TEXT PRIMARY KEY)")
             db.execute("""
                 INSERT INTO expired SELECT lease_id FROM leases

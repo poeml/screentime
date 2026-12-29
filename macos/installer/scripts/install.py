@@ -12,7 +12,7 @@ import subprocess
 import sys
 import tomllib
 
-VERSION = "0.1.8"
+VERSION = "0.8.0"
 APP = "Zeitfarm.app"
 NOTICES = "screentime/Zeitfarm Hinweise.app"
 LAUNCHER = (b"#!/bin/sh\nexec /Library/Zeitfarm/python/bin/python3.13 -ISB "
@@ -21,6 +21,12 @@ ICON = "87c90cfb808ea8372086d373b8b6d695530ebbf39bc59991f9927d76cc80abb6"
 # Fingerprint of the installed text files, excluding runtime, bundles, private
 # data and generated state. 0.1.7 kept the 0.1.6 parent application.
 LEGACY = {
+    "eb21d2f227c7e28c749b98fd2e9d70d93c3ee5a465a3a92ddb47a08939b9c559": "0.1.12",
+    "1a9c3ac520a052b8eda4275cb947fec016f19b3f967c8903648e0ff92a7023c6": "0.1.11",
+    "4e2a7f304bfd35967bf9cfd7473f5f9d759beadfa3031e59c364c26f850d3720": "0.1.10",
+    "1c9774e72b37f17999679a3e26503ea11e05ce647b9e44f64eff998da946bd6a": "0.1.9",
+    "5f92bc67d7e2ba7de57be7c08869c5bb6c49c87635fda71ba983684454dcd1fb": "0.1.4",
+    "9a236ea93151a9d4ef65efc71518bd0b17fc42d5652e496621e321a02acbaa62": "0.1.8",
     "2ff6e60f542e04fab8d3559708c76a4ca62c2b1db558155a3e5b0eadc29cd63d": "0.1.5",
     "af095a7f3a0e05c3383293c0cc45e53730febb56ab17cbe7ee99f21c209f6afa": "0.1.6",
     "60f1d386f3a7463e35d7549596792d476fb2cea1b43fccc533b61b93d1e75401": "0.1.7"
@@ -63,7 +69,7 @@ def parent_info(version):
     return dict(CFBundleExecutable="Zeitfarm", CFBundleName="Zeitfarm",
                 CFBundleDisplayName="Zeitfarm", CFBundleIdentifier="de.zeitfarm.setup",
                 CFBundlePackageType="APPL", CFBundleShortVersionString=version,
-                CFBundleVersion=version.replace(".", "").lstrip("0"),
+                CFBundleVersion="800" if version == VERSION else version.replace(".", "").lstrip("0"),
                 CFBundleIconFile="Zeitfarm.icns", NSHighResolutionCapable=True,
                 LSMinimumSystemVersion="14.0" if version == "0.1.5" else "12.0")
 
@@ -120,8 +126,11 @@ def identify(base, current):
     stamp = fingerprint(base)
     version = VERSION if stamp == current else LEGACY.get(stamp)
     check(version, "Unbekannte, geänderte oder unvollständige Installation. Kein Austausch.")
-    bundle(base, APP, version)
-    if version in ("0.1.7", VERSION):
+    if version == "0.1.4":
+        check(not exists(base / APP), "Fremde Zeitfarm.app.")
+    else:
+        bundle(base, APP, version)
+    if version in ("0.1.7", "0.1.8", "0.1.9", "0.1.10", "0.1.11", "0.1.12", VERSION):
         bundle(base, NOTICES, version)
     else:
         check(not exists(base / NOTICES), "Fremde Hinweis-App.")
@@ -267,8 +276,16 @@ def main():
     from screentime import mac, setup_bridge
     check(VERSION == mac.VERSION == setup_bridge.VERSION, "Versionskonflikt.")
     check(ssl.create_default_context().cert_store_stats()["x509_ca"], "Zertifikatsspeicher fehlt.")
+    updating = exists(Path("/Library/Zeitfarm"))
     install(stage, Path("/Library/Zeitfarm"), Path("/var/db/zeitfarm"),
             Path("/Applications/Zeitfarm.app"), Path("/Library/LaunchDaemons"))
+
+    if updating:
+        # Run the installed modules in a fresh interpreter after the file swaps.
+        subprocess.run(["/Library/Zeitfarm/python/bin/python3.13", "-ISB", "-c",
+                        "import sys; sys.path[:0]=['/Library/Zeitfarm','/Library/Zeitfarm/vendor']; "
+                        "import zf; zf.refresh_loaded(zf.Path('/Library/LaunchDaemons'))"],
+                       check=True)
 
 
 if __name__ == "__main__":

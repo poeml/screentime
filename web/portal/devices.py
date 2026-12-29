@@ -6,7 +6,9 @@ import logging
 import re
 import secrets
 import uuid
-from datetime import timedelta
+from datetime import date, timedelta
+from zoneinfo import ZoneInfo
+from screentime import __version__
 
 from django import forms
 from django.conf import settings
@@ -60,6 +62,22 @@ def scoped_access(user):
                                        child__family__in=own_families(user), child__retiring=False, child__retired=False)
 
 
+def _device_status(row, today):
+    """Last device report, never a presence indicator for an individual child."""
+    version = row.get("client_version")
+    day = row.get("contact_day")
+    try:
+        day = date.fromisoformat(day) if day else None
+    except (ValueError, TypeError):
+        day = None
+    if not isinstance(version, str) or not re.fullmatch(r"[0-9]{1,5}(?:[.][0-9]{1,5}){2}", version):
+        version = None
+    older = bool(version and tuple(map(int, version.split("."))) <
+                 tuple(map(int, __version__.split("."))))
+    return dict(version=version, older=older, day=day, today=day == today,
+                yesterday=day == today - timedelta(days=1))
+
+
 @never_cache
 @login_required
 @require_GET
@@ -87,13 +105,21 @@ def overview(request):
     # Keep visibility of manually configured v1 devices; don't duplicate managed ones.
     legacy = []
     active_pairs = set()
+    reports = {}
+    today = now.astimezone(ZoneInfo("Europe/Berlin")).date()
     for card in cards:
         if card["state"]:
             for device in card["state"]["devices"]:
+                status = _device_status(device, today)
+                reports[(card["child"].family_id, device.get("id"))] = status
+                device["report"] = status
                 if device.get("reserved"):
                     active_pairs.add((card["child"].pk, device.get("id")))
                 if device.get("id") not in registered_ids:
                     legacy.append({"child": card["child"], "device": device})
+    for group in families:
+        for device in group["devices"]:
+            device.report = reports.get((device.family_id, device.ledger_id))
     active_accesses = {access.pk for group in families for device in group["devices"]
                        for access in device.accesses.all()
                        if (access.child_id, device.ledger_id) in active_pairs}

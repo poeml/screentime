@@ -23,7 +23,9 @@ broker maps that certificate to the topic tree it may use.
 
 from __future__ import annotations
 
+import json
 import logging
+from . import __version__
 import os
 import ssl
 from dataclasses import dataclass, field
@@ -158,7 +160,7 @@ class _Connection:
 
     def _on_message(self, client, userdata, message):
         # Never execute retained administrative requests on subscription.
-        if getattr(message, "retain", False) and (message.topic.startswith("screentime/web/v1/request/") or message.topic.endswith("/down")):
+        if getattr(message, "retain", False) and (message.topic.startswith("screentime/web/v1/request/") or message.topic.endswith(("/down", "/up"))):
             return
         for topic, handler in self._handlers:
             if _matches(topic, message.topic):
@@ -289,6 +291,11 @@ class MqttLink(_Connection):
     def send(self, topic: str, payload: str) -> None:
         if self._client is None or not self._ready or not self._client.is_connected():
             raise OSError("broker subscription not ready")
+        # Only the running client knows which release is actually loaded.
+        if topic.endswith("/up"):
+            data = json.loads(payload)
+            data["client_version"] = __version__
+            payload = json.dumps(data, separators=(",", ":"), sort_keys=True)
         result = self._client.publish(topic, payload, qos=1, retain=False)
         if result.rc != 0:
             raise OSError(f"MQTT publish failed: {result.rc}")

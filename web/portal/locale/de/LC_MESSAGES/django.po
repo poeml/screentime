@@ -1060,3 +1060,21 @@ msgstr "≈ vorläufig"
 
 msgid "* unlimited time excluded"
 msgstr "* ohne unbegrenzte Nutzung"
+
+msgid "Last contact"
+msgstr "Letzter Kontakt"
+
+msgid "Unknown"
+msgstr "Unbekannt"
+
+msgid "Yesterday"
+msgstr "Gestern"
+
+msgid "Client version"
+msgstr "Clientversion"
+
+msgid "Older version"
+msgstr "Ältere Version"
+
+msgid "Last contact is the latest message from the device. It does not show who is online."
+msgstr "Der letzte Kontakt ist die jüngste Meldung des Geräts. Er zeigt nicht, wer gerade online ist."

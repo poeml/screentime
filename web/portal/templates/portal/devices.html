@@ -16,6 +16,7 @@
 <a class="action-link" href="?view=device"{% if not by_child %} aria-current="page"{% endif %}>{% if not by_child %}✓ {% endif %}{% trans "By device" %}</a>
 <a class="action-link" href="?view=child"{% if by_child %} aria-current="page"{% endif %}>{% if by_child %}✓ {% endif %}{% trans "By child" %}</a>
 </div>
+<p class="muted">{% trans "Last contact is the latest message from the device. It does not show who is online." %}</p>
 {% for group in families %}
 <section class="panel family-settings device-settings">
 {% if families|length > 1 %}<h2>{{ group.family.name }}</h2>{% endif %}
@@ -31,6 +32,7 @@
 {% for device in group.devices %}
 <div class="child-setting" id="device-{{ device.pk }}">
 <h3>{{ device.name }} · {{ device.get_platform_display|default:_("OS unknown") }}</h3>
+{% include "portal/device_status.html" with report=device.report %}
 <details><summary>{% trans "Rename device" %}</summary>
 <form method="post" action="{% url 'rename_device' device.pk %}">{% csrf_token %}
 <label>{% trans "Device name" %}<input name="name" value="{{ device.name }}" maxlength="100" required></label>
@@ -63,6 +65,6 @@
 {% empty %}<p><a href="{% url 'families' %}">{% trans "Create family" %}</a></p>{% endfor %}
 {% if legacy %}
 <section class="panel"><h2>{% trans "Previously configured devices" %}</h2>
-{% for row in legacy %}<div class="item"><div>{{ row.device.name }}<small>{{ row.child.name }} · {% if row.device.reserved %}{% trans "Open time reservation" %}{% else %}{% trans "No active reservation" %}{% endif %}</small></div></div>{% endfor %}
+{% for row in legacy %}<div class="item"><div>{{ row.device.name }}{% include "portal/device_status.html" with report=row.device.report %}<small>{{ row.child.name }} · {% if row.device.reserved %}{% trans "Open time reservation" %}{% else %}{% trans "No active reservation" %}{% endif %}</small></div></div>{% endfor %}
 </section>{% endif %}
 {% endblock %}

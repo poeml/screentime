@@ -6,12 +6,13 @@ export COPYFILE_DISABLE=1
 umask 077
 cd "$(dirname "$0")"
 kit=$(pwd -P)
-release=0.1.8
+release=$(sed -n 's/^VERSION = "\([0-9.]*\)"$/\1/p' client/screentime/mac.py)
+case "$release" in ''|*[!0-9.]*) echo "Ungültige Version" >&2; exit 1 ;; esac
 out="$kit/Zeitfarm-$release-universal.pkg"
 die() { echo "$*" >&2; exit 1; }
 [ "$(uname -s)" = Darwin ] || die "Das Paket wird auf einem Mac gebaut."
 [ "$(id -u)" != 0 ] || die "Ohne sudo aus dem eigenen Benutzerkonto starten."
-for tool in pkgbuild productbuild pkgutil shasum unzip curl xcrun codesign lipo; do
+for tool in pkgbuild productbuild pkgutil shasum unzip curl xcrun codesign lipo tar; do
   command -v "$tool" >/dev/null || die "Für den Paketbau fehlt $tool."
 done
 [ ! -e "$out" ] && [ ! -L "$out" ] || die "Das fertige Paket ist bereits vorhanden. Es bleibt unverändert."
@@ -26,7 +27,7 @@ cp installer/scripts/preinstall installer/scripts/postinstall installer/scripts/
 chmod 755 "$work/scripts/preinstall" "$work/scripts/postinstall"
 cp installer/resources/*.html "$work/resources/"
 cp installer/Distribution.xml "$work/"
-app="$work/scripts/Zeitfarm Hinweise.app"
+app="$work/Zeitfarm Hinweise.app"
 bin="$app/Contents/MacOS/Hinweise"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp native/Zeitfarm.icns "$app/Contents/Resources/"
@@ -36,7 +37,11 @@ xcrun --sdk macosx clang -arch x86_64 -arch arm64 -mmacosx-version-min=12.0 \
     -framework Cocoa -framework UserNotifications -framework CoreServices -o "$bin"
 lipo "$bin" -verify_arch x86_64 arm64
 codesign --force --sign - --timestamp=none "$app"
-codesign --verify --strict --all-architectures "$app"
+codesign --verify --strict --all-architectures --verbose=4 "$app"
+# Keep pkgbuild and pkgutil from interpreting a signed bundle as script files.
+# Only the pre-verified, opaque archive travels in the Scripts container.
+(cd "$work" && tar -cf scripts/Hinweise.tar --format ustar "Zeitfarm Hinweise.app")
+cp installer/scripts/unpack-notices.sh "$work/scripts/"
 echo "2/4  Bereite Python, MQTT und AppKit für Intel und Apple Silicon vor …"
 (
   cd "$work/scripts"
@@ -62,12 +67,19 @@ sys.path[:0] = sys.argv[1:]
 import paho.mqtt.client, AppKit, Foundation, objc
 print("Lokale Laufzeit und Bibliotheken geladen.")
 PY
-  "$temp/python/bin/python3.13" -ISB - "$PWD/Client" "$temp/vendor" <<'PYTEST'
+  "$temp/python/bin/python3.13" -ISB - "$PWD/Client" "$temp/vendor" "$release" <<'PYTEST'
 import sys
-sys.path[:0] = sys.argv[1:]
+sys.path[:0] = sys.argv[1:3]
 import zf
-from screentime import mac, setup_bridge
-if mac.VERSION != "0.1.8" or setup_bridge.VERSION != mac.VERSION:
+import pathlib, plistlib, runpy, xml.etree.ElementTree as ET
+root = pathlib.Path.cwd()
+version = sys.argv[3]
+if (runpy.run_path("install.py")["VERSION"] != version
+        or plistlib.loads((root.parent / "Zeitfarm Hinweise.app/Contents/Info.plist").read_bytes())["CFBundleShortVersionString"] != version
+        or [e.get("version") for e in ET.parse("../Distribution.xml").iter("pkg-ref") if e.get("version")] != [version]):
+    raise SystemExit("Uneinheitliche Version in Installer oder Hinweis-App")
+from screentime import mac, setup_bridge, __version__
+if __version__ != mac.VERSION or mac.VERSION != sys.argv[3] or setup_bridge.VERSION != mac.VERSION:
     raise SystemExit("Uneinheitliche Versionsangaben")
 PYTEST
   mkdir payload
@@ -90,7 +102,10 @@ for f in preinstall postinstall; do
 done
 (cd "$work/scripts" && find . -type f -exec shasum -a 256 {} +) > "$work/files.sha256"
 (cd "$unpacked" && shasum -a 256 -c "$work/files.sha256" > "$work/verified") || die "Dateien nach dem Paketbau verändert."
-codesign --verify --strict --all-architectures "$unpacked/Zeitfarm Hinweise.app"
+cmp "$work/scripts/Hinweise.tar" "$unpacked/Hinweise.tar" || die "Hinweisarchiv verändert."
+mkdir "$work/restored"
+(cd "$unpacked" && /bin/sh ./unpack-notices.sh "$work/restored")
+diff -r "$app" "$work/restored/Zeitfarm Hinweise.app" || die "Hinweis-App verändert."
 # Publish only the validated artifact. Do not follow an existing destination.
 (set -C; cat "$work/Zeitfarm.pkg" > "$out")
 cmp "$work/Zeitfarm.pkg" "$out"

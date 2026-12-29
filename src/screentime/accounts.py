@@ -51,7 +51,8 @@ def snapshot(store, child_id, now, *, live=False, history_limit=10, history_offs
         pending = store.pending_adjustment(child_id) if live else None
         active = {lease.device_id for lease in leases if lease.remaining(now) > 0}
         devices = store._conn.execute(
-            "SELECT d.device_id, d.display_name FROM devices d "
+            "SELECT d.device_id, d.display_name, s.contact_day, s.client_version FROM devices d "
+            "LEFT JOIN device_status s ON s.device_id=d.device_id "
             "JOIN device_children dc ON dc.device_id = d.device_id "
             "WHERE dc.child_id = ? ORDER BY d.display_name", (child_id,)
         ).fetchall()
@@ -101,7 +102,9 @@ def snapshot(store, child_id, now, *, live=False, history_limit=10, history_offs
             "pending_action": (pending["action"] if pending else None),
             "has_open_leases": bool(leases),
             "has_provisional_usage": store.has_provisional_usage(child_id) if live else False,
-            "devices": [{"id": d["device_id"], "name": d["display_name"], "reserved": d["device_id"] in active}
+            "devices": [{"id": d["device_id"], "name": d["display_name"],
+                         **({"contact_day": d["contact_day"], "client_version": d["client_version"]}
+                            if d["contact_day"] else {}), "reserved": d["device_id"] in active}
                         for d in devices],
             **overview,
             "entries": history,

@@ -125,6 +125,7 @@ class Enrollment(unittest.TestCase):
 class Diagnostic(unittest.TestCase):
     def test_strict_probe_rejects_unreadable_session(self):
         with patch.object(mac.os, "stat", return_value=SimpleNamespace(st_uid=502)), \
+                patch.object(mac.registry, "users", side_effect=OSError), \
                 patch.object(mac.subprocess, "check_output", side_effect=OSError):
             with self.assertRaises(OSError):
                 mac.console(502, strict=True)
@@ -174,6 +175,7 @@ class ConsolePlistTests(unittest.TestCase):
     def query(self, root, *, fmt=plistlib.FMT_XML, strict=True):
         data = plistlib.dumps(root, fmt=fmt)
         with patch.object(mac.os, "stat", return_value=SimpleNamespace(st_uid=502)), \
+                patch.object(mac.registry, "users", side_effect=OSError), \
                 patch.object(mac.subprocess, "check_output", return_value=data):
             return mac.console(502, strict=strict)
 
@@ -214,7 +216,8 @@ class ConsolePlistTests(unittest.TestCase):
     def test_switch_while_reading(self):
         for data in (self.live, {}):
             with patch.object(mac.os, "stat", side_effect=[SimpleNamespace(st_uid=i) for i in (502,503)]), \
-                 patch.object(mac.subprocess, "check_output", return_value=plistlib.dumps(data)):
+                 patch.object(mac.registry, "users", side_effect=OSError), \
+                patch.object(mac.subprocess, "check_output", return_value=plistlib.dumps(data)):
                 self.assertIsNone(mac.console(502, strict=True))
 
     def test_quickcheck_uses_dictionary_before_and_after_lock(self):
@@ -227,6 +230,7 @@ class ConsolePlistTests(unittest.TestCase):
                 patch.object(quickcheck.platform, "machine",return_value="x86_64"), \
                 patch.object(mac, "Clock"), patch.object(mac, "read_boot_id"), \
                 patch.object(mac.os, "stat", return_value=SimpleNamespace(st_uid=502)), \
+                patch.object(mac.registry, "users", side_effect=OSError), \
                 patch.object(mac.subprocess, "check_output", side_effect=snapshots) as reads, \
                 patch.object(mac.subprocess, "run") as call, \
                 patch.object(mac.time, "sleep"), patch("builtins.input", return_value="ja"), \
@@ -235,3 +239,29 @@ class ConsolePlistTests(unittest.TestCase):
             self.assertEqual(reads.call_count,3)
             call.assert_called_once()
             self.assertEqual(call.call_args.args[0][-1], "502")
+
+
+class RegistryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_native_and_timeout_preserve_session(self):
+        row = dict(kCGSSessionUserIDKey=503, kCGSSessionOnConsoleKey=True,
+                   kCGSSessionIDKey=266)
+        probe = mac.SessionProbe()
+        with patch.object(mac, "os", SimpleNamespace(stat=lambda _: SimpleNamespace(st_uid=503))), \
+                patch.object(mac.registry, "users", side_effect=[[row], OSError(), [row]]), \
+                patch.object(mac.subprocess, "check_output",
+                             side_effect=mac.subprocess.TimeoutExpired("ioreg", 1)) as fallback:
+            self.assertEqual(await probe.read(503), (True, "266"))
+            self.assertEqual(await probe.read(503), (False, None))
+            self.assertEqual(await probe.read(503), (True, "266"))
+            fallback.assert_called_once()
+
+    def test_uid_is_not_a_session(self):
+        with self.assertRaises(ValueError):
+            mac.identify([dict(kCGSSessionUserIDKey=503, kCGSSessionOnConsoleKey=True)], 503)
+
+    def test_revoked_lock_request(self):
+        with patch.object(mac, "console", return_value="266"), patch.object(mac, "lock_console") as call:
+            mac.lock_screen(503, "266", valid=lambda: False)
+            call.assert_not_called()
+            mac.lock_screen(503, "266", valid=lambda: True)
+            call.assert_called_once()

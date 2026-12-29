@@ -1,0 +1,5 @@
+{% load i18n %}
+<div class="device-report">
+  <span>{% trans "Client version" %} <strong>{{ report.version|default:_("Unknown") }}</strong>{% if report.older %} · {% trans "Older version" %}{% endif %}</span>
+  <span>{% trans "Last contact" %} <strong>{% if report.today %}{% trans "Today" %}{% elif report.yesterday %}{% trans "Yesterday" %}{% elif report.day %}{{ report.day|date:"DATE_FORMAT" }}{% else %}{% trans "Unknown" %}{% endif %}</strong></span>
+</div>

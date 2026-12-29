@@ -15,7 +15,7 @@ import uuid
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import wire, setup_status
+from . import wire, setup_status, registry
 from .client_runtime import Meter
 from .config import load_client
 from .menubar import MenuProcess
@@ -24,7 +24,7 @@ from .mqtt import BrokerSettings, MqttLink
 from .pair_signer import atomic_write
 from .usage_journal import UsageJournal
 
-VERSION = "0.1.8"
+VERSION = "0.8.0"
 log = logging.getLogger("zeitfarm")
 
 
@@ -86,26 +86,52 @@ def identify(rows, uid):
     row = matches[0]
     if row.get("CGSSessionScreenIsLocked"):
         return None
-    return str(row.get("kCGSSessionIDKey", uid))
+    sid = row.get("kCGSSessionIDKey")
+    if type(sid) not in (int, str) or not str(sid).isdigit():
+        raise ValueError("Missing session ID")
+    return str(sid)
 
 
 def console(uid, *, strict=False):
     if os.stat("/dev/console").st_uid != uid:
         return None
     try:
-        raw = subprocess.check_output(["/usr/sbin/ioreg", "-n", "Root", "-d1", "-a"],
-                                      timeout=1)
-        sid = identify(console_rows(raw), uid)
+        try:
+            rows = registry.users()
+        except (AttributeError, OSError, ValueError, plistlib.InvalidFileException):
+            raw = subprocess.check_output(["/usr/sbin/ioreg", "-n", "Root", "-d1", "-a"],
+                                          timeout=1)
+            rows = console_rows(raw)
+        sid = identify(rows, uid)
     except Exception:
         if os.stat("/dev/console").st_uid != uid:
             return None
-        if strict:
-            raise
-        # Keep enforcing on the independently verified foreground UID.
-        # This can charge locked time on unsupported macOS versions.
-        log.exception("No lock state, assuming interactive console")
-        sid = str(uid)
+        raise
     return sid if os.stat("/dev/console").st_uid == uid else None
+
+
+class SessionProbe:
+    """Bound each wait and keep at most one registry query in flight."""
+    task = None
+    failed_at = None
+
+    async def read(self, uid):
+        if self.task is None:
+            self.task = asyncio.create_task(asyncio.to_thread(console, uid))
+        try:
+            sid = await asyncio.wait_for(asyncio.shield(self.task), .25)
+        except Exception as exc:
+            if self.failed_at is None:
+                self.failed_at = time.monotonic()
+                log.warning("Console state unavailable (%s)", type(exc).__name__)
+            if os.stat("/dev/console").st_uid != uid:
+                return True, None
+            return False, None
+        finally:
+            if self.task.done():
+                self.task = None
+        self.failed_at = None
+        return True, sid
 
 
 LOCK = """
@@ -126,9 +152,16 @@ def desktop(uid, *command):
                    check=True, timeout=4, stdin=subprocess.DEVNULL)
 
 
-def lock_screen(uid, sid, *, strict=False):
+def lock_screen(uid, sid, *, strict=False, valid=None):
     if console(uid, strict=strict) != sid:
         raise RuntimeError("Console changed before lock")
+    if valid is not None and not valid():
+        log.info("Discarding obsolete lock request")
+        return
+    lock_console(uid, strict=strict)
+
+
+def lock_console(uid, *, strict=False):
     command = [sys.executable, "-I", "-S", "-c", LOCK, str(uid)]
     if os.getuid() == uid and os.geteuid() == uid:
         subprocess.run(command, check=True, timeout=4, stdin=subprocess.DEVNULL)
@@ -140,6 +173,36 @@ def lock_screen(uid, sid, *, strict=False):
             log.info("Console locked or switched")
             return
     raise RuntimeError("Lock NOT confirmed")
+
+
+class MacMeter(Meter):
+    """Retire a half-open connection, including its private QoS queue."""
+
+    stalled_since = None
+    next_reset = 0
+
+    def close(self):
+        unfinished = self.client is not None and not self.client.running
+        super().close()
+        if unfinished and self.journal.admissions():
+            # Only HELLO_ABANDON may retry after the session disappears.
+            self.on_resume()
+
+    def step(self):
+        super().step()
+        now = self.clock.boottime()
+        waiting = (self.access_id is not None or
+                   (self.client is not None and not self.client.running) or
+                   (self.client is None and (self.journal.pending() or self.journal.admissions())))
+        if not waiting or not self.link._ready:
+            self.stalled_since = None
+        elif self.stalled_since is None:
+            self.stalled_since = now
+        elif now - self.stalled_since >= 1.5 and now >= self.next_reset:
+            self.next_reset = now + 15
+            self.stalled_since = None
+            log.warning("No reply from Zeitfarm, replacing MQTT connection")
+            self.on_resume()
 
 
 async def serve(path):
@@ -158,6 +221,9 @@ async def serve(path):
     jobs = {}
 
     def schedule(key, fn, *args):
+        for name, job in list(jobs.items()):
+            if job.done():
+                del jobs[name]
         if key in jobs and not jobs[key].done():
             return
 
@@ -171,38 +237,74 @@ async def serve(path):
     def deny(sid, reason):
         log.warning("Denied %s, enforce=%s", reason, cfg.enforce)
         if cfg.enforce:
-            schedule("lock", lock_screen, uid, sid)
+            def guarded_lock():
+                lock_screen(uid, sid, valid=lambda: (
+                    not stop.is_set() and meter.session == sid and
+                    meter.denied == sid and meter.denial_reason == reason))
+            schedule("lock", guarded_lock)
 
-    notices = Notices(uid)
+    menu = MenuProcess(uid)
+    notices = Notices(uid, menu.banner)
 
     def report_denial(title, body):
         notices.denied(meter.denial_reason)
 
-    meter = Meter(cfg, clock, link, not cfg.enforce, deny, notices.notify,
-                  urgent_notification=notices.urgent, journal=journal,
-                  denial_notification=report_denial)
-    menu = MenuProcess(uid)
+    def reconnect():
+        if stop.is_set():
+            return
+        old = meter.link
+        fresh = MqttLink(old.settings)
+        meter.stalled_since = None
+        meter.link = fresh
+        if meter.client is not None:
+            meter.client.link = fresh
+        meter.access_id = None
+        meter.access_next_at = meter.access_until = 0.0
+        schedule(("retire", id(old)), old.stop)
+        start(fresh)
 
-    def receive(topic, payload):
-        if not stop.is_set():
+    meter = MacMeter(cfg, clock, link, not cfg.enforce, deny, notices.notify,
+                  urgent_notification=notices.urgent, journal=journal,
+                  denial_notification=report_denial, preflight=True, on_resume=reconnect)
+
+    def receive(source, topic, payload):
+        if source is meter.link and not stop.is_set():
             try:
                 meter.receive(topic, payload)
             except (ValueError, KeyError):
                 log.exception("Invalid response")
 
-    link.subscribe(wire.topic_down(cfg.child, cfg.device),
-                   lambda t, p: loop.call_soon_threadsafe(receive, t, p))
-    link.start_persistent()
+    def subscribed(source):
+        if source is meter.link and not stop.is_set():
+            meter.subscription_ready()
+
+    def start(source):
+        source.subscribe(wire.topic_down(cfg.child, cfg.device),
+                         lambda t, p: loop.call_soon_threadsafe(receive, source, t, p))
+        source.start_persistent(on_ready=lambda: loop.call_soon_threadsafe(subscribed, source))
+
+    start(link)
     receipt = path.with_name("running.json")
     try:
         state = {"pid": os.getpid(), "boot": journal.boot_id, "enforce": cfg.enforce,
                  "version": VERSION}
         ready = False
+        probe = SessionProbe()
+        retry_lock = 0
         while not stop.is_set():
-            sid = await asyncio.to_thread(console, uid)
-            meter.observe(True, SimpleNamespace(id=sid) if sid else None)
+            known, sid = await probe.read(uid)
+            if not known and time.monotonic() - probe.failed_at >= 3:
+                # Do not keep charging an unverifiable desktop. The lock helper
+                # independently checks foreground UID immediately before locking.
+                if cfg.enforce and time.monotonic() >= retry_lock:
+                    retry_lock = time.monotonic() + 5
+                    schedule("lock", lock_console, uid)
+                known, sid = True, None
+            if sid and sid != meter.session:
+                meter.last_denial_notice = None
+            meter.observe(known, SimpleNamespace(id=sid) if sid else None)
             meter.step()
-            menu.tick(meter, link._ready)  # MQTT subscription acknowledged
+            menu.tick(meter, meter.link._ready)  # MQTT subscription acknowledged
             if not ready and not stop.is_set():
                 atomic_write(receipt, json.dumps(state).encode())
                 setup_status.publish(cfg.user, uid, cfg.enforce, state)
@@ -226,6 +328,6 @@ async def serve(path):
             journal.finalize(meter.return_client)
         meter._flush_usage(force=True)
         meter._flush_admissions(force=True)
-        await asyncio.to_thread(link.stop)
+        await asyncio.to_thread(meter.link.stop)
         journal.close()
         await asyncio.gather(*jobs.values())

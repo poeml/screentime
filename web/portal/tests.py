@@ -728,6 +728,20 @@ class DeviceEnrollmentTests(TestCase):
         self.other = ChildAccount.objects.create(family=self.other_family, name="Other", ledger_child_id="other")
         self.client.force_login(self.user)
 
+    def test_latest_device_report_in_both_views(self):
+        from unittest.mock import patch
+        from .models import Device, DeviceAccess
+        pc = Device.objects.create(family=self.family, name="Desktop", platform="linux")
+        DeviceAccess.objects.create(device=pc, child=self.child)
+        row = dict(id=pc.ledger_id, contact_day="2026-12-28", client_version="0.8.0")
+        with patch("portal.devices._cards", return_value=[
+                dict(child=self.child, state={"devices": [row]})]):
+            for view in ("child", "device"):
+                page = self.client.get(reverse("devices"), {"view": view})
+                self.assertContains(page, "0.8.0", count=1)
+                self.assertContains(page, "device-report")
+                self.assertIsNotNone(row["report"]["day"])
+
     def test_device_views_distinguish_installations_and_group_siblings(self):
         from .models import Device, DeviceAccess
         pc = Device.objects.create(family=self.family, name="Desktop", platform="linux")

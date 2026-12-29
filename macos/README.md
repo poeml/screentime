@@ -1,4 +1,4 @@
-# Zeitfarm für macOS 0.1.8
+# Zeitfarm für macOS 0.8.0
 
 Ein Paket für Neuinstallation und Update auf Intel und Apple Silicon.
 Das experimentelle Paket setzt macOS 12 (Monterey) oder neuer voraus.
@@ -20,7 +20,7 @@ für beide Architekturen, kompiliert die Hinweis-App für beide Prozessoren
 und prüft das fertige Paket durch Entpacken. Eine vorhandene Ausgabedatei
 bleibt unangetastet. Der Bau installiert nichts.
 
-Nur `macos/Zeitfarm-0.1.8-universal.pkg` auf die Zielrechner kopieren.
+Nur `macos/Zeitfarm-0.8.0-universal.pkg` auf die Zielrechner kopieren.
 Dort ist kein separates Python erforderlich. Der Installer arbeitet offline.
 Die Hinweis-App ist ad hoc signiert. Das Paket selbst ist weder mit einer
 Developer ID signiert noch von Apple notarisiert. Nur aus vertrauenswürdiger
@@ -37,18 +37,20 @@ Quelle verwenden.
 ## Aktualisieren
 
 Kinder zuvor abmelden, den Mac zur Abrechnung online lassen und die Eltern-App schließen.
-Dasselbe Paket direkt über 0.1.5, 0.1.6 (einschließlich r2) oder 0.1.7 installieren.
-Keine Deinstallation und keine neue Kopplung. Danach **den Mac einmal neu starten**.
-Bis zum Neustart können alte Prozesse noch laufen und die App kann den Betrieb
-als unbestätigt anzeigen. Im Elternkonto den Zustand je Kind kontrollieren.
+Dasselbe Paket direkt über 0.1.4 bis 0.1.12 installieren.
+Keine Deinstallation und keine neue Kopplung.
+Der Installer startet geladene Dienste bei einer abweichenden Version neu
+und prüft PID, Version und konfigurierten Modus. Ausgeschaltete Dienste bleiben aus.
+Wenn die Dateien bereits installiert sind, aber der Neustart fehlschlägt,
+meldet der Installer einen Fehler. In der Eltern-App den Dienststatus prüfen.
 Bei einer unklaren Anzeige „Mit Adminrechten prüfen“ verwenden.
 
 Das Paket erkennt die ausgelieferten Programmdateien an ihren Prüfsummen.
 Es erhält die private Laufzeit, die Startdateien, Kopplungen, Zertifikate,
-Schlüssel und die Abrechnung unter `/var/db/zeitfarm`. Unter 0.1.5 entsteht
+Schlüssel und die Abrechnung unter `/var/db/zeitfarm`. Unter 0.1.4 und 0.1.5 entsteht
 zusätzlich die lokale Statusanzeige für Administratoren. Bei einem Fehler
 während des Austauschs versucht der Installer, die bisherigen Dateien wiederherzustellen.
-Eine erneute Installation desselben 0.1.8-Pakets prüft den Bestand und repariert
+Eine erneute Installation desselben 0.8.0-Pakets prüft den Bestand und repariert
 einen fehlenden oder unlesbaren Zeitfarm-Verweis unter „Programme“.
 
 Bei abweichenden Programmdateien, fremden Verweisen oder verwaisten Daten
@@ -59,9 +61,11 @@ Server mit Unterstützung für `HELLO_ABANDON` empfohlen.
 
 ## Mitteilungen im Kinderkonto
 
-In der Menüleiste „Testmitteilung“ aufrufen. macOS muss „Zeitfarm Hinweise“
-Mitteilungen erlauben. Für den Sperrbildschirm auch die Anzeige bei gesperrtem
-Bildschirm und bei Bedarf Vorschauen aktivieren. Fokus-Einstellungen können
+„Testmitteilung“ zeigt ein eigenes Banner für acht Sekunden ohne Fokuswechsel.
+Es braucht keine Mitteilungsberechtigung. Vollbildspiele separat prüfen.
+„macOS-Mitteilung testen“ prüft den gesonderten Weg für Sperrhinweise.
+Dafür muss macOS Mitteilungen für „Zeitfarm Hinweise“ erlauben.
+Bei Bedarf Vorschauen auf dem Sperrbildschirm aktivieren. Fokus-Einstellungen können
 die Anzeige unterdrücken. Es handelt sich um einzelne Systemmitteilungen.
 Eine permanente Restzeitanzeige auf dem Sperrbildschirm gibt es nicht.
 
@@ -85,3 +89,21 @@ simulieren die App-Signatur. Sie ersetzen keinen Test am Bildschirm.
 `stage.sh` übernimmt die gemeinsamen Module direkt aus `src/screentime`.
 Für eine neue Version die Liste erkannter Fingerabdrücke in
 `installer/scripts/install.py` um den letzten veröffentlichten Stand ergänzen.
+
+## Benutzerwechsel unter Sequoia prüfen
+
+Das Kinderkonto muss für den Test angemeldet bleiben. Vor dem Update dagegen
+alle Kinder abmelden und danach den Dienststatus prüfen.
+
+1. Guthaben und Uhrzeit festhalten. Vom Kind ins Elternkonto wechseln.
+   Nach der Abrechnung darf im Hintergrund keine weitere Zeit ablaufen.
+2. 30 Minuten im Elternkonto arbeiten, ohne den Mac schlafen zu legen.
+   Auszeit einschalten und zurückwechseln. Sperrgrund und Uhrzeit prüfen.
+3. Im Elternkonto die Auszeit deaktivieren und zurückwechseln. Erst die
+   bestätigte Freigabe darf eine neue abrechenbare Sitzung starten.
+4. Bei einem zweiten Durchlauf im Elternkonto WLAN ausschalten und ins
+   Kinderkonto wechseln. Die Sperre muss auch ohne Netz greifen. Nach dem
+   Wiederverbinden erneut anmelden und den Verlauf vergleichen.
+5. Mitteilungen einschließlich Vorschau auf dem Sperrbildschirm im Kinderkonto
+   prüfen. macOS bestimmt die Sichtbarkeit. Der Dienst wartet nicht auf die
+   Zustellung einer Mitteilung, bevor er den Bildschirm sperrt.

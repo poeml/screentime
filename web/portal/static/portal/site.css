@@ -243,3 +243,5 @@ input:not([type=hidden]) { display: block; width: 100%; padding: .7rem; margin: 
   .day-stats div:first-child { grid-column:1 / -1; border-bottom:1px solid var(--line); padding-bottom:.6rem; }
   .day-stats div:first-child b { font-size:1.55rem; }
 }
+.device-report { display:flex; flex-wrap:wrap; gap:.3rem 1.4rem; margin:.4rem 0 .7rem; font-size:.86rem; color:var(--muted); }
+.device-report strong { color:var(--text); font-weight:600; font-variant-numeric:tabular-nums; }

@@ -258,3 +258,45 @@ class UnknownChildTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class DeviceReportTest(unittest.TestCase):
+    def test_running_version_sent_on_existing_packet(self):
+        from unittest.mock import Mock
+        from screentime import __version__
+        from screentime.mqtt import MqttLink
+        link = MqttLink(Mock())
+        link._ready = True
+        link._client = Mock()
+        link._client.publish.return_value.rc = 0
+        link.send(*up(id="check", type=wire.ACCESS_CHECK))
+        link._client.publish.assert_called_once()
+        topic, payload = link._client.publish.call_args.args
+        self.assertEqual(json.loads(payload)["client_version"], __version__)
+        server, store, _, _ = make_server()
+        self.addCleanup(store.close)
+        server.start()
+        server.on_message(topic, payload)
+        row = store._conn.execute("SELECT * FROM device_status").fetchone()
+        self.assertEqual(dict(row), dict(device_id="laptop", contact_day="2026-12-06",
+                                         client_version=__version__))
+
+    def test_contact_is_replaced_and_forgotten(self):
+        _, store, _, _ = make_server()
+        self.addCleanup(store.close)
+        db = store._conn
+        def reports():
+            return [tuple(row) for row in db.execute("SELECT * FROM device_status")]
+        now = "2026-12-06T23:10:00Z"
+        store.record_contact("unknown", "laptop", "0.8.0", now)
+        self.assertEqual(reports(), [])
+        for version in ("0.8.0", None, "invalid"):
+            store.record_contact("ada", "laptop", version, now)
+            self.assertEqual(reports(), [("laptop", "2026-12-07",
+                                         version if version == "0.8.0" else None)])
+        store.purge_usage("2027-01-05T12:00:00Z")
+        self.assertTrue(reports())
+        store.purge_usage("2027-01-06T12:00:00Z")
+        self.assertEqual(reports(), [])
+        store.record_contact("ada", "laptop", None, now)
+        db.execute("DELETE FROM device_children")
+        self.assertEqual(reports(), [])

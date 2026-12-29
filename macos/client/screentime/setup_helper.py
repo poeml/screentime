@@ -78,6 +78,7 @@ def describe(user, uid, configs, boot):
     loaded = registered is not None
     startup = plist.exists()
     configured = actual = None
+    item = {}
     if configs is None:
         item = setup_status.read(user, uid)
         paired = item is not None
@@ -89,6 +90,10 @@ def describe(user, uid, configs, boot):
         path, cfg = configs[user]
         configured = cfg.enforce
         actual = zf.confirmed_mode(path, registered, boot)
+        try:
+            item = json.loads(path.with_name("running.json").read_bytes())
+        except (OSError, ValueError):
+            item = {}
     else:
         paired = False
     if (plist.is_symlink() or
@@ -103,7 +108,12 @@ def describe(user, uid, configs, boot):
         state = "unknown"
     else:
         state = "on" if actual else "test"
-    return dict(user=user, uid=uid, state=state, loaded=loaded, startup=startup,
+    pid = zf.process_id(registered)
+    running = (item.get("version") if isinstance(item, dict) and pid and
+               item.get("pid") == pid and item.get("boot") == boot else None)
+    if not isinstance(running, str) or not zf.re.fullmatch(r"[0-9]{1,5}(?:[.][0-9]{1,5}){2}", running):
+        running = None
+    return dict(user=user, uid=uid, running_version=running, state=state, loaded=loaded, startup=startup,
                 configured=configured, active=actual, pid=zf.process_id(registered),
                 service_version=mac.VERSION)
 

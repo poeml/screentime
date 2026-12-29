@@ -52,7 +52,9 @@ class Meter:
     """Transport-independent session lifecycle; unknown is not logged out."""
     def __init__(self, config, clock, link, dry_run, lock, notification,
                  urgent_notification=None, journal=None, denial_notification=None,
-                 translations=None, *, on_resume=None):
+                 translations=None, *, on_resume=None, preflight=False):
+        self.preflight = preflight and not dry_run
+        self.recheck_until = self.next_recheck = 0.0
         self.translations = translations or NullTranslations()
         self.config = config
         self.clock = clock
@@ -178,7 +180,18 @@ class Meter:
                 log.info("session %s no longer chargeable (locked, inactive or ended)", self.session)
             self.close()
             self.session = sid
+            if self.preflight and self.denial_reason is None:
+                # A check from another foreground interval cannot admit this one.
+                self.access_id = None
+                self.access_until = self.access_next_at = 0.0
+            self.recheck_until = 0.0
             if sid is not None and self.denial_reason is not None:
+                now = self.clock.boottime()
+                if self.preflight and now >= self.next_recheck and now >= self.access_until:
+                    # Allow one round trip before repeating a cached denial.
+                    # Switching rapidly cannot continuously extend the window.
+                    self.recheck_until = now + 1
+                    self.next_recheck = now + 30
                 # A child actively trying to resume must not wait for the
                 # slower background check. This does not authorise a lease.
                 self.access_next_at = 0.0
@@ -222,12 +235,13 @@ class Meter:
 
     def _access_status(self, message):
         now = self.clock.boottime()
-        if (self.dry_run or self.denial_reason is None or self.access_id is None or
+        if (self.dry_run or (self.denial_reason is None and not self.preflight) or self.access_id is None or
                 message["id"] != self.access_id or
                 now - self.access_sent_at > ACCESS_POLL_SECONDS or
                 type(message.get("possible")) is not bool):
             return
         self.access_id = None
+        self.recheck_until = 0.0
         if message["possible"]:
             self.access_until = now + ACCESS_VALID_SECONDS
             self.retry_at = 0.0
@@ -284,9 +298,22 @@ class Meter:
                     (self.denied != self.session or now >= self.relock_at)):
                 self._deny(self.session, self.denial_reason or "authorisation unavailable")
             return
+        if (self.preflight and self.session is not None and self.client is None
+                and self.denial_reason is None):
+            # A read-only round trip must precede the first billable HELLO.
+            # Both operations share the existing entry deadline.
+            if self._entry_grace(now) <= 0:
+                self._deny(self.session, "authorisation unavailable")
+                return
+            if now >= self.access_until:
+                self._check_access(now)
+                return
+            self.access_until = 0.0
         if self.client is None and not self.dry_run and self.denial_reason is not None:
             self._check_access(now)
             if self.session is None:
+                return
+            if self.known and now < self.recheck_until and self.access_id is not None:
                 return
             if not self.known or now >= self.access_until:
                 if self.denied != self.session or now >= self.relock_at:

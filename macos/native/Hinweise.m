@@ -43,6 +43,10 @@ static void finish(int code) {
                 alert.informativeText = tr(
                     @"Erlaube in Systemeinstellungen → Mitteilungen → Zeitfarm Hinweise die Mitteilungen und aktiviere den Hinweisstil „Schreibtisch“.",
                     @"Allow notifications in System Settings → Notifications → Zeitfarm Hinweise and enable Desktop alerts.");
+            } else if (code == 18) {
+                alert.informativeText = tr(
+                    @"macOS hat den Test angenommen. Nach zwei Sekunden war er nicht in der Mitteilungszentrale aufgeführt.",
+                    @"macOS accepted the test. It was not listed in Notification Center after two seconds.");
             } else {
                 alert.informativeText = [NSString stringWithFormat:
                     tr(@"macOS konnte die Mitteilung nicht senden (Code %d).",
@@ -70,12 +74,40 @@ static void post(UNUserNotificationCenter *center, UNNotificationSettings *setti
         content.body = tr(@"Test erfolgreich. Mitteilungen auf dem Sperrbildschirm sind ausgeschaltet.",
                           @"Test successful. Notifications on the Lock Screen are disabled.");
     }
-    NSString *key = manual ? @"zeitfarm.test" : @"zeitfarm.status";
+    NSString *base = manual ? @"zeitfarm.test" : @"zeitfarm.status";
+    NSString *prefix = [base stringByAppendingString:@"."];
+    NSString *key = [prefix stringByAppendingString:[NSUUID UUID].UUIDString];
     UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:key
                                                                          content:content trigger:nil];
-    [center removeDeliveredNotificationsWithIdentifiers:@[key]];
-    [center addNotificationRequest:request withCompletionHandler:^(NSError *err) {
-        finish(err ? 12 : 0);
+    // Capture only predecessors. Never remove the identifier being posted.
+    [center getDeliveredNotificationsWithCompletionHandler:^(NSArray<UNNotification *> *prior) {
+        if (!fresh()) { finish(13); return; }
+        NSMutableArray<NSString *> *old = [NSMutableArray array];
+        for (UNNotification *note in prior) {
+            NSString *identifier = note.request.identifier;
+            if ([identifier isEqualToString:base] || [identifier hasPrefix:prefix])
+                [old addObject:identifier];
+        }
+        [[UNUserNotificationCenter currentNotificationCenter] addNotificationRequest:request withCompletionHandler:^(NSError *err) {
+            if (err) {
+                if (manual) fprintf(stderr, "Zeitfarm: %s\n", err.localizedDescription.UTF8String);
+                finish(12);
+                return;
+            }
+            if (old.count) [[UNUserNotificationCenter currentNotificationCenter] removeDeliveredNotificationsWithIdentifiers:old];
+            if (!manual) { finish(0); return; }
+            fprintf(stderr, "Zeitfarm: accepted %s\n", key.UTF8String);
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC),
+                           dispatch_get_main_queue(), ^{
+                [[UNUserNotificationCenter currentNotificationCenter] getDeliveredNotificationsWithCompletionHandler:^(NSArray<UNNotification *> *notes) {
+                    BOOL listed = NO;
+                    for (UNNotification *note in notes)
+                        if ([note.request.identifier isEqualToString:key]) listed = YES;
+                    fprintf(stderr, "Zeitfarm: listed after 2s = %s\n", listed ? "yes" : "no");
+                    finish(listed ? 0 : 18);
+                }];
+            });
+        }];
     }];
 }
 

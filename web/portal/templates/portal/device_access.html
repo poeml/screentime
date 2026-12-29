@@ -1,4 +1,5 @@
 {% load i18n %}<div class="device-access"><strong>{% if by_child %}<a href="?view=device#device-{{ device.pk }}">{{ device.name }} · {{ device.get_platform_display|default:_("OS unknown") }}</a>{% else %}{{ access.child.name }}{% endif %}</strong>
+{% if by_child %}{% include "portal/device_status.html" with report=device.report %}{% endif %}
 {% if access.revoked %}<small>{% if access.revocation_confirmed %}{% trans "Access revoked" %}{% else %}{% trans "Revocation not confirmed. Retry revocation." %}{% endif %}</small>
 {% elif access.pk in active_accesses %}<small>{% trans "Open time reservation" %}</small>
 {% elif access.issued_at %}<small>{% trans "Credential issued (connection not verified)" %}</small>

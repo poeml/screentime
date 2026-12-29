@@ -149,6 +149,11 @@ class Server:
                 log.warning("bad request from %s/%s: %s", child_id, device_id, exc)
                 return
             self._from_client(child_id, device_id, message)
+            try:
+                self.store.record_contact(child_id, device_id, message.get("client_version"),
+                                          self.clock.realtime())
+            except (sqlite3.Error, ValueError):
+                log.warning("Unable to refresh device status", exc_info=True)
             return message["type"]
         elif kind == "cmd" and device_id is None:
             try:
