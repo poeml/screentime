@@ -1,3 +1,15 @@
+screentime (0.8.0-1) unstable; urgency=medium
+
+  Back up the authority database before upgrading. An enabled server
+  restarts and migrates to schema 13. Older binaries cannot open the
+  upgraded database. Upgrade the authority and web app before clients.
+
+  Each paired installation now has one latest contact day and an optional
+  client version. The server clears these on final unpairing or after 30
+  calendar days. Older clients can continue without reporting a version.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Tue, 29 Dec 2026 12:00:00 +0100
+
 screentime (0.7.2-24) unstable; urgency=medium
 
   Upgrade the server/authority before installing the updated clients.

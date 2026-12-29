@@ -1,4 +1,4 @@
-screentime (0.8.0-1) UNRELEASED; urgency=medium
+screentime (0.8.0-1) unstable; urgency=medium
 
   * Show daily account totals and device usage without session times.
   * Report service version over MQTT and retain the latest device contact day.
