@@ -24,6 +24,7 @@ override_dh_auto_build:
 	msgfmt --check -o web/portal/locale/de/LC_MESSAGES/django.mo web/portal/locale/de/LC_MESSAGES/django.po
 
 override_dh_auto_install:
+	install -D -m 644 debian/logcheck/screentime debian/screentime/etc/logcheck/ignore.d.server/screentime
 	install -D -m 755 desktop/setup/zeitfarm-setup debian/screentime-setup/usr/bin/zeitfarm-setup
 	install -D -m 755 desktop/setup/zeitfarm-setup-helper debian/screentime-setup/usr/libexec/zeitfarm-setup-helper
 	install -D -m 644 desktop/setup/de.zeitfarm.setup.policy debian/screentime-setup/usr/share/polkit-1/actions/de.zeitfarm.setup.policy
