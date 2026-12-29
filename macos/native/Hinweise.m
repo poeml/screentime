@@ -88,18 +88,18 @@ static void post(UNUserNotificationCenter *center, UNNotificationSettings *setti
             if ([identifier isEqualToString:base] || [identifier hasPrefix:prefix])
                 [old addObject:identifier];
         }
-        [center addNotificationRequest:request withCompletionHandler:^(NSError *err) {
+        [[UNUserNotificationCenter currentNotificationCenter] addNotificationRequest:request withCompletionHandler:^(NSError *err) {
             if (err) {
                 if (manual) fprintf(stderr, "Zeitfarm: %s\n", err.localizedDescription.UTF8String);
                 finish(12);
                 return;
             }
-            if (old.count) [center removeDeliveredNotificationsWithIdentifiers:old];
+            if (old.count) [[UNUserNotificationCenter currentNotificationCenter] removeDeliveredNotificationsWithIdentifiers:old];
             if (!manual) { finish(0); return; }
             fprintf(stderr, "Zeitfarm: accepted %s\n", key.UTF8String);
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC),
                            dispatch_get_main_queue(), ^{
-                [center getDeliveredNotificationsWithCompletionHandler:^(NSArray<UNNotification *> *notes) {
+                [[UNUserNotificationCenter currentNotificationCenter] getDeliveredNotificationsWithCompletionHandler:^(NSArray<UNNotification *> *notes) {
                     BOOL listed = NO;
                     for (UNNotification *note in notes)
                         if ([note.request.identifier isEqualToString:key]) listed = YES;
