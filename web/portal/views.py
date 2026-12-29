@@ -2,7 +2,7 @@
 import logging
 import sqlite3
 import uuid
-from datetime import time
+from datetime import date, time
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -15,7 +15,7 @@ from django.views.decorators.http import require_GET, require_POST, require_http
 from screentime.store import StoreError
 from screentime.accounts import booking_minutes, MAX_BOOKING_MINUTES, HISTORY_PAGE_SIZE, MAX_HISTORY_OFFSET
 from . import ledger
-from .models import BookingActor, ChildAccount, ParentPreference
+from .models import Device, BookingActor, ChildAccount, ParentPreference
 
 log = logging.getLogger(__name__)
 GRANTS = (5, 15, 30)
@@ -180,15 +180,39 @@ def child_history(request, pk):
     from django.http import Http404
     try:
         page = int(request.GET.get("page", "1"))
+        age = int(request.GET.get("day", "0"))
+        if not 0 <= age < 30:
+            raise Http404
     except (ValueError, TypeError):
         raise Http404
     offset = (page - 1) * HISTORY_PAGE_SIZE
     if not 0 <= offset <= MAX_HISTORY_OFFSET:
         raise Http404
     card = _card(child, history_offset=offset)
+    summary = {}
+    days = (card["state"] or {}).get("days", [])
+    if days:
+        names = {d["id"]: d["name"] for d in card["state"]["devices"]}
+        for device in Device.objects.filter(family=child.family):
+            names[device.ledger_id] = device.name + (" · " + device.get_platform_display() if device.platform else "")
+        for i, day in enumerate(days):
+            day["age"] = i
+            day["date"] = date.fromisoformat(day["date"])
+        selected = days[age]
+        start = age // 7 * 7
+        week = days[start:start+7]
+        summary = dict(day=selected, week=week, week_total=sum(d["seconds"] for d in week),
+                       partial_week=any(d["free"] for d in week),
+                       pending_week=any(d["pending"] for d in week),
+                       peak=max(1, max(d["seconds"] for d in week)),
+                       older=start+7 if start+7 < len(days) else None,
+                       newer=max(0, start-7) if start else None,
+                       breakdown=sorted(((names.get(k, _("Unknown device")), v)
+                                         for k, v in selected["devices"].items()),
+                                        key=lambda item: -item[1]))
     has_more = bool(card["state"] and card["state"].get("history_has_more"))
     return render(request, "portal/dashboard.html", {
-        "cards": [card], "section": "history", "history_child": child,
+        **summary, "cards": [card], "section": "history", "history_child": child,
         "history_page": page, "history_page_size": HISTORY_PAGE_SIZE,
         "history_previous": page - 1 if page > 1 else None,
         "history_next": page + 1 if has_more and offset + HISTORY_PAGE_SIZE <= MAX_HISTORY_OFFSET else None,

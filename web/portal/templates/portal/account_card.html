@@ -14,7 +14,7 @@
       <span>{% if card.state.pending_action == "pause" %}{% trans "Suspension requested" %}{% elif card.state.blocked %}{% trans "Usage suspended" %}{% elif card.state.downtime_active %}{% trans "Downtime active" %}{% else %}{% trans "Usage allowed" %}{% endif %}</span>
     </div>
   </div>
-  <p class="usage-note" data-usage-note role="status" aria-live="polite"{% if not card.last_correction %} hidden{% endif %}>{% if card.last_correction %}{% blocktrans with amount=card.last_correction.seconds|duration when=card.last_correction.recorded_at|date:"DATETIME_FORMAT" %}Unused time restored: +{{ amount }} ({{ when }}){% endblocktrans %}{% endif %}</p>
+  <p class="usage-note" data-usage-note role="status" aria-live="polite"{% if not card.last_correction %} hidden{% endif %}>{% if card.last_correction %}{% blocktrans with amount=card.last_correction.seconds|duration when=card.last_correction.recorded_at|date:"DATE_FORMAT" %}Unused time restored: +{{ amount }} ({{ when }}){% endblocktrans %}{% endif %}</p>
   <form method="post" action="{% url 'adjust' card.child.pk %}" data-adjust data-batch>
     {% csrf_token %}<input type="hidden" name="operation" value="{{ card.operation }}">
     <div data-batch-steps hidden>

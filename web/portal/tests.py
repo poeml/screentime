@@ -27,6 +27,28 @@ class ParentDashboardTests(TestCase):
         self.child = ChildAccount.objects.create(family=f1, name="First child", ledger_child_id="one")
         self.other = ChildAccount.objects.create(family=f2, name="Other child", ledger_child_id="two")
 
+    def test_history_has_daily_totals_without_usage_times(self):
+        from unittest.mock import patch
+        self.client.force_login(self.parent)
+        with Store(str(self.path)) as db:
+            db.add_device("device", "desk", "Kitchen Mac")
+            db.authorise("pair", "desk", "one")
+            db.credit("credit", "one", 3600, "test", "2026-12-29T08:00:00Z")
+            db.grant_lease("grant", "lease", "one", "desk", "private", 600, 700,
+                           "2026-12-29T09:17:00Z", opened_boottime=100, metered=True)
+            db.final_usage("one", "desk", "lease", 420, "2026-12-29T09:24:00Z")
+        url = reverse("child_history", args=[self.child.pk])
+        with patch("screentime.accounts._timestamp", return_value="2026-12-29T10:00:00Z"):
+            response = self.client.get(url)
+            self.assertContains(response, "Kitchen Mac")
+            self.assertContains(response, "7 min")
+            self.assertContains(response, "53 min")
+            self.assertNotContains(response, "10:17")
+            self.assertNotContains(response, "10:24")
+            self.assertEqual(response.context["week_total"], 420)
+            self.assertEqual(self.client.get(url, {"day": 30}).status_code, 404)
+            self.assertEqual(self.client.get(url, {"day": 7}).context["week_total"], 0)
+
     def test_daily_downtime_form_is_child_scoped_and_can_be_disabled(self):
         self.client.force_login(self.parent)
         def save(child, **fields):

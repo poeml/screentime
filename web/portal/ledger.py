@@ -33,11 +33,11 @@ def _call(method, child_id, **fields):
 def snapshot(child_id, *, history_offset=None):
     if settings.SCREENTIME_AUTHORITY == "mqtt":
         state = (_call("snapshot", child_id) if history_offset is None
-                 else _call("history_snapshot", child_id, offset=history_offset))
+                 else _call("history_snapshot", child_id, offset=history_offset, zone=settings.TIME_ZONE))
     else:
         with open_ledger() as store:
             options = {} if history_offset is None else {
-                "history_limit": accounts.HISTORY_PAGE_SIZE, "history_offset": history_offset}
+                "report_zone": settings.TIME_ZONE, "history_limit": accounts.HISTORY_PAGE_SIZE, "history_offset": history_offset}
             state = accounts.snapshot(store, child_id, sample().boottime, **options)
     for entry in state["entries"]:
         entry["recorded_at"] = datetime.fromisoformat(entry["recorded_at"])

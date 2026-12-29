@@ -41,11 +41,13 @@
 <h1 class="page-title">{% trans "Time account history" %}</h1>
 {% endif %}
 {% for card in cards %}
-<div class="panel">{% if not history_child %}<h2 class="history-child">{{ card.child.name }}</h2>{% endif %}
+{% if day %}{% include "portal/daily.html" %}<details class="panel"{% if history_page > 1 %} open{% endif %}><summary>{% trans "All bookings" %}</summary>{% endif %}
+<div class="panel">{% if not history_child %}<h2 class="history-child"><a href="{% url 'child_history' card.child.pk %}">{{ card.child.name }}</a></h2>{% if card.state %}<p>{% trans "Remaining now" %} <strong>{{ card.state.left_seconds|default:0|duration }}</strong></p>{% endif %}{% endif %}
 {% if card.state %}
 {% for entry in card.state.entries %}
+{% ifchanged entry.recorded_at|date:"Y-m-d" %}<h3 class="history-child">{{ entry.recorded_at|date:"l, j. F Y" }}</h3>{% endifchanged %}
 <div class="item"><span class="item-icon" aria-hidden="true">{% if entry.seconds > 0 %}↙{% elif entry.seconds < 0 %}↗{% else %}Ⅱ{% endif %}</span>
-<div class="entry-text">{% if not history_child %}{{ card.child.name }} · {% endif %}{{ entry.reason|booking_reason }}<small>{{ entry.recorded_at|date:"DATETIME_FORMAT" }}{% if entry.parent_name %} · {{ entry.parent_name }}{% endif %}</small></div>
+<div class="entry-text">{% if not history_child %}{{ card.child.name }} · {% endif %}{{ entry.reason|booking_reason }}<small>{% if entry.parent_name %}{{ entry.parent_name }} {% endif %}{% if entry.saldo != None %}{% trans "Balance" %} {{ entry.saldo|duration }}{% endif %}</small></div>
 {% if entry.seconds %}<strong class="{% if entry.seconds > 0 %}positive{% endif %}">{% if entry.seconds > 0 %}+{% else %}−{% endif %}{{ entry.seconds|duration }}</strong>{% endif %}</div>
 {% empty %}<p>{% trans "No bookings yet" %}</p>{% endfor %}
 {% if not history_child %}<p><a href="{% url 'child_history' card.child.pk %}">{% trans "Full history" %}</a></p>{% endif %}
@@ -54,11 +56,12 @@
 {% empty %}<p>{% trans "No child accounts assigned to you." %}</p>{% endfor %}
 {% if history_child %}
 <nav class="history-pagination" aria-label="{% trans 'History pages' %}">
-  {% if history_previous %}<a class="action-link" href="?page={{ history_previous|unlocalize }}">← {% trans "Newer entries" %}</a>{% endif %}
+  {% if history_previous %}<a class="action-link" href="?day={{ day.age|default:0 }}&amp;page={{ history_previous|unlocalize }}">← {% trans "Newer entries" %}</a>{% endif %}
   <span>{% blocktrans with page=history_page %}Page {{ page }}{% endblocktrans %}</span>
-  {% if history_next %}<a class="action-link" href="?page={{ history_next|unlocalize }}">{% trans "Older entries" %} →</a>{% endif %}
+  {% if history_next %}<a class="action-link" href="?day={{ day.age|default:0 }}&amp;page={{ history_next|unlocalize }}">{% trans "Older entries" %} →</a>{% endif %}
 </nav>
 <p class="muted">{% blocktrans with count=history_page_size %}{{ count }} entries per page. Open reservations are not yet bookings.{% endblocktrans %}</p>
+{% if day %}</details>{% endif %}
 <p><a href="{% url 'history' %}">{% trans "All children’s history" %}</a></p>
 {% else %}
 <p class="muted">{% trans "Last ten entries per child. Open reservations are not yet bookings." %}</p>

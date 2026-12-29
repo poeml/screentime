@@ -1000,3 +1000,63 @@ msgstr "Lokales Benutzerkonto"
 
 msgid "This device uses a different operating system."
 msgstr "Dieses Gerät verwendet ein anderes Betriebssystem."
+
+msgid "Today"
+msgstr "Heute"
+
+msgid "Screen time"
+msgstr "Bildschirmzeit"
+
+msgid "Credit added"
+msgstr "Gutschriften"
+
+msgid "Closing balance"
+msgstr "Endsaldo"
+
+msgid "Remaining now"
+msgstr "Restguthaben"
+
+msgid "Unlimited use is not included."
+msgstr "Unbegrenzte Nutzung ist nicht enthalten."
+
+msgid "Balance for this day"
+msgstr "So ergibt sich der Saldo"
+
+msgid "Opening balance"
+msgstr "Anfangssaldo"
+
+msgid "Manual deductions"
+msgstr "Manuelle Abzüge"
+
+msgid "Usage booked"
+msgstr "Abgerechnete Nutzung"
+
+msgid "Booked balance"
+msgstr "Gebuchter Saldo"
+
+msgid "Balance"
+msgstr "Saldo"
+
+msgid "All bookings"
+msgstr "Alle Buchungen"
+
+msgid "Earlier"
+msgstr "Früher"
+
+msgid "Later"
+msgstr "Später"
+
+msgid "Unknown device"
+msgstr "Unbekanntes Gerät"
+
+msgid "Open usage and late reports can make booked amounts differ from screen time."
+msgstr "Laufende Nutzung und verspätete Meldungen können Abweichungen zwischen Buchungen und Bildschirmzeit erklären."
+
+msgid "Time per device is added up. Daily totals are estimated from start and duration."
+msgstr "Gerätezeiten werden addiert. Die Tageszuordnung beruht auf Beginn und Dauer."
+
+msgid "≈ provisional"
+msgstr "≈ vorläufig"
+
+msgid "* unlimited time excluded"
+msgstr "* ohne unbegrenzte Nutzung"

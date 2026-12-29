@@ -33,7 +33,7 @@ def dispatch(store, now, raw):
     if method == "history_snapshot":
         return accounts.snapshot(store, child, now, live=True,
                                  history_limit=accounts.HISTORY_PAGE_SIZE,
-                                 history_offset=raw.get("offset"))
+                                 history_offset=raw.get("offset"), report_zone=raw.get("zone"))
     if method == "retire_child":
         return accounts.retire_child(store, child)
     if method == "ensure":

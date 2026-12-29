@@ -40,7 +40,7 @@ HISTORY_PAGE_SIZE = 20
 MAX_HISTORY_OFFSET = 1_000_000
 
 
-def snapshot(store, child_id, now, *, live=False, history_limit=10, history_offset=0):
+def snapshot(store, child_id, now, *, live=False, history_limit=10, history_offset=0, report_zone=None):
     if (type(history_limit) is not int or not 1 <= history_limit <= 100
             or type(history_offset) is not int or not 0 <= history_offset <= MAX_HISTORY_OFFSET):
         raise ValueError("Invalid history page")
@@ -72,6 +72,10 @@ def snapshot(store, child_id, now, *, live=False, history_limit=10, history_offs
             (child_id, child_id, history_limit + 1, history_offset)
         ).fetchall()
         history = [_event(row) for row in rows[:history_limit]]
+        overview = {}
+        if report_zone is not None:
+            from .history import report
+            overview["days"] = report(store, child_id, now, _timestamp(), report_zone, history)
         refill = store._conn.execute("SELECT target_seconds FROM daily_refill WHERE child_id=?", (child_id,)).fetchone()
         downtime = store.downtime_settings(child_id)
         def hhmm(minutes):
@@ -99,6 +103,7 @@ def snapshot(store, child_id, now, *, live=False, history_limit=10, history_offs
             "has_provisional_usage": store.has_provisional_usage(child_id) if live else False,
             "devices": [{"id": d["device_id"], "name": d["display_name"], "reserved": d["device_id"] in active}
                         for d in devices],
+            **overview,
             "entries": history,
             "history_has_more": len(rows) > history_limit,
         }

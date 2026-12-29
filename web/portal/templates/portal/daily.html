@@ -1,0 +1,28 @@
+{% load i18n time_display l10n %}
+<section class="panel daily">
+<div class="day-row"><strong>{{ day.date|date:"l, j. F" }}</strong>{% if day.age %}<a href="?day=0">{% trans "Today" %}</a>{% endif %}</div>
+<div class="day-stats">
+<div>{% trans "Screen time" %}<b>{% if day.pending %}≈ {% endif %}{% if day.free and not day.seconds %}—{% else %}{{ day.seconds|duration }}{% endif %}</b></div>
+<div>{% trans "Credit added" %}<b>{{ day.credits|duration }}</b></div>
+<div>{% if day.age %}{% trans "Closing balance" %}{% else %}{% trans "Remaining now" %}{% endif %}<b>{% if day.age %}{{ day.closing|duration }}{% else %}{{ card.state.left_seconds|duration }}{% endif %}</b></div>
+</div>
+{% for name, seconds in breakdown %}<div class="day-row"><span>{{ name }}</span><strong>{{ seconds|duration }}</strong></div>{% endfor %}
+{% if day.free or card.state.unlimited %}<p class="muted">{% trans "Unlimited use is not included." %}</p>{% endif %}
+<details><summary>{% trans "Balance for this day" %}</summary>
+<div class="day-row">{% trans "Opening balance" %}<strong>{{ day.opening|duration }}</strong></div>
+<div class="day-row">{% trans "Credit added" %}<strong>+{{ day.credits|duration }}</strong></div>
+{% if day.deductions %}<div class="day-row">{% trans "Manual deductions" %}<strong>−{{ day.deductions|duration }}</strong></div>{% endif %}
+{% if day.corrections %}<div class="day-row">{% trans "Unused time restored" %}<strong>+{{ day.corrections|duration }}</strong></div>{% endif %}
+<div class="day-row">{% trans "Usage booked" %}<strong>−{{ day.spent|duration }}</strong></div>
+<div class="day-row">{% trans "Booked balance" %}<strong>{{ day.closing|duration }}</strong></div>
+<p class="muted">{% trans "Open usage and late reports can make booked amounts differ from screen time." %}</p>
+</details>
+</section>
+<section class="panel daily">
+<div class="day-row"><strong>{% with earliest=week|last %}{{ earliest.date|date:"d.m." }}{% endwith %} – {{ week.0.date|date:"d.m." }}</strong><b>{% if pending_week %}≈ {% endif %}{% if partial_week and not week_total %}—{% else %}{{ week_total|duration }}{% endif %}{% if partial_week %}*{% endif %}</b></div>
+{% for d in week %}<a class="day-bar" href="?day={{ d.age|unlocalize }}"{% if d.age == day.age %} aria-current="date"{% endif %}>
+<span>{{ d.date|date:"D d.m." }}</span><progress aria-hidden="true" value="{{ d.seconds|unlocalize }}" max="{{ peak|unlocalize }}"></progress>
+<span>{% if d.pending %}≈ {% endif %}{% if d.free and not d.seconds %}—{% else %}{{ d.seconds|duration }}{% endif %}{% if d.free %}*{% endif %}</span></a>{% endfor %}
+<nav class="day-row"><span>{% if older != None %}<a href="?day={{ older }}">← {% trans "Earlier" %}</a>{% endif %}</span>{% if newer != None %}<a href="?day={{ newer }}">{% trans "Later" %} →</a>{% endif %}</nav>
+<small>{% trans "Time per device is added up. Daily totals are estimated from start and duration." %}{% if pending_week %} {% trans "≈ provisional" %}{% endif %}{% if partial_week %} {% trans "* unlimited time excluded" %}{% endif %}</small>
+</section>
