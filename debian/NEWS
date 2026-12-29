@@ -1,3 +1,16 @@
+screentime (0.8.1-1) unstable; urgency=medium
+
+  Back up the authority database before upgrading. An enabled authority
+  restarts and migrates to schema 14. Older versions cannot open it.
+  Close active sessions first. Existing grants retain the old accounting.
+  Upgrade the authority and web app together and refresh static assets.
+
+  For new manual pairings use allow --trusted-meter only with a protected
+  meter. HTTPS deployments enable HSTS for one hour on the entire host.
+  Set HSTS_SECONDS="0" before upgrade if the host also serves HTTP-only apps.
+
+ -- Dr. Peter Pöml <peter@poeml.de>  Tue, 29 Dec 2026 14:00:00 +0100
+
 screentime (0.8.0-1) unstable; urgency=medium
 
   Back up the authority database before upgrading. An enabled server

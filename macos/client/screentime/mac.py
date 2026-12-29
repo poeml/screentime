@@ -24,7 +24,7 @@ from .mqtt import BrokerSettings, MqttLink
 from .pair_signer import atomic_write
 from .usage_journal import UsageJournal
 
-VERSION = "0.8.0"
+VERSION = "0.8.1"
 log = logging.getLogger("zeitfarm")
 
 

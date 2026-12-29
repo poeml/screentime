@@ -1,9 +1,11 @@
 # Gemeinsame Client-Releases
 
-Der Teststand 0.8.0 umfasst Linux, macOS und den separat verteilten
-Windows-Quellbaum. Der Server aktualisiert beim Start das Kontenschema auf
-Version 13. Vor dem Test die Kontendatenbank sichern. Zuerst den Server,
-dann die Webanwendung und zuletzt die Clients aktualisieren.
+Der Debian-Stand 0.8.1-1 enthält die gemeinsame Zeitabrechnung pro Kind.
+Der Server migriert beim Start auf Schema 14. Vorher das Zeitkonto sichern
+und laufende Freigaben möglichst beenden. Zuerst Server und Webanwendung
+aktualisieren. Bestehende Clients mit Protokoll v1 bleiben kompatibel.
+Der macOS-Quellstand trägt ebenfalls 0.8.1. Die letzte gemeinsame
+Testversion einschließlich des separaten Windows-Quellbaums war 0.8.0.
 
 Der Client ergänzt bestehende MQTT-Anfragen um seine geladene Version.
 Der Server merkt sich je gekoppeltem Gerät die zuletzt gemeldete Version
