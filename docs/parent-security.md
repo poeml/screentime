@@ -18,9 +18,16 @@ counter regressions are refused; zero-counter synchronized credentials
 are allowed. Challenges expire after two minutes and are consumed once
 in the database, bound to the session, exact origin and purpose.
 CSRF applies to all browser POSTs; per-IP and global limits apply to
-passkey endpoints. Password fallback remains protected by Django's normal
-authentication; deploy independent password-login rate limiting at the
-reverse proxy for public operation.
+passkey endpoints. Password login and admin login share database counters. Each
+minute permits six submissions per IP and normalized username, and 30 per IP.
+Use a trusted REMOTE_ADDR and limit traffic at the reverse proxy too.
+Run purge_pair_requests regularly to remove old counters.
+
+With HTTPS enabled Django defaults to HSTS for one hour on the whole
+hostname. Configure HSTS_SECONDS as a string in settings.toml. Set "0"
+if Apache already manages HSTS or the hostname also serves HTTP-only
+applications. Increase after verifying all paths support HTTPS. No
+subdomains or preload are requested.
 
 New sign-ins have a 12-hour expiry, or 30 days by explicit opt-in (Django
 session expiry; not an idle-screen lock). The session epoch is checked

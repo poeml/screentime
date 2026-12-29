@@ -101,7 +101,7 @@ def respond(store, now, topic, payload, broker, on_adjust=None):
         result = {"v": 1, "ok": False, "error": "balance_changed"}
     except NotFound:
         result = {"v": 1, "ok": False, "error": "not_found"}
-    except (StoreError, ValueError, TypeError):
+    except (StoreError, ValueError, TypeError, RecursionError, OverflowError):
         log.warning("Rejected web command", exc_info=True)
         result = {"v": 1, "ok": False, "error": "refused"}
     except (sqlite3.Error, OSError):

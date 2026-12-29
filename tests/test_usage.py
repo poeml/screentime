@@ -25,7 +25,7 @@ class UsageTest(unittest.TestCase):
         self.addCleanup(self.store.close)
         self.store.add_child("c", "ada", "Ada")
         self.store.add_device("d", "pc", "PC")
-        self.store.authorise("a", "pc", "ada")
+        self.store.authorise("a", "pc", "ada", trusted_meter=True)
         self.store.credit("credit", "ada", 3600, "test", STAMP)
         self.server_clock = FakeClock()
         self.clock = FakeClock(boot=4000)

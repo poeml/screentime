@@ -229,7 +229,8 @@ class Server:
         try:
             answer = self.keeper.keep_alive(
                 message["id"], child_id, device_id, session,
-                metered=message.get("durable_usage") is True,
+                metered=(message.get("durable_usage") is True and
+                         self.store.trusts_meter(child_id, device_id)),
             )
         except (NotFound, NotAuthorised) as exc:
             # An unknown child, an unauthorised device pair, a malformed
@@ -266,7 +267,8 @@ class Server:
             # against a different length on either side leaves a band where
             # the client asks and the server answers "continued" forever.
             chunk_s=float(answer.chunk_seconds),
-            available_s=float(self.store.balance(child_id).available),
+            available_s=float(self.store.grantable(child_id, answer.deadline_boottime)
+                              if answer.lease_id else self.store.balance(child_id).available),
             metered=bool(answer.lease_id and self.store.is_metered(answer.lease_id)),
             unlimited=bool(answer.lease_id and self.store.lease(answer.lease_id).free_usage),
             **({"reason": answer.reason or (wire.TIME_UP if answer.lease_id and answer.remaining_seconds > 0
@@ -316,7 +318,7 @@ class Server:
             return wire.DOWNTIME
         if any(lease.device_id == device_id for lease in self.store.open_leases(child_id)):
             return wire.NO_GRANT
-        if not self.store.is_unlimited(child_id) and self.store.balance(child_id).available <= 0:
+        if not self.store.is_unlimited(child_id) and self.store.grantable(child_id, self.clock.boottime()) <= 0:
             return wire.NO_CREDIT if self.store.left(child_id, self.clock.boottime()) <= 0 else wire.NO_GRANT
         return None
 

@@ -29,6 +29,9 @@ if TRUST_PROXY == "1":
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 if HTTPS_PREVIEW == "1":
     SECURE_SSL_REDIRECT = True
+    SECURE_HSTS_SECONDS = int(CONFIG.get("HSTS_SECONDS", "3600"))
+    if SECURE_HSTS_SECONDS < 0:
+        raise RuntimeError("HSTS_SECONDS cannot be negative")
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
 ROOT_URLCONF = "screentime_web.urls"
@@ -44,6 +47,7 @@ MIDDLEWARE = [
     "django.middleware.locale.LocaleMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
+    "portal.security.PasswordThrottle",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "portal.security.SessionEpochMiddleware",
     "portal.middleware.ParentLanguageMiddleware",

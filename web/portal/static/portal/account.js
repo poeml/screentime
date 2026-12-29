@@ -51,12 +51,12 @@
         if (!reading || !balance || !status) return;
         const age = Math.max(0, performance.now() - reading.at);
         const elapsed = Math.min(age, STALE_MS, reading.failedAt ?? Infinity);
-        const remaining = reading.leases.reduce((sum, ms) => sum + Math.max(0, ms - elapsed), 0);
+        const remaining = reading.leases.reduce((max, ms) => Math.max(max, ms - elapsed), 0);
         // Keep the first snapshot authoritative to the second; only subtract
         // time covered by a known reservation. Do not spend unreserved credit.
-        const spent = reading.leases.reduce((sum, ms) => sum + Math.min(ms, elapsed), 0);
+        const spent = reading.leases.reduce((max, ms) => Math.max(max, Math.min(ms, elapsed)), 0);
         const value = reading.valid
-            ? Math.max(0, Math.floor(reading.available + remaining / 1000 + 0.000001))
+            ? Math.max(0, Math.floor(reading.left - spent / 1000 + 0.000001))
             : reading.left;
         const current = elapsed < 1 ? reading.left : value;
         const shown = duration(current);

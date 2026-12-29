@@ -236,8 +236,9 @@ bleiben relevante Testfälle.
 | Verbrauch/Buchungen ansehen | Verlauf bzw. Link zum Verlauf des Kindes. |
 | Weitere Rechner | Dasselbe Kind koppeln; kein zweites Zeitkonto anlegen. |
 
-Bei paralleler Benutzung verschiedener Rechner wird die Zeit der beiden
-Sitzungen getrennt aus demselben Konto bezahlt. Zehn Minuten gleichzeitig an zwei Rechnern kosten zusammen zwanzig Minuten. Ein Gerät mit offener Freigabe ist
+Zehn Minuten gleichzeitig an zwei Rechnern kosten insgesamt zehn Minuten.
+Im Verlauf stehen bei beiden Geräten jeweils zehn Minuten. Nur der
+überlappende Teil wird gemeinsam gezählt. Ein Gerät mit offener Freigabe ist
 nicht unbedingt online. Bei Verbindungsverlust kann bereits erteilte Zeit
 bis zur bestehenden Deadline genutzt werden; keine neue Freigabe ohne
 Server. Eine Änderung kann deshalb als ausstehend angezeigt werden.

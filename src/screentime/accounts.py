@@ -218,6 +218,9 @@ def register_device(store, child_id, device_id, name, principal):
         store._conn.execute(
             "INSERT INTO device_children (device_id, child_id) VALUES (?, ?) "
             "ON CONFLICT(device_id, child_id) DO NOTHING", (device_id, child_id))
+        # Managed enrollment approves the privileged Zeitfarm meter.
+        store._conn.execute("INSERT OR IGNORE INTO trusted_meters VALUES (?,?)",
+                            (device_id, child_id))
         return {"device_id": device_id, "child_id": child_id}
     return store._mutate("web/device-register/" + principal,
                          {"child": child_id, "device": device_id}, body)

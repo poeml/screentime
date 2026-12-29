@@ -4,6 +4,9 @@ from django.contrib.auth import logout
 from django.contrib.auth.signals import user_logged_in
 from django.contrib.auth.views import LoginView
 from django.dispatch import receiver
+from django.http import HttpResponse
+from django.utils.deprecation import MiddlewareMixin
+from django.utils.translation import gettext as _
 from .models import ParentSecurity
 
 SHORT_SESSION = 12 * 60 * 60
@@ -21,6 +24,21 @@ def stamp_login(sender, request, user, **kwargs):
 
 def set_duration(request, remember):
     request.session.set_expiry(REMEMBER_SESSION if remember else SHORT_SESSION)
+
+class PasswordThrottle(MiddlewareMixin):
+    """Both password forms share limits across workers, after CSRF checks."""
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        if request.method != "POST" or request.resolver_match.view_name not in ("login", "admin:login"):
+            return None
+        from .device_pair import limited
+        ip = request.META.get("REMOTE_ADDR", "")
+        user = request.POST.get("username", "").strip().casefold()
+        if (limited("password:ip:" + ip, 30) or
+                limited("password:pair:" + ip + "/" + user, 6)):
+            return HttpResponse(_("Too many attempts. Try again later."), status=429,
+                                headers={"Retry-After": "60", "Cache-Control": "no-store"})
+        return None
+
 
 class ParentLoginView(LoginView):
     def form_valid(self, form):

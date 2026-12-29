@@ -65,7 +65,7 @@ def benchmark(clients=1000, active_ratio=.3, locked_ratio=.2, duration=600,
                 child, device = f"child-{i}", f"device-{i}"
                 store.add_child(f"c/{i}", child, child)
                 store.add_device(f"d/{i}", device, device)
-                store.authorise(f"a/{i}", device, child)
+                store.authorise(f"a/{i}", device, child, trusted_meter=True)
                 for j in range(history):
                     store.credit(f"history/{i}/{j}/plus", child, 300, "synthetic", clock.realtime())
                     store.credit(f"history/{i}/{j}/minus", child, -300, "synthetic", clock.realtime())

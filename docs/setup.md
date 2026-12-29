@@ -103,7 +103,7 @@ sudo journalctl -u screentime-server -n 30
 sudo screentime-admin --help
 ```
 
-The authority creates and migrates the ledger automatically. Schema 11 is described in [ledger.md](ledger.md). The default path is
+The authority creates and migrates the ledger automatically. Schema 14 is described in [ledger.md](ledger.md). The default path is
 /var/lib/screentime/ledger.db (systemd may place the data below
 /var/lib/private/); do not manually create a permissive state directory.
 
@@ -160,7 +160,7 @@ Back up authority SQLite consistently via its backup API, portal PostgreSQL,
 CA/ACL and protected configuration separately. Do not copy a live WAL file
 alone. Upgrade authority first, then web, then clients. Check schema/migration
 status, package versions, journal and Apache logs. Server startup migrates
-to schema 12. Web postinst attempts Django migrations through 0010 and collectstatic
+to schema 14. Web postinst attempts Django migrations through 0011 and collectstatic
 as screentimeapp, with a best-effort Apache reload. Verify success.
 For manually installed Gunicorn restart its unit explicitly.
 

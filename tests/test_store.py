@@ -469,7 +469,7 @@ class PersistenceTest(unittest.TestCase):
                     # One device per writer, so the only thing standing between
                     # them and an overdraft is the balance check itself.
                     store.grant_lease(
-                        f"op-{n}", f"lease-{n}", "ada", f"device{n}", "c1", 60, BOOT, NOW
+                        f"op-{n}", f"lease-{n}", "ada", f"device{n}", "c1", 60, BOOT + n * 60, NOW
                     )
                     results.append(f"ok-{n}")
                 except InsufficientFunds:

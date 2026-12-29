@@ -252,7 +252,7 @@ class LeaseKeeper:
         length = self.ttl if length is None else length
         if self.store.is_unlimited(child_id):
             length = min(length, 300)  # bound offline free permission independently of paid policy
-        chunk = self._chunk(child_id, length)
+        chunk = self._chunk(child_id, length, now)
         capped = limit is not None and limit - now <= chunk
         if limit is not None:
             chunk = min(chunk, max(0, math.floor(limit - now)))
@@ -275,10 +275,7 @@ class LeaseKeeper:
                 metered=metered,
             )
         except (InsufficientFunds, LeaseConflict):
-            # Neither is an error.  No funds is the normal end of a day's
-            # budget; a conflict means another session of this child is still
-            # running, and a second live session is exactly one too many.  The
-            # client is told to lock, and nothing is reserved.
+            # No credit, or a duplicate session on this device.
             return KeepAlive("lock", None, 0, now, 0.0)
         return KeepAlive(
             action="granted",
@@ -300,7 +297,7 @@ class LeaseKeeper:
             )
         return length
 
-    def _chunk(self, child_id: str, length: int | None = None) -> int:
+    def _chunk(self, child_id: str, length: int, start: float) -> int:
         """How much to grant now: a whole lease, or what is left of the budget.
 
         Whole seconds only.  The last chunk of a budget is shorter than the
@@ -308,10 +305,9 @@ class LeaseKeeper:
         not fill a whole chunk would strand time the child was given.  Zero
         means the budget is spent, and zero is answered with a lock.
         """
-        length = self.ttl if length is None else length
         if self.store.is_unlimited(child_id):
             return min(length, 300)
-        return max(0, min(length, self.store.balance(child_id).available))
+        return max(0, min(length, self.store.grantable(child_id, start)))
 
     def _free_lease_id(self, child_id: str, device_id: str) -> str:
         """A readable, unique lease id: child@device/timestamp, and a counter if needed."""
@@ -330,7 +326,7 @@ class LeaseKeeper:
         # The lease's own length, not the current default: a grant that was two
         # hours long renews as two hours even if the policy changed meanwhile.
         block = lease.chunk_seconds or self.ttl
-        chunk = self._chunk(lease.child_id, lease.chunk_seconds)
+        chunk = self._chunk(lease.child_id, lease.chunk_seconds, lease.deadline_boottime)
         capped = limit is not None and limit - lease.deadline_boottime <= chunk
         if limit is not None:
             chunk = min(chunk, max(0, math.floor(limit - lease.deadline_boottime)))

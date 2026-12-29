@@ -36,7 +36,12 @@ server must be visibly wrong, not subtly wrong.  ``screentime/v1/...`` and
 from __future__ import annotations
 
 import json
+import math
+import re
 from typing import Any
+
+MAX_BYTES = 16 * 1024
+MAX_DEPTH = 16
 
 PROTOCOL_VERSION = 1
 
@@ -156,6 +161,8 @@ def parse_topic(topic: str) -> dict[str, str]:
         raise WireError(
             f"topic is for protocol {version!r}, this code speaks v{PROTOCOL_VERSION}"
         )
+    if any(not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", part) for part in parts[2:]):
+        raise WireError("invalid topic component")
     if len(parts) == 4:
         return {"child": parts[2], "kind": parts[3]}
     if len(parts) == 5:
@@ -169,7 +176,27 @@ def parse_topic(topic: str) -> dict[str, str]:
 def encode(message: dict[str, Any]) -> str:
     """Serialise a message, refusing anything that would not decode."""
     _check(message)
-    return json.dumps(message, sort_keys=True, separators=(",", ":"))
+    _validate_tree(message)
+    raw = json.dumps(message, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    if len(raw) > MAX_BYTES:
+        raise WireError("message too large")
+    return raw
+
+
+def _validate_tree(value, depth=0):
+    if depth > MAX_DEPTH:
+        raise WireError("message too deeply nested")
+    if isinstance(value, dict):
+        for key, item in value.items():
+            _validate_tree(key, depth + 1)
+            _validate_tree(item, depth + 1)
+    elif isinstance(value, list):
+        for item in value:
+            _validate_tree(item, depth + 1)
+    elif isinstance(value, str) and re.search(r"[\ud800-\udfff]", value):
+        raise WireError("invalid Unicode")
+    elif isinstance(value, float) and not math.isfinite(value):
+        raise WireError("non-finite number")
 
 
 def decode(raw: bytes | str, *, allowed: frozenset[str] | None = None) -> dict[str, Any]:
@@ -178,6 +205,10 @@ def decode(raw: bytes | str, *, allowed: frozenset[str] | None = None) -> dict[s
     ``allowed`` narrows the accepted types: a server decoding a client's
     request passes :data:`CLIENT_TYPES`, so a lease cannot be sent *to* it.
     """
+    if len(raw) > MAX_BYTES:
+        raise WireError("message too large")
+    if isinstance(raw, str) and len(raw.encode("utf-8", "surrogatepass")) > MAX_BYTES:
+        raise WireError("message too large")
     if isinstance(raw, bytes):
         try:
             raw = raw.decode("utf-8")
@@ -185,17 +216,18 @@ def decode(raw: bytes | str, *, allowed: frozenset[str] | None = None) -> dict[s
             raise WireError(f"message is not UTF-8: {exc}") from exc
     try:
         message = json.loads(raw)
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:
         raise WireError(f"message is not JSON: {exc}") from exc
     if not isinstance(message, dict):
         raise WireError("message must be a JSON object")
+    _validate_tree(message)
     _check(message, allowed=allowed)
     return message
 
 
 def _check(message: dict[str, Any], *, allowed: frozenset[str] | None = None) -> None:
     version = message.get("v")
-    if version != PROTOCOL_VERSION:
+    if type(version) is not int or version != PROTOCOL_VERSION:
         raise WireError(
             f"message is protocol {version!r}, this code speaks v{PROTOCOL_VERSION}"
         )
@@ -207,8 +239,8 @@ def _check(message: dict[str, Any], *, allowed: frozenset[str] | None = None) ->
     if allowed is not None and kind not in allowed:
         raise WireError(f"message type {kind!r} is not accepted here")
     operation = message.get("id")
-    if not isinstance(operation, str) or not operation:
-        raise WireError("message has no id")
+    if not isinstance(operation, str) or not operation or len(operation) > 1024:
+        raise WireError("invalid message id")
 
 
 def message(kind: str, operation_id: str, **fields: Any) -> dict[str, Any]:
@@ -231,7 +263,10 @@ def seconds(value: Any, name: str) -> float:
         raise WireError(f"{name} must be finite")
     if value < 0:
         raise WireError(f"{name} must not be negative")
-    return float(value)
+    try:
+        return float(value)
+    except OverflowError as exc:
+        raise WireError(f"{name} is too large") from exc
 
 
 def whole_seconds(value: Any, name: str) -> int:

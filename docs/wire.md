@@ -69,7 +69,9 @@ marked with ?; the code handles legacy variants.
 The server chooses grant length and amount. granted_s is cumulative
 reservation for the lease, not an extra increment on each reply;
 remaining_s is the relative remaining window. chunk_s is the lease's policy
-block, available_s is unreserved credit. Lease actions: granted, renewed,
+block. In lease replies available_s is credit beyond this device's own
+deadline, including coverage by longer parallel grants. Retained state
+still reports unreserved credit. Lease actions: granted, renewed,
 continued, lock. A lock with an existing valid remainder and reason time_up
 can mean no further renewal; it does not mint time or necessarily end the
 remaining grant early. An unconditional lock has null lease and zero duration.
@@ -81,7 +83,13 @@ the actual cutoff. The client uses this for warnings. At the cutoff, a lock
 with this reason distinguishes downtime from an empty balance. An access
 check during downtime also reports this reason.
 
-durable_usage=true negotiates a metered lease on new grants; metered=true
+Device messages are limited to 16 KiB UTF-8 and 16 levels of nesting.
+Child and device topic components use 1–128 ASCII letters, digits or ._-.
+The broker template applies a separate global 1 MiB payload ceiling to
+accommodate web history replies. Existing installations must update the
+broker configuration separately.
+
+durable_usage=true requests a metered lease only on trusted bindings; metered=true
 confirms support. usage/final is persisted before send and retried until
 usage/ack. An old lease cannot become metered retroactively. A free lease
 is signalled with unlimited=true; the accounting flag is immutable for that
@@ -107,8 +115,7 @@ only a newly created, never-applied lease with zero authorised usage. A
 request that merely recovered an older lease cannot refund that lease.
 Expiry corrections and reset protections remain those of usage/final.
 Upgrade the authority before clients: older authorities do not understand
-the reconciliation messages. No additional authority schema migration is
-needed beyond schema 12.
+the reconciliation messages. The current authority migrates to schema 14.
 
 ## Legacy privileged commands and state
 
@@ -177,7 +184,7 @@ history), history_has_more, daily_refill_minutes, downtime_enabled,
 downtime_start and downtime_end (HH:MM strings), and downtime_active.
 History merges ledger and permission events, newest first. Offset pagination
 can shift when new bookings arrive. The web browser estimates remaining credit from these relative
-durations and stops treating stale data as live.
+durations, counting down once up to the longest remaining grant, and stops treating stale data as live.
 
 ## HTTPS enrollment
 

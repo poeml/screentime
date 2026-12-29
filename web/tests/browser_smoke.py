@@ -40,7 +40,7 @@ def live_countdown(browser):
             'data-account>', f'data-account data-refresh-url="/children/1/state/" data-live-key="{key}">'
             f'<strong data-balance data-left="{left}" data-available="{available}" data-leases="{leases}"></strong>'
             '<small data-live-status data-running="Running" data-idle="Idle" data-stale="Stale" data-wait="Waiting" hidden></small>')
-    page.set_content(f'<base href="{ORIGIN}/">' + live_card(120, "4000", 124, "active"))
+    page.set_content(f'<base href="{ORIGIN}/">' + live_card(120, "4000,3000", 124, "active"))
     page.evaluate("""() => {
         window.ms = 0;
         Object.defineProperty(performance, "now", {value: () => window.ms});

@@ -10,7 +10,7 @@ class UnlimitedTests(unittest.TestCase):
         self.store.migrate()
         self.store.add_child("child", "ada", "Ada")
         self.store.add_device("device", "pc", "PC")
-        self.store.authorise("auth", "pc", "ada")
+        self.store.authorise("auth", "pc", "ada", trusted_meter=True)
         self.clock = FakeClock()
 
     def change(self, action, op):

@@ -103,6 +103,7 @@ cmd_client() {
         [ -n "$DEVICE" ] || die "client needs --device (the name in the topic, e.g. laptop)"
     fi
     case "$CHILD$DEVICE" in *[!A-Za-z0-9._-]*) die "child and device may only contain A-Za-z0-9._-";; esac
+    [ ! -e "$DIR/private/$id.crt.revoked" ] || die "revoked identity; choose a fresh CN"
     [ -f "$DIR/private/$id.crt" ] && die "$id already has a certificate; delete $DIR/private/$id.* to reissue"
     say "issuing certificate for $id"
     _issue "$id" "" clientAuth
@@ -133,21 +134,26 @@ cmd_client() {
 cmd_revoke() {
     local id=${1:-}
     [ -n "$id" ] || die "revoke needs an identity"
-    case "$id" in zf-pair-*) die "managed device: revoke through the web portal";; esac
+    need_root
+    case "$id" in
+        server|homeassistant|broker|ca|zeitfarm-web-authority|zf-pair-*|*[!A-Za-z0-9._-]*)
+            die "revoke requires a manual device identity";;
+    esac
     rm -f "$DIR/private/$id.key" "$DIR/$id.key"
     if [ -f "$DIR/private/$id.crt" ]; then
         mv "$DIR/private/$id.crt" "$DIR/private/$id.crt.revoked"
         rm -f "$DIR/$id.crt"
     fi
     if [ -f "$DIR/devices" ]; then
-        sed -i "\# $id\$#d" "$DIR/devices"
+        local tmp
+        tmp=$(mktemp "$DIR/.devices.XXXXXX")
+        awk -v id="$id" '$3 != id' "$DIR/devices" > "$tmp"
+        mv "$tmp" "$DIR/devices"
         write_acl
         reload_if_running
     fi
     say "certificate of $id taken out of the ACL and its key deleted"
-    say "the certificate still verifies: to cut the device off now, either"
-    say "  - remove its ACL entry and reload the broker, or"
-    say "  - regenerate the CA and reissue every remaining certificate"
+    say "the certificate still verifies; keep its CN out of the ACL and verify the broker reload"
 }
 
 write_conf() {
@@ -156,6 +162,9 @@ write_conf() {
 # reachable from the internet, and its ACL is the only thing that decides who
 # may speak for which child.
 per_listener_settings true
+# Global broker ceiling, including history replies and managed pairing.
+# The device decoder independently enforces 16 KiB.
+message_size_limit 1048576
 
 listener $PORT
 allow_anonymous false

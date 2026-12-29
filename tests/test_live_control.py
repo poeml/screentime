@@ -20,7 +20,7 @@ class LiveControlTest(unittest.TestCase):
         self.addCleanup(self.store.close)
         self.store.add_child("c", "ada", "Ada")
         self.store.add_device("d", "pc", "PC")
-        self.store.authorise("a", "pc", "ada")
+        self.store.authorise("a", "pc", "ada", trusted_meter=True)
         self.store.credit("credit", "ada", 1800, "test", "2026-12-09T12:00:00Z")
         self.clock = FakeClock()
         self.broker = FakeBroker()
@@ -153,7 +153,7 @@ class LiveControlTest(unittest.TestCase):
 
     def test_multiple_reservations_wait_for_every_device(self):
         self.store.add_device("d2", "pc2", "PC 2")
-        self.store.authorise("a2", "pc2", "ada")
+        self.store.authorise("a2", "pc2", "ada", trusted_meter=True)
         self.store.grant_lease("other-grant", "other-lease", "ada", "pc2", "4",
                                600, self.clock.boottime()+600, "2026-12-09T12:00:00Z")
         self.adjust("-5")

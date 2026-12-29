@@ -11,7 +11,7 @@ class DailyHistory(TestCase):
         self.addCleanup(self.db.close)
         self.db.add_child("c", "one", "One")
         self.db.add_device("d", "pc", "PC")
-        self.db.authorise("a", "pc", "one")
+        self.db.authorise("a", "pc", "one", trusted_meter=True)
         self.db.credit("start", "one", 3600, "test", "2026-03-28T15:00:00Z")
 
     def snapshot(self, offset=0):
@@ -60,10 +60,10 @@ class DailyHistory(TestCase):
 
     def test_simultaneous_devices(self):
         self.db.add_device("d2", "mac", "Other")
-        self.db.authorise("a2", "mac", "one")
+        self.db.authorise("a2", "mac", "one", trusted_meter=True)
         for device in ["pc", "mac"]:
             self.db.grant_lease("g"+device, device, "one", device, "s", 600, 700,
                                 "2026-03-29T09:00:00Z", opened_boottime=100)
         day = self.snapshot()["days"][0]
         self.assertEqual(day["devices"], {"pc":10, "mac":10})
-        self.assertEqual(day["seconds"], 20)
+        self.assertEqual(day["seconds"], 10)

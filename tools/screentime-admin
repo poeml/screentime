@@ -9,7 +9,7 @@ first account.
   screentime-admin show
   screentime-admin child add ada "Ada"
   screentime-admin device add ada-laptop "Ada's laptop"
-  screentime-admin allow ada-laptop ada
+  screentime-admin allow ada-laptop ada --trusted-meter
   screentime-admin credit ada 2h
   screentime-admin policy ada 15m
   screentime-admin block ada / unblock ada
@@ -136,7 +136,7 @@ def cmd_show(args) -> int:
 
 
 def cmd_leases(args) -> int:
-    """The recent past, in minutes: what was granted, what it cost."""
+    """The recent past, in minutes: per-device grants and use, including overlaps."""
     store = open_store(args)
     query = (
         "SELECT child_id, device_id, reserved_seconds, settled_seconds, state, "
@@ -197,7 +197,7 @@ def cmd_device_add(args) -> int:
 def cmd_allow(args) -> int:
     store = open_store(args)
     try:
-        store.authorise(op(), args.device, args.child)
+        store.authorise(op(), args.device, args.child, trusted_meter=args.trusted_meter)
     except StoreError as exc:
         raise SystemExit(f"screentime-admin: {exc}")
     print(f"{args.child} may use {args.device}")
@@ -291,6 +291,7 @@ def main(argv=None) -> int:
     p = sub.add_parser("allow", help="let a child use a device")
     p.add_argument("device")
     p.add_argument("child")
+    p.add_argument("--trusted-meter", action="store_true", help="permit durable final usage corrections")
     p.set_defaults(func=cmd_allow)
 
     p = sub.add_parser("credit", help="add time to an account")

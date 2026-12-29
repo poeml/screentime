@@ -32,7 +32,7 @@ class ParentDashboardTests(TestCase):
         self.client.force_login(self.parent)
         with Store(str(self.path)) as db:
             db.add_device("device", "desk", "Kitchen Mac")
-            db.authorise("pair", "desk", "one")
+            db.authorise("pair", "desk", "one", trusted_meter=True)
             db.credit("credit", "one", 3600, "test", "2026-12-29T08:00:00Z")
             db.grant_lease("grant", "lease", "one", "desk", "private", 600, 700,
                            "2026-12-29T09:17:00Z", opened_boottime=100, metered=True)
@@ -1243,3 +1243,16 @@ class PairingDiagnosisTests(TestCase):
         self.assertContains(page, 'name="code"')
         self.assertContains(page, "Six-digit comparison code")
         self.assertContains(page, self.parent.username)
+
+
+class PasswordRateTests(TestCase):
+    def test_password_limits_cover_both_forms_but_do_not_lock_the_account(self):
+        data = {"username": "SomeOne", "password": "invalid"}
+        for _ in range(6):
+            self.assertEqual(self.client.post(reverse("login"), data).status_code, 200)
+        data["username"] = "someone"
+        for name in ("login", "admin:login"):
+            response = self.client.post(reverse(name), data)
+            self.assertEqual(response.status_code, 429)
+            self.assertEqual(response["Retry-After"], "60")
+        self.assertEqual(self.client.post(reverse("login"), data, REMOTE_ADDR="192.0.2.1").status_code, 200)

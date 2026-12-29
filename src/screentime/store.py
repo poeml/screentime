@@ -11,7 +11,7 @@ Three rules shape everything here.
 drifts by rounding is a budget that gets argued about.
 
 *The balance is derived, never stored.*  ``available = usage carry + sum(ledger) -
-sum(open reservations)``.  A stored balance would be a second source of truth
+unbooked union of open reservations``.  A stored balance would be a second source of truth
 for the same number, and the two would eventually disagree.
 
 *Every operation is idempotent.*  Each mutation carries a caller-chosen
@@ -42,7 +42,7 @@ from zoneinfo import ZoneInfo
 from typing import Any, Callable, Iterable
 
 USAGE_RETENTION = timedelta(days=30)
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 # Lease states.  A lease is ``open`` while its seconds are reserved, and
 # ``settled`` once the consumed amount has been booked.  There is no
@@ -212,8 +212,45 @@ MIGRATIONS: list[str] = [
     CREATE TRIGGER IF NOT EXISTS forget_unpaired_device AFTER DELETE ON device_children
     WHEN NOT EXISTS (SELECT 1 FROM device_children WHERE device_id=OLD.device_id)
     BEGIN DELETE FROM device_status WHERE device_id=OLD.device_id; END;
+    """,
+    # Existing grants keep their original accounting until they close.
+    """
+    CREATE TABLE IF NOT EXISTS trusted_meters (
+        device_id TEXT NOT NULL, child_id TEXT NOT NULL,
+        PRIMARY KEY(device_id, child_id),
+        FOREIGN KEY(device_id, child_id) REFERENCES device_children ON DELETE CASCADE
+    );
+    -- Preserve the existing trust policy on upgrade. New manual grants opt in.
+    INSERT OR IGNORE INTO trusted_meters SELECT device_id, child_id FROM device_children;
+    CREATE TABLE IF NOT EXISTS usage_windows (
+        lease_id TEXT PRIMARY KEY REFERENCES leases ON DELETE CASCADE,
+        boot TEXT NOT NULL,
+        shared INTEGER NOT NULL DEFAULT 0,
+        provisional INTEGER NOT NULL DEFAULT 0,
+        covered TEXT NOT NULL DEFAULT '[]'
+    );
     """
 ]
+
+
+def merged(windows):
+    """Union of half-open intervals on one clock."""
+    end = None
+    for a, b in sorted(windows):
+        if b <= a:
+            continue
+        if end is None or a > end:
+            if end is not None:
+                yield start, end
+            start, end = a, b
+        else:
+            end = max(end, b)
+    if end is not None:
+        yield start, end
+
+
+def span(windows):
+    return sum(b - a for a, b in merged(windows))
 
 
 class StoreError(Exception):
@@ -326,6 +363,12 @@ class Store:
     """
 
     def __init__(self, path: str = ":memory:", busy_timeout: float = 10.0):
+        from .clock import read_boot_id
+        self.boot = read_boot_id()
+        if self.boot == "unknown":
+            # Never merge unrelated boots if procfs is unavailable.
+            from uuid import uuid4
+            self.boot = uuid4().hex
         self.path = path
         self._conn = sqlite3.connect(
             path, isolation_level=None, timeout=busy_timeout, check_same_thread=False
@@ -437,7 +480,12 @@ class Store:
 
         return self._mutate(operation_id, {"device": device_id, "name": display_name}, body)
 
-    def authorise(self, operation_id: str, device_id: str, child_id: str) -> dict[str, Any]:
+    def trusts_meter(self, child_id, device_id):
+        return self._conn.execute(
+            "SELECT 1 FROM trusted_meters WHERE child_id=? AND device_id=?",
+            (child_id, device_id)).fetchone() is not None
+
+    def authorise(self, operation_id: str, device_id: str, child_id: str, *, trusted_meter=False) -> dict[str, Any]:
         """Allow a child to use a device.  §3: the server checks this pairing."""
 
         def body() -> dict[str, Any]:
@@ -447,9 +495,12 @@ class Store:
                 "INSERT INTO device_children (device_id, child_id) VALUES (?, ?)",
                 (device_id, child_id),
             )
+            if trusted_meter:
+                self._conn.execute("INSERT INTO trusted_meters VALUES (?,?)", (device_id, child_id))
             return {"device_id": device_id, "child_id": child_id}
 
-        return self._mutate(operation_id, {"device": device_id, "child": child_id}, body)
+        return self._mutate(operation_id, {"device": device_id, "child": child_id,
+                            **({"trusted_meter": True} if trusted_meter else {})}, body)
 
     def set_blocked(self, operation_id: str, child_id: str, blocked: bool) -> dict[str, Any]:
         """Parental switch: refuse new leases immediately (§5)."""
@@ -551,6 +602,28 @@ class Store:
                 db.executemany("INSERT OR IGNORE INTO spent_requests VALUES (?)",
                                [(sha256(r[0].encode()).digest(),) for r in grants])
                 db.execute("DELETE FROM commands WHERE json_extract(result,'$.lease_id') IN expired")
+                # Preserve only the overlap with a surviving grant. Otherwise
+                # a later final could refund time already in the carry.
+                for row in db.execute("""
+                    SELECT l.*, w.boot, w.covered FROM leases l
+                    JOIN usage_windows w USING(lease_id)
+                    LEFT JOIN metered_leases m USING(lease_id)
+                    WHERE l.lease_id NOT IN expired AND (l.state='open' OR
+                        (w.provisional=1 AND m.final_used IS NULL AND m.refund_allowed=1))
+                """).fetchall():
+                    start = int(row["opened_boottime"])
+                    end = start + row["reserved_seconds"]
+                    old = list(map(tuple, json.loads(row["covered"])))
+                    for a, n in db.execute("""
+                        SELECT l.opened_boottime, l.settled_seconds FROM leases l
+                        JOIN usage_windows w USING(lease_id) WHERE l.child_id=? AND w.boot=?
+                        AND l.lease_id IN expired AND l.opened_boottime < ?
+                        AND l.opened_boottime + l.settled_seconds > ?
+                    """, (row["child_id"], row["boot"], end, start)):
+                        old.append((max(start, int(a)), min(end, int(a)+n)))
+                    if old:
+                        db.execute("UPDATE usage_windows SET covered=? WHERE lease_id=?",
+                                   (json.dumps(list(merged(old))), row["lease_id"]))
                 db.execute("DELETE FROM metered_leases WHERE lease_id IN expired")
                 # SQLite DDL is transactional. Other writers never see the gap.
                 trigger = db.execute("SELECT sql FROM sqlite_master WHERE type='trigger' "
@@ -567,6 +640,73 @@ class Store:
             db.execute("ROLLBACK")
             raise
 
+    def _booked_windows(self, child, boot, start, end, exclude=None):
+        # Only settled usage can reduce a debit. An open peer may still
+        # return its entire grant. Never compare times across server boots.
+        return [(int(a), int(a) + n) for a, n in self._conn.execute("""
+            SELECT l.opened_boottime, l.settled_seconds FROM leases l
+            JOIN usage_windows w USING(lease_id)
+            WHERE l.child_id=? AND w.boot=? AND l.state='settled'
+              AND l.lease_id IS NOT ? AND l.opened_boottime < ?
+              AND l.opened_boottime + l.settled_seconds > ?
+        """, (child, boot, exclude, end, start))]
+
+    def _pending_seconds(self, child, now=None):
+        """Unbooked part of all reservations (or elapsed prefixes)."""
+        total = 0
+        groups = {}
+        for row in self._conn.execute("""
+            SELECT l.*, w.boot, w.covered FROM leases l
+            LEFT JOIN usage_windows w USING(lease_id)
+            WHERE child_id=? AND state='open' AND free_usage=0
+        """, (child,)):
+            lease = _lease(row)
+            n = lease.reserved_seconds if now is None else lease.elapsed(now)
+            if row["boot"] is None:
+                total += n
+                continue
+            start = int(lease.opened_boottime)
+            windows, covered = groups.setdefault(row["boot"], ([], []))
+            windows.append((start, start+n))
+            covered.extend(map(tuple, json.loads(row["covered"])))
+        for boot, (windows, covered) in groups.items():
+            covered.extend(self._booked_windows(child, boot, min(a for a,b in windows),
+                                                max(b for a,b in windows)))
+            total += span(windows + covered) - span(covered)
+        return total
+
+    def _unique(self, lease, start_offset, end_offset):
+        """Marginal debit on settlement or marginal credit on correction."""
+        row = self._conn.execute("SELECT * FROM usage_windows WHERE lease_id=?",
+                                 (lease.lease_id,)).fetchone()
+        if row is None:
+            return end_offset - start_offset
+        start = int(lease.opened_boottime) + start_offset
+        end = int(lease.opened_boottime) + end_offset
+        covered = self._booked_windows(lease.child_id, row["boot"], start, end, lease.lease_id)
+        covered.extend(map(tuple, json.loads(row["covered"])))
+        return span(covered + [(start, end)]) - span(covered)
+
+    def _settle(self, lease, used, entry, recorded_at, unclear=False):
+        debit = self._unique(lease, 0, used)
+        if debit:
+            reason = f"lease {lease.lease_id}" + (" (unclear)" if unclear else "")
+            self._append_ledger(entry, lease.child_id, -debit, reason, recorded_at, lease.lease_id)
+        self._conn.execute("UPDATE usage_windows SET shared=?, provisional=? WHERE lease_id=?",
+                           (used-debit, int(unclear), lease.lease_id))
+        self._conn.execute(
+            "UPDATE leases SET state=?, settled_seconds=?, settled_at=? WHERE lease_id=?",
+            (LEASE_SETTLED, used, recorded_at, lease.lease_id))
+
+    def grantable(self, child, start):
+        """Existing coverage from start plus credit for extending its end."""
+        end = self._conn.execute("""
+            SELECT MAX(deadline_boottime) FROM leases JOIN usage_windows USING(lease_id)
+            WHERE child_id=? AND state='open' AND free_usage=0 AND boot=?
+        """, (child, self.boot)).fetchone()[0]
+        covered = max(0, int(end) - int(start)) if end is not None else 0
+        return self.balance(child).available + covered
+
     def balance(self, child_id: str) -> Balance:
         row = self._conn.execute(
             "SELECT COALESCE(SUM(CASE WHEN seconds > 0 AND lease_id IS NULL THEN seconds END), 0),"
@@ -581,12 +721,7 @@ class Store:
         if carry:
             credited += max(0, carry[0])
             spent += max(0, -carry[0])
-        row = self._conn.execute(
-            "SELECT COALESCE(SUM(reserved_seconds), 0) FROM leases "
-            "WHERE child_id = ? AND state = ? AND free_usage = 0",
-            (child_id, LEASE_OPEN),
-        ).fetchone()
-        reserved = int(row[0])
+        reserved = self._pending_seconds(child_id)
         return Balance(
             child_id=child_id, credited=credited, spent=spent, reserved=reserved
         )
@@ -649,11 +784,16 @@ class Store:
         instant = datetime.fromisoformat(recorded_at.replace("Z", "+00:00"))
         if instant.tzinfo is None:
             raise StoreError("Daily refill requires an offset-aware clock")
+        query = ("SELECT r.* FROM daily_refill r JOIN children c USING(child_id) "
+                 "WHERE r.target_seconds > 0 AND c.retired = 0")
+        # No write lock on ordinary heartbeats. Re-read under lock when due.
+        if not any(r["last_day"] is None or
+                   instant.astimezone(ZoneInfo(r["timezone"])).date().isoformat() > r["last_day"]
+                   for r in self._conn.execute(query)):
+            return
         self._begin()
         try:
-            rows = self._conn.execute(
-                "SELECT r.* FROM daily_refill r JOIN children c USING(child_id) "
-                "WHERE r.target_seconds > 0 AND c.retired = 0").fetchall()
+            rows = self._conn.execute(query).fetchall()
             for row in rows:
                 child = row["child_id"]
                 day = instant.astimezone(ZoneInfo(row["timezone"])).date().isoformat()
@@ -779,7 +919,7 @@ class Store:
                 (child_id, device_id, LEASE_OPEN),
             ).fetchone()
             if open_here is not None:
-                # §5: one active binding per child.  A second lease on the same
+                # One active binding per (child, device).  A second lease on the same
                 # device would reserve the same seconds twice, and a client
                 # that crashed could simply ask for a fresh one and spend its
                 # old reservation as well.
@@ -788,11 +928,6 @@ class Store:
                     f"on {device_id}"
                 )
             free = self.is_unlimited(child_id)
-            if not free and self.balance(child_id).available < seconds:
-                raise InsufficientFunds(
-                    f"{child_id} has {self.balance(child_id).available}s available, "
-                    f"{seconds}s requested"
-                )
             self._conn.execute(
                 "INSERT INTO leases (lease_id, child_id, device_id, session, "
                 "reserved_seconds, chunk_seconds, deadline_boottime, state, "
@@ -811,7 +946,14 @@ class Store:
                     int(free),
                 ),
             )
+            if not free:
+                self._conn.execute("INSERT INTO usage_windows(lease_id, boot) VALUES (?,?)",
+                                   (lease_id, self.boot))
+                if self.balance(child_id).available < 0:
+                    raise InsufficientFunds("Grant exceeds shared balance")
             if metered:
+                if not self.trusts_meter(child_id, device_id):
+                    raise NotAuthorised("No trusted meter for this binding")
                 self._conn.execute("INSERT INTO metered_leases(lease_id) VALUES (?)", (lease_id,))
             return {"lease_id": lease_id, "reserved_seconds": seconds}
 
@@ -849,20 +991,16 @@ class Store:
             lease = self._require_open_lease(lease_id)
             if self._is_blocked(lease.child_id) or self.pending_adjustment(lease.child_id):
                 raise NotAuthorised(f"{lease.child_id} is blocked or changing")
-            available = self.balance(lease.child_id).available
             if lease.free_usage != self.is_unlimited(lease.child_id):
                 raise NotAuthorised("Account mode changed")
-            if not lease.free_usage and available < seconds:
-                raise InsufficientFunds(
-                    f"{lease.child_id} has {available}s available, "
-                    f"{seconds}s needed to renew"
-                )
             reserved = lease.reserved_seconds + seconds
             self._conn.execute(
                 "UPDATE leases SET reserved_seconds = ?, deadline_boottime = ? "
                 "WHERE lease_id = ?",
                 (reserved, deadline_boottime, lease_id),
             )
+            if not lease.free_usage and self.balance(lease.child_id).available < 0:
+                raise InsufficientFunds("Renewal exceeds shared balance")
             return {
                 "lease_id": lease_id,
                 "reserved_seconds": reserved,
@@ -908,15 +1046,7 @@ class Store:
                 used = min(lease.reserved_seconds, max(used, int(spent_here)))
             if lease.free_usage:
                 used = 0
-            if used:
-                self._append_ledger(
-                    operation_id, lease.child_id, -used, f"lease {lease_id}",
-                    recorded_at, lease_id,
-                )
-            self._conn.execute(
-                "UPDATE leases SET state = ?, settled_seconds = ?, settled_at = ? WHERE lease_id = ?",
-                (LEASE_SETTLED, used, recorded_at, lease_id),
-            )
+            self._settle(lease, used, operation_id, recorded_at)
             return {"lease_id": lease_id, "used_seconds": used}
 
         return self._mutate(
@@ -936,15 +1066,7 @@ class Store:
         def body() -> dict[str, Any]:
             lease = self._require_open_lease(lease_id)
             used = 0 if lease.free_usage else lease.reserved_seconds
-            if used:
-                self._append_ledger(
-                    operation_id, lease.child_id, -used,
-                    f"lease {lease_id} (unclear)", recorded_at, lease_id,
-                )
-            self._conn.execute(
-                "UPDATE leases SET state = ?, settled_seconds = ?, settled_at = ? WHERE lease_id = ?",
-                (LEASE_SETTLED, used, recorded_at, lease_id),
-            )
+            self._settle(lease, used, operation_id, recorded_at, unclear=True)
             return {"lease_id": lease_id, "used_seconds": used}
 
         return self._mutate(operation_id, {"lease": lease_id, "unclear": True}, body)
@@ -995,8 +1117,10 @@ class Store:
     def has_provisional_usage(self, child_id):
         return self._conn.execute(
             "SELECT 1 FROM metered_leases m JOIN leases l USING(lease_id) "
-            "JOIN ledger b ON b.entry_id = l.lease_id || '/unclear' "
-            "WHERE l.child_id=? AND m.refund_allowed=1 AND m.final_used IS NULL LIMIT 1",
+            "LEFT JOIN usage_windows w USING(lease_id) "
+            "LEFT JOIN ledger b ON b.entry_id = l.lease_id || '/unclear' "
+            "WHERE (w.provisional=1 OR b.entry_id IS NOT NULL) "
+            "AND l.child_id=? AND m.refund_allowed=1 AND m.final_used IS NULL LIMIT 1",
             (child_id,)).fetchone() is not None
 
     def cancel_old_refunds(self, child_id):
@@ -1030,26 +1154,25 @@ class Store:
                         "refund_seconds": 0}
             refund = 0
             if lease.state == LEASE_OPEN:
-                if used:
-                    self._append_ledger(lease_id + "/metered-spent", child_id, -used,
-                                        f"lease {lease_id}", recorded_at, lease_id)
-                self._conn.execute(
-                    "UPDATE leases SET state = ?, settled_seconds = ?, settled_at = ? WHERE lease_id = ?",
-                    (LEASE_SETTLED, used, recorded_at, lease_id))
+                self._settle(lease, used, lease_id + "/metered-spent", recorded_at)
             elif row["refund_allowed"]:
-                # Only timeout/unclear charges are provisional, not a
-                # normal settlement from an earlier protocol operation.
                 provisional = self._conn.execute(
-                    "SELECT 1 FROM ledger WHERE entry_id = ? AND lease_id = ?",
-                    (lease_id + "/unclear", lease_id)).fetchone()
-                if provisional:
-                    refund = max(0, lease.settled_seconds - used)
+                    "SELECT provisional FROM usage_windows WHERE lease_id=?",
+                    (lease_id,)).fetchone()
+                if provisional is None:  # pre-upgrade lease
+                    provisional = self._conn.execute(
+                        "SELECT 1 FROM ledger WHERE entry_id=? AND lease_id=?",
+                        (lease_id + "/unclear", lease_id)).fetchone()
+                if provisional and provisional[0] and used < lease.settled_seconds:
+                    removed = lease.settled_seconds - used
+                    refund = self._unique(lease, used, lease.settled_seconds)
                     if refund:
                         self._append_ledger(lease_id + "/metered-refund", child_id, refund,
                                             "usage correction", recorded_at, lease_id)
-                        self._conn.execute(
-                            "UPDATE leases SET settled_seconds = ? WHERE lease_id = ?",
-                            (lease.settled_seconds - refund, lease_id))
+                    self._conn.execute("UPDATE leases SET settled_seconds=? WHERE lease_id=?",
+                                       (used, lease_id))
+                    self._conn.execute("UPDATE usage_windows SET shared=shared-? WHERE lease_id=?",
+                                       (removed-refund, lease_id))
             self._conn.execute("UPDATE leases SET settled_at=? WHERE lease_id=?",
                                (recorded_at, lease_id))
             self._conn.execute("UPDATE metered_leases SET final_used = ? WHERE lease_id = ?",
@@ -1089,14 +1212,11 @@ class Store:
         renewal reserves the next block.
         """
         balance = self.balance(child_id)
-        running = sum(
-            lease.remaining(now_boottime) for lease in self.open_leases(child_id) if not lease.free_usage
-        )
-        return int(balance.available + running)
+        return balance.balance - self._pending_seconds(child_id, now_boottime)
 
     def in_use(self, child_id: str, now_boottime: float) -> int:
         """Seconds already gone of the block(s) now running."""
-        return sum(lease.elapsed(now_boottime) for lease in self.open_leases(child_id) if not lease.free_usage)
+        return self._pending_seconds(child_id, now_boottime)
 
     def lease_problems(self, now_boottime: float) -> list[str]:
         """Reservations that do not cover their own window, or lie in the future.
@@ -1132,9 +1252,10 @@ class Store:
     def expired(self, now_boottime: float) -> list[Lease]:
         """Open leases whose hard deadline has passed.  Caller decides what to do."""
         rows = self._conn.execute(
-            "SELECT * FROM leases WHERE state = ? AND deadline_boottime <= ? "
+            "SELECT l.* FROM leases l LEFT JOIN usage_windows w USING(lease_id) "
+            "WHERE l.state=? AND (l.deadline_boottime <= ? OR w.boot <> ?) "
             "ORDER BY deadline_boottime",
-            (LEASE_OPEN, now_boottime),
+            (LEASE_OPEN, now_boottime, self.boot),
         ).fetchall()
         return [_lease(r) for r in rows]
 
@@ -1179,8 +1300,8 @@ class Store:
     def booking_problems(self) -> list[str]:
         """Ledger bookings that the leases table does not account for.
 
-        Every second spent is booked once, against the lease that spent it, and
-        a settled lease records the same number.  The two can drift apart in one
+        A settled lease records device seconds. Subtract its signed overlap
+        adjustment to get the matching net ledger debit.  The two can drift apart in one
         direction only -- the ledger is append-only and cannot be edited, while a
         lease row can be lost by a migration or a hand-run repair.  When they
         disagree, the balance is wrong and nothing else looks broken: ``check``
@@ -1189,7 +1310,7 @@ class Store:
         problems: list[str] = []
         rows = self._conn.execute(
             "SELECT l.lease_id AS lease_id, -SUM(l.seconds) AS booked,"
-            "       (SELECT s.settled_seconds FROM leases s"
+            "       (SELECT s.settled_seconds-COALESCE(w.shared,0) FROM leases s LEFT JOIN usage_windows w USING(lease_id)"
             "         WHERE s.lease_id = l.lease_id) AS settled"
             "  FROM ledger l"
             " WHERE l.lease_id IS NOT NULL"
@@ -1213,8 +1334,8 @@ class Store:
                     f"{booked}s was booked ({booked - int(settled):+d}s)"
                 )
         for row in self._conn.execute(
-            "SELECT lease_id, settled_seconds FROM leases WHERE state = ? "
-            "AND settled_seconds > 0",
+            "SELECT lease_id, settled_seconds FROM leases LEFT JOIN usage_windows USING(lease_id) WHERE state = ? "
+            "AND settled_seconds <> COALESCE(shared,0)",
             (LEASE_SETTLED,),
         ).fetchall():
             if row["lease_id"] not in seen:

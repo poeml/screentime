@@ -32,8 +32,17 @@ Bildschirmsperre an. Der Testmodus rechnet ebenfalls ab, sperrt aber nicht.
 Der Client speichert den abschließenden Verbrauch vor dem Versand und
 wiederholt die Meldung bis zur Bestätigung. Bei fehlendem Abschluss kann
 der Server die Reservierung zunächst vollständig belasten und später
-korrigieren. Gleichzeitig genutzte Rechner verbrauchen jeweils eigene
-Sekunden aus dem gemeinsamen Guthaben.
+korrigieren. Pro Kind zählt jede Sekunde nur einmal. Pro Gerät und Kind
+ist eine Freigabe möglich. Die Geräte behalten unabhängige Fristen.
+Nutzt ein Kind den Laptop von 15:00 bis 15:10 und den Desktop von 15:05
+bis 15:15, kostet das 15 Minuten. Der Verlauf zeigt für jedes Gerät
+10 Minuten. Die Summe der Gerätezeiten kann den Verbrauch übersteigen.
+
+Der Server reserviert die Vereinigungsmenge der Zeitfenster. Eine bloße
+Gutschrift nach Sitzungsende würde den zweiten Rechner bei knappem Guthaben
+zu früh sperren. Ein gemeinsames Freigabeobjekt würde die getrennte
+Rückgabe und den Offlinebetrieb erschweren. Details zu verspäteten
+Abschlüssen und zur zeitlichen Auflösung stehen im [Kontomodell](docs/ledger.md).
 
 ## Tagesregeln
 

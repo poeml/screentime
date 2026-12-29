@@ -75,5 +75,28 @@ class DurationTest(unittest.TestCase):
             wire.whole_seconds(60.5, "used_s")
 
 
+class LimitsTest(unittest.TestCase):
+    def test_byte_and_depth_boundaries(self):
+        raw = wire.encode(wire.message(wire.HELLO, "test"))
+        self.assertEqual(wire.decode(raw.ljust(wire.MAX_BYTES))["id"], "test")
+        nested = wire.message(wire.HELLO, "test")
+        value = 0
+        for _ in range(17):
+            value = [value]
+        nested["extra"] = value
+        for bad in (raw.ljust(wire.MAX_BYTES+1), json.dumps(nested),
+                    json.dumps(dict(nested, extra=chr(0xd800))),
+                    json.dumps(dict(nested, extra="ä" * 8300), ensure_ascii=False)):
+            with self.assertRaises(wire.WireError):
+                wire.decode(bad)
+        with self.assertRaises(wire.WireError):
+            wire.seconds(10**400, "duration")
+
+    def test_device_names_match_manual_enrollment(self):
+        for bad in ("", "a+", "#", "a b", "a"*129):
+            with self.assertRaises(wire.WireError):
+                wire.parse_topic(wire.topic_up("ada", bad))
+
+
 if __name__ == "__main__":
     unittest.main()

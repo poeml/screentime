@@ -1,6 +1,6 @@
 # The time account and persisted data
 
-Current implementation: Store schema **12**.
+Current implementation: Store schema **14**.
 Source of truth: [store.py](../src/screentime/store.py), accounts.py,
 protocol.py, usage_journal.py and their regression tests. The Django
 database does not contain a second credit balance.
@@ -25,6 +25,8 @@ in store.py for exact SQL and constraints.
 | 10 | downtime (child_id, start_minute, end_minute, timezone) |
 | 11 | downtime.enabled, existing schedules remain enabled |
 | 12 | leases.settled_at, usage_carry, spent_requests, ledger_lease index |
+| 13 | device_status, last contact day and client version |
+| 14 | usage_windows, trusted_meters |
 
 | Table | Persisted fields and purpose |
 | --- | --- |
@@ -49,9 +51,9 @@ same balance. Session labels are not a cryptographic fencing token.
 credited  = max(carry, 0) + sum(positive ledger seconds without lease_id)
 spent     = max(-carry, 0) + sum(-seconds where seconds < 0 OR lease_id IS NOT NULL)
 balance   = credited - spent
-reserved  = sum(reserved_seconds of open paid leases)
+reserved  = length(union(open paid windows) minus union(booked windows))
 available = balance - reserved
-left      = available + sum(remaining of open paid leases)
+left      = balance - length(union(elapsed paid windows) minus union(booked windows))
 ```
 
 A positive correction linked to a lease reduces spent, not parent credit.
@@ -59,6 +61,36 @@ Negative parent adjustments also contribute to spent. Free leases reserve
 permission but do not reserve paid credit. Store.left truncates to integer
 seconds; the parent snapshot clamps negative displayed time to zero.
 The browser extrapolates only from server-provided paid lease durations.
+
+## Concurrent use and the schema 14 upgrade
+
+Back up the ledger before starting the new authority. Older binaries refuse
+schema 14. Upgrade while there are no open grants if possible. Historical
+charges and outstanding pre-upgrade grants retain their old additive rules.
+Update the portal and its static assets with the authority.
+
+Each new paid lease has a usage_windows row. Intervals are grouped by child
+and authority boot ID. A device contributes the half-open interval starting
+at the integer boot second of grant, with length equal to reserved seconds
+(or consumed seconds on settlement). The wire protocol reports a total,
+so gaps within a single grant, including suspend, cannot be placed exactly.
+Per-device daily totals remain visible. Their sum can exceed the child's
+total. History estimates local midnight from the original opening time.
+
+Each settlement debits only the part outside already settled intervals.
+An open peer can still return its entire grant. A late final refunds only
+the removed tail outside all other settled intervals. The signed shared
+column reconciles device duration with net ledger debit for each lease.
+A correction can be linked to a different lease than the original debit.
+Even a fully covered timeout with zero debit retains its provisional flag.
+When a peer is compacted, only its covered intersection with still mutable
+grants survives in those grants, without the expired device or lease ID.
+
+Managed enrollment trusts the installed privileged meter. Existing bindings
+retain their compatibility on upgrade. For a new manual binding use
+`screentime-admin allow DEVICE CHILD --trusted-meter` only if the local
+meter and key are protected. Without it, new manual bindings use legacy
+settlement. The flag is a trust decision, not remote attestation.
 
 ## Usage retention
 
@@ -96,9 +128,10 @@ CLOCK_BOOTTIME includes suspend and bounds offline authorization.
 CLOCK_MONOTONIC measures awake usage in the durable client meter.
 A lease deadline and its original start are on the authority's boot clock;
 Wall time drives history and calendar rules. A server process restart on the same boot
-sweeps lapsed leases and keeps valid ones. A full host reboot or restoration
-from another boot is not protected by a complete server boot-ID/fencing
-protocol. Do not restore live leases as though the clocks were comparable.
+sweeps lapsed leases and keeps valid ones. The first sweep after a host
+reboot settles paid schema 14 grants from the previous boot conservatively.
+Free and pre-upgrade grants lack a boot ID. Do not restore live leases as
+though the clocks were comparable.
 A clean metered client does not reuse an old lease after restarting.
 
 ## Settlement and durable usage
@@ -156,7 +189,7 @@ Skipped clock times move to the first valid minute. Repeated times use the
 earliest start and latest end. The authority limits grants and renewals to
 the next start, including free leases. Disabling preserves saved times.
 
-## Web identity database (through migration 0010)
+## Web identity database (through migration 0011)
 
 Django/PostgreSQL in deployment, SQLite for isolated tests. See
 [models.py](../web/portal/models.py) and portal/migrations.
@@ -189,6 +222,6 @@ PostgreSQL identity database, CA/ACL material and protected configuration.
 Keep them access restricted. Test restoration with no outstanding grants
 or a documented conservative recovery procedure; never run two authorities.
 Server startup migrates automatically; the web package attempts migrations
-as screentimeapp. Downgrades after schema 12 / portal 0010 are not automatic.
+as screentimeapp. Downgrades after schema 14 / portal 0011 are not automatic.
 See [setup](setup.md) and [web deployment](../web/deployment.md).
 

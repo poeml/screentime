@@ -86,7 +86,9 @@ In the overview combine +/- five, fifteen or thirty minutes and Book;
 Discard clears an unbooked draft. Reset requires confirmation and leaves
 history. Suspend usage preserves credit; adding credit does not resume a
 pause. Unlimited preserves paid credit, and suspension still wins. Use the
-same child for every computer: ten minutes of paid use on two computers at once cost twenty minutes in total. There is no nightly reset; automatic daily refill is optional.
+same child for every computer: ten minutes on two computers at once
+cost ten minutes in total. Both device rows show ten minutes. Only the
+overlap counts once. There is no nightly reset; automatic daily refill is optional.
 
 Changes that withdraw existing grants may be pending until devices return
 them or their deadlines expire. Offline devices cannot obtain new grants.

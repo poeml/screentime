@@ -39,7 +39,7 @@ def make_server(chunk_minutes=None):
     store.migrate()
     store.add_child("c", "ada", "Ada")
     store.add_device("d", "laptop", "Laptop")
-    store.authorise("a", "laptop", "ada")
+    store.authorise("a", "laptop", "ada", trusted_meter=True)
     store.credit("cr", "ada", 4 * 3600, "start", "2026-12-07T08:00:00Z")
     if chunk_minutes:
         store.set_policy("p", "ada", chunk_minutes * 60)
@@ -66,6 +66,20 @@ class ServerTest(unittest.TestCase):
         topic, payload = up(message={"type": kind, "id": op, "session": "s1", **fields})
         self.server.on_message(topic, payload)
         return self.broker.last(wire.topic_down("ada", "laptop"))
+
+    def test_untrusted_manual_binding_cannot_select_refunds(self):
+        self.store.add_device("manual", "pc", "PC")
+        self.store.authorise("allow", "pc", "ada")
+        self.server.on_message(*up(device="pc", id="pc/hello/1", durable_usage=True))
+        answer = self.broker.last(wire.topic_down("ada", "pc"))
+        self.assertFalse(answer["metered"])
+        self.assertFalse(self.store.is_metered(answer["lease"]))
+
+    def test_bad_json_does_not_interrupt_next_request(self):
+        for raw in (b" " * 16385, "[" * 2000 + "]" * 2000,
+                    "9" * 5000, "[" * 20 + "]" * 20):
+            self.server.on_message(wire.topic_up("ada", "laptop"), raw)
+        self.assertEqual(self.request()["action"], "granted")
 
     def test_access_check_is_read_only_and_respects_parent_policy(self):
         before = self.store.balance("ada")
