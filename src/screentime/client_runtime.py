@@ -356,7 +356,7 @@ class Meter:
             if left > 10:
                 self.final_notice_lease = None
             elif (0 < left <= 10 and self.final_notice_lease != self.client.lease_id
-                  and self.client.expiry_reason != wire.DOWNTIME):
+                  and self.client.expiry_reason != wire.DOWNTIME and self.client.pause_remaining() is None):
                 self.final_notice_lease = self.client.lease_id
                 body = ("Your screen time is almost up. The screen will lock shortly."
                         if self.client.no_more_time else
@@ -399,6 +399,10 @@ class Meter:
                     and message["id"] == lease + "/final-usage"):
                 self.journal.acknowledge(lease)
             return
+        if message["type"] == wire.PAUSE_NOTICE:
+            if self.client and self.client.running:
+                self.client.pause_notice(message)
+            return
         if message["type"] == wire.RETURN_LEASE:
             self._begin_return(message)
             return
@@ -440,6 +444,8 @@ class Meter:
             return
         self.entry_notice_pending = False
         # The upcoming downtime warning takes priority over a welcome.
+        if self.client.pause_remaining() is not None:
+            return
         if self.client.expiry_reason == wire.DOWNTIME and self.client.remaining() <= 300:
             return
         if self.client.unlimited:
@@ -486,7 +492,8 @@ class Meter:
         item = self.returning
         must_stop = item["action"] in ("pause", "reset") or (
             self.handoff_until is not None and now >= self.handoff_until)
-        if must_stop and self.session is not None and now >= item["next_lock"]:
+        if (must_stop and self.session is not None and now >= item["next_lock"]
+                and (self.denied != self.session or now >= self.relock_at)):
             self._deny(self.session, wire.PAUSED if item["action"] == "pause" else wire.PENDING)
             item["next_lock"] = now + RELOCK_SECONDS
         # Unknown logind state is not confirmation of a stopped session.
@@ -647,6 +654,9 @@ async def run_client(config, clock, broker, dry_run):
         task(asyncio.to_thread(notifier, title, body))
 
     def urgent_notification(title, body):
+        if title == "Zeitfarm · Pause":
+            task(asyncio.to_thread(urgent_notifier, title, body))
+            return
         task(asyncio.to_thread(urgent_notifier, translations.gettext("%(title)s — time almost up") % {"title": title},
                                translations.gettext("%(body)s Save your work now.") % {"body": body}))
 

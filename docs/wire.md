@@ -224,3 +224,14 @@ can indicate rejection by CSRF middleware. When transport fails after a
 write, the result can be unknown. Preserve the operation ID on explicit retry.
 
 Enabling or changing an active schedule while any lease is open returns refused. Disabling it remains possible.
+
+### Scheduled parent pauses (0.8.2)
+
+The parent RPC accepts pause30, pause60 and pause300, cancel for a pending
+countdown, and pause for immediate enforcement. The authority stores one
+deadline per child. A non-retained pause/notice refers to a specific lease
+and carries delay in seconds or null for cancellation. Lease responses repeat
+the schedule as pause_delay and pause_id. A duplicate cannot move the local
+deadline later. No notice grants time. At expiry the normal pause withdrawal
+protocol settles active leases. Older clients enforce that withdrawal when
+connected. A disconnected device may miss a notice or cancellation.

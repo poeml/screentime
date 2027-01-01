@@ -210,6 +210,9 @@ class Client:
         #: ``remaining <= mark < peak``.  Without the peak, a mark far above
         #: the remaining time would count as "reached" and fire at once.
         self._peak = 0.0
+        self.pause_at = None
+        self.pause_id = None
+        self.pause_marks = set()
 
     # -- what the state machine reports ------------------------------------
 
@@ -256,10 +259,42 @@ class Client:
         if self.deadline is None and self._pending_id is not None:
             self._pending_at = self.clock.boottime() - RETRY_SECONDS
 
+    def pause_remaining(self):
+        if self.pause_at is None:
+            return None
+        left = max(0, self.pause_at - self.clock.boottime())
+        if ((self.no_more_time or self.expiry_reason == wire.DOWNTIME) and left > self.remaining()
+                or not self.unlimited and left > self.total_remaining()):
+            return None
+        return left
+
+    def pause_notice(self, message):
+        if not self.lease_id or message.get("lease") != self.lease_id or "delay" not in message:
+            return
+        delay = message["delay"]
+        if delay is None:
+            if self.pause_at is not None:
+                self._notify_hook("Zeitfarm", self.translations.gettext("The planned pause was cancelled."))
+            self.pause_at = self.pause_id = None
+            self.pause_marks.clear()
+            return
+        if type(delay) not in (int, float) or not 0 <= delay <= 300:
+            return
+        deadline = self.clock.boottime() + delay
+        if self.pause_id == message["id"]:
+            self.pause_at = min(self.pause_at, deadline)
+        else:
+            self.pause_id, self.pause_at = message["id"], deadline
+            self.pause_marks.clear()
+        self._check_notifications(self.clock.boottime())
+
     def tick(self) -> None:
         """One pass: ask for time, renew, or expire.  Call this every second."""
         now = self.clock.boottime()
         if self.locked:
+            return
+        if self.pause_at is not None and now >= self.pause_at and self.pause_at <= self.deadline:
+            self._lock_once(wire.PAUSED)
             return
         if self.deadline is not None and now >= self.deadline:
             # The lease ran out with no answer.  That is not a server refusal,
@@ -295,6 +330,17 @@ class Client:
     def _check_notifications(self, now: float) -> None:
         """Fire each warning once as the remaining time crosses its mark."""
         if self.deadline is None or self.locked:
+            return
+        pause = self.pause_remaining()
+        if pause is not None:
+            crossed = {mark for mark in (300, 60, 10) if 0 < pause <= mark} - self.pause_marks
+            if crossed:
+                self.pause_marks.update(crossed)
+                minutes, seconds = divmod(math.ceil(pause), 60)
+                body = self.translations.gettext(
+                    "Your parents are pausing screen time in %(time)s. Save your work. You keep your remaining credit."
+                ) % {"time": f"{minutes}:{seconds:02d}"}
+                self._notify_urgent("Zeitfarm · Pause", body)
             return
         if self.expiry_reason == wire.DOWNTIME:
             remaining = self.remaining()
@@ -539,6 +585,10 @@ class Client:
         if self.expiry_reason != wire.DOWNTIME:
             self._downtime_fired.clear()
         self._last_reply_id = reply_id if isinstance(reply_id, str) else None
+        # A grant also synchronises a missed announcement or cancellation.
+        if "pause_delay" in message:
+            self.pause_notice({"id": message.get("pause_id", reply_id),
+                               "lease": lease_id, "delay": message["pause_delay"]})
         if action == wire.LOCK:
             self._peak = max(self._peak, self.total_remaining())
             log.info("No extension granted; local time expires in %s (total credit left: %s)",

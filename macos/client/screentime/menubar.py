@@ -30,6 +30,8 @@ def snapshot(meter, online):
         left = reserved
         if reserved <= 0:
             status = "expired"
+        elif getattr(c, "pause_at", None) is not None and c.pause_remaining() is not None:
+            status, left = "pausing", math.ceil(c.pause_remaining())
         elif c.expiry_reason == wire.DOWNTIME:
             status = "curfew"
         elif c.expiry_reason == wire.PAUSED:
@@ -200,6 +202,7 @@ def display(data, de=True):
             if data["credit"] is not None:
                 items.append(tr("Guthaben ", "Credit ") + duration(data["credit"]))
         elif state == "pausing":
+            title = "Ⅱ " + title
             items.append(tr("Pause in ", "Pause in ") + duration(n))
         elif state == "offline":
             items.append(tr("Offline nutzbar für ", "Offline for ") + duration(n))

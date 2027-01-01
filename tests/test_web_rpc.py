@@ -102,6 +102,26 @@ class WebRPCTest(unittest.TestCase):
         self.assertEqual(state["left_seconds"], 600)
         self.assertEqual(state["lease_remaining_ms"], [0])
 
+    def test_pause_retry_restart_and_history(self):
+        self.request("ensure", name="One")
+        self.request("adjust", operation="web/test/1", action="+15")
+        plan = dict(operation="web/test/2", action="pause60")
+        self.assertTrue(self.request("adjust", **plan)["ok"])
+        self.server.clock.advance(25)
+        self.assertTrue(self.request("adjust", **plan)["ok"])
+        self.assertEqual(self.request("snapshot")["data"]["pause_seconds"], 35)
+        self.server.clock.advance(35)
+        self.server = Server(self.store, self.server.clock, self.broker, web_commands=True)
+        self.server.start()
+        state = self.request("snapshot")["data"]
+        self.assertTrue(state["blocked"])
+        self.assertEqual(state["left_seconds"], 900)
+        self.assertEqual([e["operation_id"] for e in state["entries"] if e["reason"] == "pause"],
+                         ["web/test/2"])
+        self.request("adjust", operation="web/test/3", action="resume")
+        self.request("adjust", **plan)
+        self.assertIsNone(self.request("snapshot")["data"]["pause_seconds"])
+
     def test_pause_preserves_credit(self):
         self.request("ensure", name="One")
         self.request("adjust", operation="web/test/1", action="+15")

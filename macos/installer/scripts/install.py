@@ -12,7 +12,7 @@ import subprocess
 import sys
 import tomllib
 
-VERSION = "0.8.1"
+VERSION = "0.8.2"
 APP = "Zeitfarm.app"
 NOTICES = "screentime/Zeitfarm Hinweise.app"
 LAUNCHER = (b"#!/bin/sh\nexec /Library/Zeitfarm/python/bin/python3.13 -ISB "
@@ -21,6 +21,7 @@ ICON = "87c90cfb808ea8372086d373b8b6d695530ebbf39bc59991f9927d76cc80abb6"
 # Fingerprint of the installed text files, excluding runtime, bundles, private
 # data and generated state. 0.1.7 kept the 0.1.6 parent application.
 LEGACY = {
+    "6e82e1cec476543748b2ed9bdfe9a5db82a721e017f7d6b03192256ae552e413": "0.8.1",
     "f65080c3e70018201cd5bb7b29a39174ffdc3949fd813d692aa9115a545a7f3d": "0.8.0",
     "eb21d2f227c7e28c749b98fd2e9d70d93c3ee5a465a3a92ddb47a08939b9c559": "0.1.12",
     "1a9c3ac520a052b8eda4275cb947fec016f19b3f967c8903648e0ff92a7023c6": "0.1.11",
@@ -70,7 +71,7 @@ def parent_info(version):
     return dict(CFBundleExecutable="Zeitfarm", CFBundleName="Zeitfarm",
                 CFBundleDisplayName="Zeitfarm", CFBundleIdentifier="de.zeitfarm.setup",
                 CFBundlePackageType="APPL", CFBundleShortVersionString=version,
-                CFBundleVersion={"0.8.0": "800", VERSION: "801"}.get(version, version.replace(".", "").lstrip("0")),
+                CFBundleVersion={"0.8.0": "800", "0.8.1": "801", VERSION: "802"}.get(version, version.replace(".", "").lstrip("0")),
                 CFBundleIconFile="Zeitfarm.icns", NSHighResolutionCapable=True,
                 LSMinimumSystemVersion="14.0" if version == "0.1.5" else "12.0")
 
@@ -131,7 +132,7 @@ def identify(base, current):
         check(not exists(base / APP), "Fremde Zeitfarm.app.")
     else:
         bundle(base, APP, version)
-    if version in ("0.1.7", "0.1.8", "0.1.9", "0.1.10", "0.1.11", "0.1.12", "0.8.0", VERSION):
+    if version in ("0.1.7", "0.1.8", "0.1.9", "0.1.10", "0.1.11", "0.1.12", "0.8.0", "0.8.1", VERSION):
         bundle(base, NOTICES, version)
     else:
         check(not exists(base / NOTICES), "Fremde Hinweis-App.")

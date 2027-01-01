@@ -111,7 +111,11 @@ def server_main(argv: list[str] | None = None) -> int:
             if metrics is not None and time.monotonic() >= next_report:
                 log.info("server_metrics %s", json.dumps(metrics.drain(), separators=(",", ":")))
                 next_report = time.monotonic() + config.metrics_interval
-            time.sleep(5)
+            for _ in range(5):
+                time.sleep(1)
+                if stopping:
+                    break
+                server.check_pauses()
     finally:
         broker.stop()
         store.close()

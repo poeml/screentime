@@ -32,7 +32,8 @@
         const valid = balance.hasAttribute("data-available") &&
             Number.isFinite(available) && leases.every(ms => Number.isFinite(ms) && ms >= 0);
         if (!Number.isFinite(left)) return;
-        readings.set(card, {left, available, leases, valid, at: performance.now(), failedAt: null});
+        const pause = source.querySelector("[data-pause-left]");
+        readings.set(card, {pause: pause ? Number(pause.dataset.pauseLeft) : null, left, available, leases, valid, at: performance.now(), failedAt: null});
         // A reconciliation may change the balance without changing its
         // structural live key (e.g. another device is still using time).
         const note = card.querySelector("[data-usage-note]");
@@ -51,6 +52,12 @@
         if (!reading || !balance || !status) return;
         const age = Math.max(0, performance.now() - reading.at);
         const elapsed = Math.min(age, STALE_MS, reading.failedAt ?? Infinity);
+        const countdown = card.querySelector("[data-pause-left]");
+        if (countdown && reading.pause !== null) {
+            const seconds = Math.max(0, reading.pause - Math.floor(age / 1000));
+            countdown.textContent = age >= STALE_MS || reading.failedAt !== null ? "–" :
+                Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+        }
         const remaining = reading.leases.reduce((max, ms) => Math.max(max, ms - elapsed), 0);
         // Keep the first snapshot authoritative to the second; only subtract
         // time covered by a known reservation. Do not spend unreserved credit.
@@ -149,6 +156,7 @@
             if (card.dataset.liveKey === next.dataset.liveKey ||
                     (card.querySelector("details[open]") &&
                      card.dataset.adjustmentPending === next.dataset.adjustmentPending &&
+                     !!card.querySelector("[data-pause-left]") === !!next.querySelector("[data-pause-left]") &&
                      card.dataset.blocked === next.dataset.blocked &&
                      card.dataset.unlimited === next.dataset.unlimited &&
                      card.dataset.openReservations === next.dataset.openReservations &&
@@ -205,7 +213,7 @@
         for (const card of document.querySelectorAll("[data-account]")) {
             paint(card);
             // Only while a parent operation is pending, check for completion faster.
-            if (card.dataset.adjustmentPending === "1") refresh(card);
+            if (card.dataset.adjustmentPending === "1" || card.querySelector("[data-pause-left]")?.textContent === "0:00") refresh(card);
         }
     }, 1000);
     setInterval(refreshVisible, POLL_MS);

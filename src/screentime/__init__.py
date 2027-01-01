@@ -15,5 +15,5 @@ DESIGN.md for the architecture and docs/adr for the decisions.
 # version.  See LICENSE for the full text.
 #
 
-__version__ = "0.8.1"
+__version__ = "0.8.2"
 __all__ = ["__version__"]

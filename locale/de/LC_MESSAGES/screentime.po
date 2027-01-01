@@ -438,3 +438,9 @@ msgstr "Deine tägliche Auszeit beginnt in %(duration)s."
 
 msgid "Your daily downtime has started. Your remaining screen time is preserved."
 msgstr "Deine tägliche Auszeit hat begonnen. Dein restliches Zeitguthaben bleibt erhalten."
+
+msgid "Your parents are pausing screen time in %(time)s. Save your work. You keep your remaining credit."
+msgstr "Deine Eltern pausieren deine Bildschirmzeit in %(time)s. Speichere jetzt. Dein Restguthaben bleibt erhalten."
+
+msgid "The planned pause was cancelled."
+msgstr "Die geplante Pause wurde aufgehoben."

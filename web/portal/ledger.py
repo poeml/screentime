@@ -36,6 +36,10 @@ def snapshot(child_id, *, history_offset=None):
                  else _call("history_snapshot", child_id, offset=history_offset, zone=settings.TIME_ZONE))
     else:
         with open_ledger() as store:
+            now = sample().boottime
+            schedule = accounts.scheduled_pause(store, child_id)
+            if schedule and accounts.pause_left(store, schedule, now) <= 0:
+                accounts.adjust_live(store, child_id, "scheduled/" + schedule["operation_id"], "pause", None, now)
             options = {} if history_offset is None else {
                 "report_zone": settings.TIME_ZONE, "history_limit": accounts.HISTORY_PAGE_SIZE, "history_offset": history_offset}
             state = accounts.snapshot(store, child_id, sample().boottime, **options)
@@ -55,6 +59,11 @@ def adjust(child_id, operation_id, action, expected=None):
     if settings.SCREENTIME_AUTHORITY == "mqtt":
         return _call("adjust", child_id, operation=operation_id, action=action, expected=expected)
     with open_ledger() as store:
+        if action in (*accounts.PAUSE_DELAYS, "cancel") or (
+                action == "pause" and accounts.scheduled_pause(store, child_id)):
+            if store.open_leases(child_id):
+                raise OpenReservations()
+            return accounts.adjust_live(store, child_id, operation_id, action, expected, sample().boottime)
         return accounts.adjust(store, child_id, operation_id, action, expected)
 
 

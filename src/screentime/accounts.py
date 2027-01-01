@@ -2,6 +2,8 @@
 """Parent account operations shared by the demo and the MQTT authority."""
 from datetime import datetime, timezone
 import re
+import time
+import math
 from .store import StoreError
 
 
@@ -11,6 +13,8 @@ def _timestamp():
 
 def _event(row):
     row = dict(row)
+    if row["reason"] == "pause":
+        row["operation_id"] = row["operation_id"].removeprefix("scheduled/")
     stamp = datetime.fromisoformat(row["recorded_at"])
     if stamp.tzinfo is None:
         stamp = stamp.replace(tzinfo=timezone.utc)
@@ -40,6 +44,20 @@ HISTORY_PAGE_SIZE = 20
 MAX_HISTORY_OFFSET = 1_000_000
 
 
+PAUSE_DELAYS = {"pause30": 30, "pause60": 60, "pause300": 300}
+
+
+def pause_left(store, row, now):
+    if row["boot"] == store.boot:
+        return row["deadline"] - now
+    return min(300, row["wall_deadline"] - time.time())
+
+
+def scheduled_pause(store, child_id):
+    return store._conn.execute("SELECT * FROM scheduled_pauses WHERE child_id=?",
+                               (child_id,)).fetchone()
+
+
 def snapshot(store, child_id, now, *, live=False, history_limit=10, history_offset=0, report_zone=None):
     if (type(history_limit) is not int or not 1 <= history_limit <= 100
             or type(history_offset) is not int or not 0 <= history_offset <= MAX_HISTORY_OFFSET):
@@ -49,6 +67,7 @@ def snapshot(store, child_id, now, *, live=False, history_limit=10, history_offs
         left = max(0, store.left(child_id, now))
         leases = store.open_leases(child_id)
         pending = store.pending_adjustment(child_id) if live else None
+        schedule = scheduled_pause(store, child_id)
         active = {lease.device_id for lease in leases if lease.remaining(now) > 0}
         devices = store._conn.execute(
             "SELECT d.device_id, d.display_name, s.contact_day, s.client_version FROM devices d "
@@ -82,6 +101,7 @@ def snapshot(store, child_id, now, *, live=False, history_limit=10, history_offs
         def hhmm(minutes):
             return f"{minutes // 60:02d}:{minutes % 60:02d}"
         return {
+            "pause_seconds": max(0, math.ceil(pause_left(store, schedule, now))) if schedule else None,
             "downtime_enabled": bool(downtime and downtime["enabled"]),
             "downtime_start": hhmm(downtime[0]) if downtime else "22:00",
             "downtime_end": hhmm(downtime[1]) if downtime else "08:00",
@@ -240,6 +260,7 @@ def retire_child(store, child_id):
     """Refuse future access permanently; settle outstanding grants normally."""
     store._begin()
     try:
+        store._conn.execute("DELETE FROM scheduled_pauses WHERE child_id=?", (child_id,))
         # Even an unprovisioned portal account gets a durable tombstone.
         store._conn.execute(
             "INSERT INTO children(child_id, display_name) VALUES (?, 'Retired') "
@@ -272,7 +293,7 @@ def adjust_live(store, child_id, operation_id, action, expected, now):
     no new grants during the barrier. A pause blocks grants immediately.
     """
     minutes = booking_minutes(action)
-    if minutes is None and action not in ("reset", "pause", "resume", "unlimited", "limited"):
+    if minutes is None and action not in (*PAUSE_DELAYS, "cancel", "reset", "pause", "resume", "unlimited", "limited"):
         raise StoreError("Unknown web action")
     if action == "reset" and (type(expected) is not int or expected < 0):
         raise StoreError("Reset requires a confirmed balance")
@@ -286,6 +307,21 @@ def adjust_live(store, child_id, operation_id, action, expected, now):
         store._require_child(child_id)
         if store.is_retired(child_id):
             raise StoreError("Child retired")
+        schedule = scheduled_pause(store, child_id)
+        if action in PAUSE_DELAYS:
+            if schedule or store.is_blocked(child_id) or store.pending_adjustment(child_id):
+                raise AdjustmentPending("Pause already pending")
+            delay = PAUSE_DELAYS[action]
+            store._conn.execute("INSERT INTO scheduled_pauses VALUES (?,?,?,?,?)",
+                                (child_id, operation_id, store.boot, now + delay, time.time() + delay))
+            return {"child_id": child_id, "seconds": 0, "schedule_changed": True}
+        if action == "cancel":
+            if not schedule or pause_left(store, schedule, now) <= 0:
+                raise AdjustmentPending("No upcoming pause")
+            store._conn.execute("DELETE FROM scheduled_pauses WHERE child_id=?", (child_id,))
+            return {"child_id": child_id, "seconds": 0, "schedule_changed": True}
+        if action == "pause":
+            store._conn.execute("DELETE FROM scheduled_pauses WHERE child_id=?", (child_id,))
         if store.pending_adjustment(child_id):
             raise AdjustmentPending("A previous change is still pending")
         leases = store.open_leases(child_id)

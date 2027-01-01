@@ -1,3 +1,10 @@
+screentime (0.8.2-1) UNRELEASED; urgency=medium
+
+  * Schedule parent pauses per child, with cancellation and desktop warnings.
+  * Migrate the authority to ledger schema 15.
+
+ -- Zeitfarm Development <dev@localhost>  Fri, 01 Jan 2027 12:00:00 +0100
+
 screentime (0.8.1-1) unstable; urgency=medium
 
   * Count overlapping device usage once per child, including reservations,

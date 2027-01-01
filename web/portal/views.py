@@ -13,7 +13,7 @@ from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from screentime.store import StoreError
-from screentime.accounts import booking_minutes, MAX_BOOKING_MINUTES, HISTORY_PAGE_SIZE, MAX_HISTORY_OFFSET
+from screentime.accounts import PAUSE_DELAYS, booking_minutes, MAX_BOOKING_MINUTES, HISTORY_PAGE_SIZE, MAX_HISTORY_OFFSET
 from . import ledger
 from .models import Device, BookingActor, ChildAccount, ParentPreference
 
@@ -65,12 +65,12 @@ class AdjustmentForm(forms.Form):
         action = data.get("action")
         minutes = data.pop("minutes", None)
         confirmed_pause = data.pop("confirmed_pause", False)
-        if action == "pause" and not confirmed_pause:
+        if action in ("pause", *PAUSE_DELAYS) and not confirmed_pause:
             raise forms.ValidationError(_("Confirm suspension before locking usage."))
         if action == "book" and minutes is not None:
             action = f"{minutes:+d}"
             data["action"] = action
-        if action not in ("reset", "pause", "resume", "unlimited", "limited") and booking_minutes(action) is None:
+        if action not in (*PAUSE_DELAYS, "cancel", "reset", "pause", "resume", "unlimited", "limited") and booking_minutes(action) is None:
             raise forms.ValidationError(_("Invalid request. No changes were made."))
         if data.get("action") == "reset" and data.get("expected") is None:
             raise forms.ValidationError(_("Confirm the balance before resetting it."))

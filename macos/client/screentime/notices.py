@@ -19,6 +19,11 @@ log = logging.getLogger("zeitfarm.notices")
 # numeric durations to the GUI. No server strings, account or device names.
 _D = r"([0-9]+ (?:h|min|s|minutes?|seconds?)(?: [0-9]+ (?:min|s))*)"
 _TRANSLATIONS = (
+    (r"Your parents are pausing screen time in ([0-5]:[0-5][0-9])\.",
+     "Deine Eltern pausieren deine Bildschirmzeit in {}."),
+    (r"Save your work\.", "Speichere jetzt."),
+    (r"You keep your remaining credit\.", "Dein Restguthaben bleibt erhalten."),
+    (r"The planned pause was cancelled\.", "Die geplante Pause wurde aufgehoben."),
     (rf"Screen time available: {_D}\.", "Du hast noch {} Bildschirmzeit."),
     (rf"Only {_D} of screen time left\.", "Nur noch {} Bildschirmzeit."),
     (rf"Screen time remaining: {_D}\.", "Noch {} Bildschirmzeit."),

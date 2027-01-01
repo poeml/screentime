@@ -42,7 +42,7 @@ from zoneinfo import ZoneInfo
 from typing import Any, Callable, Iterable
 
 USAGE_RETENTION = timedelta(days=30)
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 # Lease states.  A lease is ``open`` while its seconds are reserved, and
 # ``settled`` once the consumed amount has been booked.  There is no
@@ -229,6 +229,14 @@ MIGRATIONS: list[str] = [
         provisional INTEGER NOT NULL DEFAULT 0,
         covered TEXT NOT NULL DEFAULT '[]'
     );
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS scheduled_pauses (
+        child_id TEXT PRIMARY KEY REFERENCES children ON DELETE CASCADE,
+        operation_id TEXT UNIQUE NOT NULL, boot TEXT NOT NULL,
+        deadline REAL NOT NULL, wall_deadline REAL NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS scheduled_pauses_due ON scheduled_pauses(deadline);
     """
 ]
 

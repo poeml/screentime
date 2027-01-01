@@ -70,12 +70,16 @@ class LockDisplay:
         if state is None and client is not None and not client.locked and client.remaining() > 0:
             state = "active"
             details = {"until": now + client.total_remaining(), "unlimited": client.unlimited}
-            if client.expiry_reason == wire.DOWNTIME:
+            pause = client.pause_remaining() if getattr(client, "pause_at", None) is not None else None
+            if pause is not None:
+                details.update(pause_at=now + pause, manual_pause=True)
+            elif client.expiry_reason == wire.DOWNTIME:
                 details["pause_at"] = now + client.remaining()
         if state is None:
             self.close()
             return
-        if self.last == state and 0 <= now - self.written < 5:
+        key = (state, getattr(client, "pause_at", None))
+        if self.last == key and 0 <= now - self.written < 5:
             return
         tmp = None
         try:
@@ -89,7 +93,7 @@ class LockDisplay:
                 else:
                     os.fchmod(stream.fileno(), 0o644)
             os.replace(tmp, self.path)
-            self.last, self.written = state, now
+            self.last, self.written = key, now
         except OSError:
             log.debug("Lock display state unavailable", exc_info=True)
         finally:

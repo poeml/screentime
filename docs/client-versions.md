@@ -1,11 +1,11 @@
 # Gemeinsame Client-Releases
 
-Der Debian-Stand 0.8.1-1 enthält die gemeinsame Zeitabrechnung pro Kind.
-Der Server migriert beim Start auf Schema 14. Vorher das Zeitkonto sichern
-und laufende Freigaben möglichst beenden. Zuerst Server und Webanwendung
-aktualisieren. Bestehende Clients mit Protokoll v1 bleiben kompatibel.
-Der macOS-Quellstand trägt ebenfalls 0.8.1. Die letzte gemeinsame
-Testversion einschließlich des separaten Windows-Quellbaums war 0.8.0.
+Der Teststand 0.8.2 enthält geplante Pausen. Vor dem Update des Servers die
+Datenbank sichern und laufende Sitzungen beenden. Schema 15 ist mit älteren
+Serverversionen inkompatibel. Zuerst Server, dann Webportal samt statischen
+Dateien und Desktop-Clients aktualisieren. Ältere Clients kennen den Countdown
+nicht. Sie erhalten zur Fälligkeit den bisherigen Pausenbefehl. Ohne Verbindung
+kann ein Gerät die Ankündigung oder ihre Aufhebung verpassen.
 
 Der Client ergänzt bestehende MQTT-Anfragen um seine geladene Version.
 Der Server merkt sich je gekoppeltem Gerät die zuletzt gemeldete Version

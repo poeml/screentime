@@ -199,12 +199,12 @@ export default class Zeitfarm extends Extension {
             ? Math.floor(s / 60) + 'm ' + String(s % 60).padStart(2, '0') + 's'
             : s < 3600 ? Math.ceil(s / 60) + 'm'
             : Math.floor(Math.ceil(s / 60) / 60) + 'h ' + Math.ceil(s / 60) % 60 + 'm';
-        this._time.text = '◷ ' + duration(seconds);
+        this._time.text = (data.manual_pause ? 'Ⅱ ' : '◷ ') + duration(seconds);
         this._detail.label.text = (de ? 'Zeitguthaben  ' : 'Screen time  ') +
             duration(Math.max(0, Math.ceil(limit - now)));
         this._pause.visible = pause;
         if (pause)
-            this._pause.label.text = (de ? 'Auszeit ab ' : 'Downtime from ') +
+            this._pause.label.text = (data.manual_pause ? 'Pause ' : (de ? 'Auszeit ab ' : 'Downtime from ')) +
                 GLib.DateTime.new_from_unix_local(Math.round(data.pause_at)).format('%H:%M');
     }
 

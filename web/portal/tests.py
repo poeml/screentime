@@ -359,7 +359,9 @@ class ParentDashboardTests(TestCase):
         response = self.client.get(reverse("dashboard"))
         self.assertContains(response, "data-pause-confirm")
         self.assertContains(response, 'name="confirmed_pause" value="1"')
-        self.assertContains(response, "Confirm suspension")
+        self.assertContains(response, "Pause now")
+        for action in ("pause30", "pause60", "pause300"):
+            self.assertContains(response, f'value="{action}"')
         url = reverse("adjust", args=[self.child.pk])
         response = self.client.post(url, {"action": "pause", "operation": uuid.uuid4()},
                                     HTTP_X_ZEITFARM_FRAGMENT="1")
@@ -370,6 +372,16 @@ class ParentDashboardTests(TestCase):
         self.assertTrue(self.state()["blocked"])
         self.assertEqual(self.state()["left_seconds"], 900)
         self.action("resume")
+        self.assertFalse(self.state()["blocked"])
+
+    def test_planned_pause_and_cancel(self):
+        self.client.force_login(self.parent)
+        self.action("+15")
+        self.action("pause300", confirmed_pause="1")
+        self.assertIn(self.state()["pause_seconds"], (299, 300))
+        self.assertContains(self.client.get(reverse("dashboard")), "data-pause-left")
+        self.action("cancel")
+        self.assertIsNone(self.state()["pause_seconds"])
         self.assertFalse(self.state()["blocked"])
 
     def test_pause_resume_independent_of_credit(self):
@@ -603,7 +615,7 @@ class ParentDashboardTests(TestCase):
         response = self.client.get(reverse("dashboard"), HTTP_ACCEPT_LANGUAGE="de")
         self.assertContains(response, "Familienübersicht")
         self.assertContains(response, "Zeit gutschreiben")
-        self.assertContains(response, "Nutzung sperren")
+        self.assertContains(response, "Pausieren")
 
 
 class ManagementHelpTests(TestCase):

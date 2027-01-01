@@ -245,3 +245,7 @@ input:not([type=hidden]) { display: block; width: 100%; padding: .7rem; margin: 
 }
 .device-report { display:flex; flex-wrap:wrap; gap:.3rem 1.4rem; margin:.4rem 0 .7rem; font-size:.86rem; color:var(--muted); }
 .device-report strong { color:var(--text); font-weight:600; font-variant-numeric:tabular-nums; }
+
+.account-tools .pause-options { display:grid; gap:.45rem; min-width:0; max-width:19rem; }
+.pause-options button { min-height:44px; margin:0; }
+.pause-options strong { font-variant-numeric:tabular-nums; }

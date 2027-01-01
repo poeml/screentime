@@ -41,6 +41,16 @@ class Notices(unittest.TestCase):
             action=wire.GRANTED if seconds else wire.LOCK,
             granted_s=seconds,remaining_s=seconds,**kw))
 
+    def test_planned_pause(self):
+        self.grant(940)
+        self.receive(wire.message(wire.PAUSE_NOTICE, "op", lease="lease", delay=300))
+        self.assertIn("pausieren deine Bildschirmzeit in 5:00", self.events[-1][1][0])
+        self.now += 240
+        self.m.step()
+        self.assertIn("1:00", self.events[-1][1][0])
+        self.receive(wire.message(wire.PAUSE_NOTICE, "cancel", lease="lease", delay=None))
+        self.assertIn("aufgehoben", self.events[-1][1][0])
+
     def test_credit_thresholds_and_expiry(self):
         self.grant(940)
         for secs in [900, 301, 300, 60, 59, 10, 0]:

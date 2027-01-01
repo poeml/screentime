@@ -68,7 +68,7 @@ class Package(unittest.TestCase):
         pkg.make_parent(base, self.icon)
         info = pkg.parent_info("0.1.6" if version == "0.1.7" else version)
         (base / pkg.APP / "Contents/Info.plist").write_bytes(plistlib.dumps(info))
-        if version in ("0.1.7", "0.1.8", "0.1.9", "0.1.10", "0.1.11", "0.1.12", "0.8.0", pkg.VERSION):
+        if version in ("0.1.7", "0.1.8", "0.1.9", "0.1.10", "0.1.11", "0.1.12", "0.8.0", "0.8.1", pkg.VERSION):
             folder = base / pkg.NOTICES / "Contents"
             for name in ("Resources", "MacOS", "_CodeSignature"):
                 (folder / name).mkdir(parents=True)
@@ -123,6 +123,9 @@ class Package(unittest.TestCase):
         self.assertTrue(self.link.samefile(self.base / pkg.APP))
         state = self.base / "Status" / f"{os.getuid()}.json"
         self.assertIs(json.loads(state.read_bytes())["configured"], False)
+
+    def test_upgrade_081(self):
+        self.upgrade("0.8.1")
 
     def test_upgrade_080(self):
         self.upgrade("0.8.0")

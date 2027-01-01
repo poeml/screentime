@@ -104,7 +104,7 @@ msgid "Resume usage"
 msgstr "Nutzung erlauben"
 
 msgid "Suspend usage"
-msgstr "Nutzung sperren"
+msgstr "Pausieren"
 
 msgid "Reset balance to zero"
 msgstr "Guthaben auf null setzen"
@@ -398,7 +398,7 @@ msgid "Unused time restored: +%(amount)s (%(when)s)"
 msgstr "Ungenutzte Zeit zurückgebucht: +%(amount)s (%(when)s)"
 
 msgid "Suspend usage for %(name)s?"
-msgstr "Nutzung für %(name)s sperren?"
+msgstr "Wann soll die Pause für %(name)s beginnen?"
 
 msgid "Active screens will lock as soon as the devices can apply the change. The remaining time credit is preserved. Unsaved work may be lost in exceptional cases."
 msgstr "Aktiv genutzte Bildschirme werden gesperrt, sobald die Geräte die Änderung umsetzen können. Das Restguthaben bleibt erhalten. Ungespeicherte Arbeit kann in Ausnahmefällen verloren gehen."
@@ -1078,3 +1078,24 @@ msgstr "Ältere Version"
 
 msgid "Last contact is the latest message from the device. It does not show who is online."
 msgstr "Der letzte Kontakt ist die jüngste Meldung des Geräts. Er zeigt nicht, wer gerade online ist."
+
+msgid "Pause now"
+msgstr "Sofort pausieren"
+
+msgid "Pause in"
+msgstr "Pause in"
+
+msgid "Cancel planned pause"
+msgstr "Geplante Pause aufheben"
+
+msgid "In 30 seconds"
+msgstr "In 30 Sekunden"
+
+msgid "In 1 minute"
+msgstr "In 1 Minute"
+
+msgid "In 5 minutes"
+msgstr "In 5 Minuten"
+
+msgid "The countdown counts as normal usage. Remaining credit is preserved. Offline devices may lock later."
+msgstr "Bis zur Pause läuft die Zeit normal weiter. Restguthaben bleibt erhalten. Offline-Geräte können später sperren."

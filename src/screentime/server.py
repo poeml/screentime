@@ -81,6 +81,34 @@ class Server:
             for result in self.keeper.recover():
                 log.info("settled lapsed lease at startup: %s", result)
 
+            # A service restart keeps CLOCK_BOOTTIME. Rebase once after a host reboot.
+            for row in self.store._conn.execute(
+                    "SELECT * FROM scheduled_pauses WHERE boot<>?", (self.store.boot,)).fetchall():
+                now = self.clock.boottime()
+                self.store._conn.execute("UPDATE scheduled_pauses SET boot=?, deadline=? WHERE child_id=?",
+                    (self.store.boot, now + accounts.pause_left(self.store, row, now), row["child_id"]))
+            self._due_pauses()
+
+    def _due_pauses(self):
+        now = self.clock.boottime()
+        for row in self.store._conn.execute(
+                "SELECT * FROM scheduled_pauses WHERE deadline<=?", (now,)).fetchall():
+            child = row["child_id"]
+            if self.store.pending_adjustment(child):
+                continue  # existing withdrawal already prevents new grants
+            op = "scheduled/" + row["operation_id"]
+            result = accounts.adjust_live(self.store, child, op, "pause", None, now)
+            self._web_adjusted({"operation": op}, result)
+
+    def check_pauses(self):
+        with self._lock:
+            self._due_pauses()
+
+    def _pause_notice(self, child, device, lease, row, operation):
+        delay = max(0, accounts.pause_left(self.store, row, self.clock.boottime())) if row else None
+        self.broker.publish(wire.topic_down(child, device), wire.encode(
+            wire.message(wire.PAUSE_NOTICE, operation, lease=lease, delay=delay)))
+
     def _measured(self, kind, action):
         """Measure lock contention separately from work; retain serialization."""
         if self.metrics is None:
@@ -105,6 +133,7 @@ class Server:
     def sweep(self) -> None:
         """Charge leases whose deadline passed.  Call this every few seconds."""
         def work():
+            self._due_pauses()
             for _ in self.keeper.sweep():
                 pass
             for row in self.store._conn.execute(
@@ -125,6 +154,7 @@ class Server:
 
     def on_message(self, topic: str, payload: bytes | str) -> None:
         def work():
+            self._due_pauses()
             if self.web_commands and topic.startswith(web_rpc.REQUEST):
                 web_rpc.respond(self.store, self.clock.boottime(), topic, payload, self.broker,
                                 on_adjust=self._web_adjusted)
@@ -275,6 +305,12 @@ class Server:
                             else self._access_reason(child_id, device_id) or wire.NO_GRANT)}
                if answer.reason or answer.action == wire.LOCK else {}),
         )
+        if answer.lease_id:
+            schedule = accounts.scheduled_pause(self.store, child_id)
+            reply["pause_delay"] = (max(0, accounts.pause_left(self.store, schedule, self.clock.boottime()))
+                                    if schedule else None)
+            if schedule:
+                reply["pause_id"] = schedule["operation_id"]
         self.broker.publish(wire.topic_down(child_id, device_id), wire.encode(reply))
         self._publish_state(child_id)
 
@@ -467,6 +503,11 @@ class Server:
         seconds = result.get("seconds", 0)
         resumed = result.get("web_event") in ("resume", "unlimited", "limited")
         self._publish_state(child)
+        if result.get("schedule_changed"):
+            schedule = accounts.scheduled_pause(self.store, child)
+            for lease in self.store.open_leases(child):
+                self._pause_notice(child, lease.device_id, lease.lease_id, schedule, raw["operation"])
+            return
         if result.get("pending"):
             self._advance_adjustment(child)
             return

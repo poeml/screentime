@@ -228,7 +228,7 @@ bleiben relevante Testfälle.
 | --- | --- |
 | Mehr oder weniger Zeit | Auf der Übersicht +/− 5, 15, 30 Minuten kombinieren, dann **Buchen**. Vor dem Buchen ist es nur ein Entwurf. |
 | Falscher Entwurf | Verwerfen; nach einer Buchung mit einer Gegenbuchung korrigieren. |
-| Heute keine Nutzung | **Nutzung sperren** und bestätigen; Guthaben bleibt erhalten. |
+| Heute keine Nutzung | **Pausieren** wählen. Sofort oder in 30 Sekunden, 1 Minute oder 5 Minuten pausieren. Bis dahin läuft die Zeit normal weiter. **Geplante Pause aufheben** bricht den Countdown ab. |
 | Nutzung wieder erlauben | **Nutzung erlauben**. Eine Zeitgutschrift hebt die Pause nicht auf. |
 | Guthaben auf null setzen | Reset bestätigen. Die Historie bleibt. |
 | Unbegrenzte Nutzung | **Unbegrenzte Bildschirmzeit erlauben**; vorhandenes Guthaben bleibt gespeichert. Pause und Auszeit haben Vorrang. |
